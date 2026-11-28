@@ -1209,5 +1209,100 @@ else
 fi
 rm -f "$BASELINE_A"
 
+cat > "$TMP/bind-event-scan.js" <<'NODE'
+const fs = require('fs');
+const path = require('path');
+const [pluginDir] = process.argv.slice(2);
+const read = (file) => fs.readFileSync(path.join(pluginDir, file), 'utf8');
+const manifest = JSON.parse(read('hooks/hooks.json'));
+const { dispatcherEvent } = require(path.join(pluginDir, 'hooks/lib/hook-registration-v1.js'));
+const { REGISTRY } = require(path.join(pluginDir, 'hooks/lib/hook-dispatch-v1.js'));
+const setOf = (file, name) => {
+  const match = new RegExp('const ' + name + ' = new Set\\(\\[([^\\]]*)\\]\\)').exec(read(file));
+  return match ? Array.from(match[1].matchAll(/'([A-Za-z]+)'/g), (m) => m[1]).sort().join(',') : 'unreadable';
+};
+const SOURCE = /(?:^|[\s;&|(!])(?:source|\.)\s+"([^"]+)"/g;
+const LEADING_SOURCE = /^\s*(?:(?:if|then|else|do)\s+)?(?:!|\|\||&&)?\s*(?:source|\.)\s/;
+const LIBRARY = /([A-Za-z0-9_-]+\.sh)$/;
+const VARIABLE = /^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$/;
+const CALL = /(?:^|[\s;&|(!])zensu_bind_hook_session\s+"/;
+const code = (file) => read(file).split('\n').filter((line) => !/^\s*#/.test(line));
+const locate = (name) => ['hooks/lib/' + name, 'hooks/' + name]
+  .find((candidate) => fs.existsSync(path.join(pluginDir, candidate)));
+const out = [];
+const bindingFile = (start) => {
+  const queue = [start];
+  const seen = new Set();
+  while (queue.length) {
+    const file = queue.shift();
+    if (seen.has(file)) continue;
+    seen.add(file);
+    const lines = code(file);
+    if (lines.some((line) => CALL.test(line))) return file;
+    const text = lines.join('\n');
+    for (const line of lines) {
+      const sources = Array.from(line.matchAll(SOURCE));
+      if (!sources.length && LEADING_SOURCE.test(line)) out.push('unresolved ' + file);
+      for (const match of sources) {
+        let name = (LIBRARY.exec(match[1]) || [])[1];
+        const variable = !name && (VARIABLE.exec(match[1]) || [])[1];
+        if (variable) name = (new RegExp('\\b' + variable + '=[^\\n]*?([A-Za-z0-9_-]+\\.sh)').exec(text) || [])[1];
+        const target = name && locate(name);
+        if (target) queue.push(target);
+        else out.push('unresolved ' + file);
+      }
+    }
+  }
+  return null;
+};
+for (const [event, groups] of Object.entries(manifest.hooks)) {
+  const scripts = [];
+  for (const group of groups) {
+    for (const hook of group.hooks || []) {
+      if (dispatcherEvent(hook) === event) {
+        for (const check of REGISTRY) {
+          if (check.event !== event) continue;
+          scripts.push('hooks/' + check.script);
+          if (check.body !== null) scripts.push('hooks/' + check.body);
+        }
+        continue;
+      }
+      const m = /hooks\/([A-Za-z0-9._-]+\.sh)"?$/.exec(hook.command || '');
+      if (m) scripts.push('hooks/' + m[1]);
+      else out.push('unresolved ' + event + ' ' + (hook.command || ''));
+    }
+  }
+  for (const script of scripts) {
+    const via = bindingFile(script);
+    if (via) out.push('binds ' + event + ' ' + script + ' ' + via);
+  }
+}
+out.push('allowed ' + setOf('hooks/lib/claude-hook-session-v1.js', 'ALLOWED_EVENTS'));
+out.push('copy ' + setOf('hooks/lib/hook-dispatch-v1.js', 'BINDER_EVENTS'));
+process.stdout.write(out.join('\n') + '\n');
+NODE
+BIND_SCAN="$(node "$TMP/bind-event-scan.js" "$ROOT" 2>/dev/null)"
+BIND_ALLOWED="$(printf '%s\n' "$BIND_SCAN" | sed -n 's/^allowed //p')"
+BIND_COPY="$(printf '%s\n' "$BIND_SCAN" | sed -n 's/^copy //p')"
+BIND_EVENTS="$(printf '%s\n' "$BIND_SCAN" | sed -n 's/^binds \([A-Za-z]*\) .*/\1/p' | sort -u | tr '\n' ',' | sed 's/,$//')"
+BIND_HOOKS="$(printf '%s\n' "$BIND_SCAN" | grep -c '^binds ')"
+BIND_BAD="$(printf '%s\n' "$BIND_SCAN" | grep '^unresolved ' | tr '\n' ' ')"
+for BIND_EVENT in $(printf '%s' "$BIND_EVENTS" | tr ',' ' '); do
+  case ",$BIND_ALLOWED," in (*",$BIND_EVENT,"*) ;; (*) BIND_BAD="$BIND_BAD refused:$BIND_EVENT" ;; esac
+done
+if [ -n "$BIND_ALLOWED" ] && [ "$BIND_ALLOWED" != unreadable ] && [ "$BIND_HOOKS" -gt 0 ] && [ -z "$BIND_BAD" ]; then
+  check "every event a registered shell hook binds on through zensu_bind_hook_session is one the binder's ALLOWED_EVENTS accepts ($BIND_HOOKS binding hooks on $BIND_EVENTS)" PASS
+else
+  check "a registered shell hook binds on an event the binder refuses, or the scan could not follow it (allowed=$BIND_ALLOWED events=$BIND_EVENTS:$BIND_BAD)" FAIL
+fi
+printf '%s\n' "$BIND_SCAN" | grep -qx 'binds SessionEnd hooks/session-end-worktree-keep.sh hooks/lib/zensu-worktree-keep.sh' \
+  && check "the bind-event scan follows a library source: the SessionEnd hook binds through hooks/lib/zensu-worktree-keep.sh" PASS \
+  || check "the bind-event scan did not reach the SessionEnd hook's bind in hooks/lib/zensu-worktree-keep.sh" FAIL
+if [ -n "$BIND_COPY" ] && [ "$BIND_COPY" != unreadable ] && [ "$BIND_COPY" = "$BIND_ALLOWED" ]; then
+  check "the dispatcher's BINDER_EVENTS copy names the same events as the binder's ALLOWED_EVENTS ($BIND_COPY)" PASS
+else
+  check "the dispatcher's BINDER_EVENTS copy differs from the binder's ALLOWED_EVENTS (copy=$BIND_COPY allowed=$BIND_ALLOWED)" FAIL
+fi
+
 printf '%s\n' "----" "test-session-control-claude: $PASS PASS / $FAIL FAIL"
 [ "$FAIL" -eq 0 ]

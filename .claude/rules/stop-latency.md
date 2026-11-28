@@ -233,8 +233,8 @@ already canonical; with them it makes one verification and no `session-key` call
   `tests/structure/test-background-review.sh`, `Z107i` and `Z118` in
   `tests/structure/test-zen-mode.sh`, the budget block of
   `tests/structure/test-linked-session-route.sh` (`L59` and its hung-child cases) and the
-  bound-run budget checks of `tests/structure/test-worktree-keep.sh` (`K26`, `K26b`, `K27` and
-  `K27c`), whose shims classify by the same literal. Three in-code rationales assume every `zensu_resolve_project_dir` call
+  bound-run budget checks of `tests/structure/test-worktree-keep.sh` (`K26`, `K26b`, `K27`,
+  `K27c` and `K28`), whose shims classify by the same literal. Three in-code rationales assume every `zensu_resolve_project_dir` call
   spawns `node`: the optional argument of `zensu_pending_review_claim_file` in
   `zensu-tdd-phase.sh`, the `zensu_pending_review_file` note in `zensu-autopilot-state.sh`, and
   the `S7t` comment in `tests/structure/test-autopilot-stop-enforcer.sh`. They hold for every

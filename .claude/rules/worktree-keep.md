@@ -129,8 +129,8 @@ accumulation when SessionEnd never arrives.
 **Three hooks, all ADVISORY, all main-principal, all behind the permissive `hooks.worktreeKeep`.**
 The SessionStart and SessionEnd halves anchor on ONE root in ONE order — the bound record's native project root first, the
 payload `cwd` whenever the record yields no verified root and key: the bind fails (a fresh start
-whose record is still being minted, and every SessionEnd, whose bind always fails: see the gap
-list) or the recorded root fails verification — and
+whose record is still being minted, a session Session Control never registered) or the recorded
+root fails verification — and
 hand node the host-native spelling the bind exports, never the MSYS one `zensu_resolve_project_dir`
 renders on Git Bash; each also declines, before any helper is sourced, a payload that names no
 `.claude/worktrees` component, so a session in a plain checkout pays no bind on this path — a
@@ -189,6 +189,56 @@ instead of returning early — this session's anchor is removed and the marker r
 with `create: false` — because an early return would strand every marker the plugin wrote. Every
 fault exits 0 after a stderr note; nothing here returns a `permissionDecision` in either
 direction, and no gate is relaxed.
+
+**SessionEnd binds — decided 2026-11-28: (a), `SessionEnd` joined `ALLOWED_EVENTS`.** The event
+allowlist of `hooks/lib/claude-hook-session-v1.js` came with `f13c294f` (#172, 2026-07-21) and
+named the five events whose shell hooks bound through the CLI binder then. The first `SessionEnd`
+hook came with #318 (2026-09-26), whose ladder binds first and reads the payload only when the
+bind fails, and no rule, doc or test gave a reason to refuse the event: the omission was an
+accident, and the end half's bind failed on every payload. Three options were weighed: (a) accept
+`SessionEnd`, so the end half anchors on the verified recorded root like the other two halves;
+(b) skip the bind in the end half and go straight to the payload reader, one `node` child fewer;
+(c) take (a) and also age this session key's anchors in the other managed worktrees of the
+repository.
+(a) is taken because the anchor the end half must age is the one the start and prompt halves
+write, under the RECORDED root. On the payload `cwd` the end half aged nothing when the `cwd`
+named another directory: measured on `e4b48271` with the payload `cwd` in one linked worktree and
+the recorded root in another, it aged the first and left the second live. After
+`/zensu:adopt-session --reanchor`, which ages the anchor in the old worktree and writes a live
+one in the new (`E5g` in `tests/structure/test-session-reanchor.sh`), a SessionEnd whose payload
+`cwd` still named the old worktree therefore left the new one out of the pool until its idle
+window. (b) would make the two halves anchor on different roots by design, the one-sided
+divergence this shared ladder exists to prevent. (c) would also reach an anchor that a start whose
+bind failed wrote on its payload `cwd` in another worktree (the residual in the gap list), but
+every session end would then walk the siblings, as the SessionStart sweep does, and write into
+their state directories, for an anchor that only a failed start bind leaves away from the recorded
+root and that its idle window releases; ageing only the anchor under the end's own payload `cwd`
+as well would need no walk, but misses that anchor whenever the `cwd` moved after the start.
+Binding at session end is safe: a healthy bind
+reads the record and writes nothing; a failing one takes the adoption path every hook-side bind
+takes under `hooks.sessionAutoAdopt` (`.claude/rules/automatic-adoption.md`), so a session end
+can re-mint a record a lineage break made adoptable, or run the lease sweep of a served record
+whose root is gone, which are the writes the next bind of a resumed session would make; the
+binder's output stays discarded and the hook still returns no `permissionDecision`.
+`docs/session-control.md` already listed this hook among the binds that adopt. The anchor the end
+half reaches is unchanged whenever the payload `cwd` lies inside the recorded worktree and inside
+no `.claude/worktrees/<name>` directory nested in it. `managedWorktree` judges only the innermost
+such directory that holds the path and answers none when it is no linked worktree, so with a
+`cwd` inside a nested one the end half used to age this session's anchor under a nested linked
+worktree, the layout the drift remedy creates, where no bound half writes one, or nothing at all
+under any other nested directory, and left the recorded root's live; it now ages the
+recorded root's, as for a `cwd` in a sibling. A session id the binder refuses fails the bind
+at `validateSessionId`, and the payload reader then refuses it as well (`K27d`); a session with no
+record takes the payload arm as before (`K19`, `K28b`). The cost is time, not children: a bound
+end still starts four, the principal check, the bind, the verification and the module, but the
+bind and the verification each read the record and measure the runtime digest, where the failing
+bind and the payload reader measured nothing. One unloaded run each on the development Mac took
+0.68 s before and 0.93 s after; nothing was timed under load. `K28` holds a bound end to one bind
+and one verification and no payload reader, `K28b` an end without a record to one bind, no
+verification and one payload reader, `K28c` the anchor source, the assertion that separates (a)
+from (c), and `K28d` the binder itself: a `SessionEnd` payload binds, and a `Notification` payload
+is still refused as an unsupported hook event. Which events the set must name is the binder's
+contract, recorded in `.claude/rules/relaxable-bind-failures.md`.
 
 **`/zensu:doctor` renders the state in `worktreeKeepRows`**, called from BOTH branches of
 `stateBlock` — the populated path and the `readdirSync` ENOENT branch — because a session whose
@@ -437,8 +487,10 @@ prompt to 6.9 to 12.4 s and the SessionStart half's three or four bring a start 
 so 10 s falls inside both ranges, and the three registrations moved to `"timeout": 20` (`K2`). A
 set `ZENSU_CONFIG`, or a config file the pre-check cannot clear for either key, sends both reads
 to `node`, six children:
-up to 18.2 s on a prompt, 19.0 s on a start and 17.4 s on a session end. A bound start whose root
-also fails verification adds the payload reader, up to 21.9 s, past the registration. Supervision by
+up to 18.2 s on a prompt, 19.0 s on a start and 17.4 s on a session end. A bound start or session
+end whose root also fails verification adds the payload reader, seven children: up to 21.9 s on a
+start and 20.3 s on a session end, both past the registration, and a session end the host cancels
+ages nothing (the digest-walk gap below). Supervision by
 `hooks/lib/zensu-prompt-deadline.sh` was weighed and not taken: these hooks emit a rare notice and
 have nothing to fall back to, so a deadline kill would print what a host cancel prints, nothing,
 while the supervisor adds a bash worker plus `mktemp`, `sleep`, `cat` and `rm` to every run. 20 s
@@ -475,7 +527,11 @@ shared with `ensureExclude`), `LINK_UNSUPPORTED_CODES`, and the `release` member
 of `VERBS`, which both lifecycle hooks select when the flag is off;
 `hooks/lib/zensu-worktree-keep.sh`, the ONE payload reader and root/session-key ladder both
 lifecycle hooks call (pinned by `K21`/`K21a`), whose `zensu_worktree_keep_payload_anchor` derives
-the key through `sessionKey` in `session-control-core-v1.js`; the optional payload field of
+the key through `sessionKey` in `session-control-core-v1.js`; `ALLOWED_EVENTS` in
+`hooks/lib/claude-hook-session-v1.js`, which must name `SessionEnd` for that ladder's bind to
+succeed at a session end (`K28`, `K28c`, `K28d`), and its hand copy `BINDER_EVENTS` in
+`hooks/lib/hook-dispatch-v1.js`, both held by `tests/structure/test-session-control-claude.sh`;
+the optional payload field of
 `zensu_hook_principal` in `hooks/lib/zensu-agent-context.sh`, through which the SessionStart half
 reads `source`; the three hooks and
 their three registrations in `hooks/hooks.json` (SessionStart, UserPromptSubmit, and a NEW
@@ -564,7 +620,14 @@ not a matcher change; the bounded getters answer what they answered, only withou
 shell pre-check rules their key out; no schema field, strict key set, config key or attestation
 moves; and the hooks still emit only `additionalContext`. The payload reader's refusal of every
 `session_id` the binder refuses narrows what an in-tree shell function accepts, and moves no
-record, key set or hook, so it is `patch` on the same walk.
+record, key set or hook, so it is `patch` on the same walk. So is the `SessionEnd` member of
+`ALLOWED_EVENTS`. The set judges the VALUE of one payload field and lets a payload without that
+field through, so it is no strict key set in the §"Runtime Lineage" sense, a validator that
+rejects an unknown or missing key; it judges a host payload that no runtime persists for another
+to read, so no installation of the lineage meets a state it cannot read; no hook is added,
+removed, renamed or re-matched; the end half still emits nothing and returns no
+`permissionDecision`; and no schema field, config key or attestation moves. The adoption a
+session end can now perform is the one every hook-side bind performs under the same key.
 
 **Known gaps, accepted and named:**
 
@@ -630,14 +693,28 @@ record, key set or hook, so it is `patch` on the same walk.
   figures, not from a timing of this hook in a burst, and a config state the shell pre-check
   cannot clear (`docs/configuration.md` §"Config Resolution Order") adds the `node` child of each
   read it cannot rule out.
-- **SessionEnd never binds.** `ALLOWED_EVENTS` in `hooks/lib/claude-hook-session-v1.js` names no
-  `SessionEnd`, so `zensu_bind_hook_session` fails on every SessionEnd payload (measured: the bind
-  child runs and no verification follows it) and the end half always anchors on the payload `cwd`
-  and the key derived from its `session_id`. A `cwd` inside the worktree reaches the same anchor,
-  because `managedWorktree` walks up to the worktree root; a `cwd` outside it ages nothing, and
-  the session's live anchor then holds the marker until its idle window. Letting the binder
-  accept the event is the fix and a change of its own, because it touches the Session Control
-  binder every gate shares.
+- **An unbound SessionEnd anchors on the payload `cwd`.** When the end half's bind fails — a
+  session Session Control never registered, or a bind failure no adoption repairs — or its
+  recorded root fails verification, it falls back to the payload `cwd` and the key derived from
+  its `session_id`, as the start half does. A `cwd` inside the worktree reaches the same anchor
+  unless it lies inside a `.claude/worktrees/<name>` directory nested in it, because
+  `managedWorktree` judges only the innermost such directory that holds the path and answers none
+  when it is no linked worktree; a `cwd` in a nested linked worktree ages this session's anchor
+  there, one in any other nested such directory or outside every managed worktree ages nothing,
+  and in both cases the session's live anchor holds the marker until its idle window. A bound end
+  anchors on the recorded root and covers both (the SessionEnd decision above).
+- **A bound SessionEnd leaves an anchor a failed start bind wrote elsewhere.** A start whose bind
+  fails anchors on its payload `cwd`; when that `cwd` lies in another managed worktree than the
+  root the end half binds to, the end ages the recorded root's anchor only. One way there:
+  `/zensu:adopt-session --restore-root` re-created a recycled recorded root as an empty directory,
+  which is no managed worktree, so the bound end reaches none and ages nothing, and the anchor the
+  start wrote under its payload `cwd` holds that worktree's marker until its idle window. `K28c`
+  pins this side of the choice; option (c) of the SessionEnd decision is the fix not taken.
+- **A session end pays two runtime-digest walks.** The bound end half's bind and its root
+  verification each measure the runtime digest, which the prompt half pays on every prompt
+  already; only one unloaded run was timed (0.93 s), and a run the host cancels at the 20 s
+  registration ages nothing, which leaves the anchor to its idle window as a missed SessionEnd
+  does.
 - **A branch switch the session made itself fires the disclosure once per context.** The text is
   conditional and names the re-baseline path; the detector cannot tell a takeover from a
   `git switch` run in the same directory. That path, `/clear`, relies on the host delivering a
@@ -670,7 +747,13 @@ record, key set or hook, so it is `patch` on the same walk.
   stated net for the day the app renames its marker constant. Keying the filter on the resolved
   root is the uncompromised fix and costs a session bind plus a node child on every prompt of every
   plain-checkout session, which is why it was not taken; the trigger needs the host to stop
-  reporting the session's own directory.
+  reporting the session's own directory. The SessionEnd half's filter has the same shape, and the
+  bind it runs does not change that: a session recorded in the origin checkout and re-anchored
+  into a managed worktree, whose SessionEnd payload `cwd` still names the origin checkout, exits
+  before the bind and leaves its live anchor holding the marker until its idle window. Keying that
+  filter on the resolved root would cost three `node` children, the principal check, the bind and
+  the verification, on every SessionEnd of a plain checkout; whether a SessionEnd payload still
+  names the old directory after a re-anchor was not measured.
 - **The state-directory components are checked and then re-traversed.** `removeAnchor`,
   `ensureStateDir` and `publishMarker` (for its temp file) verify `.zensu` and `state` through
   `stateDirVerdict` and then let `unlinkSync`/`mkdirSync`/`openSync` resolve the path again, so a
