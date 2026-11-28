@@ -179,6 +179,32 @@ Those lists are the reads each predicate makes, and a rung added to
 either costs a record read or a runtime-digest walk in the states that reach it, so the walker
 paragraph of `.claude/rules/session-adoption.md` decides before one is added.
 
+**The event allowlist decides which payloads the binder's CLI modes read at all.** `readPayload`
+refuses a payload whose `hook_event_name` is present and outside `ALLOWED_EVENTS` with
+`unsupported hook event`, before it validates the session id or reads a record, so a hook that
+binds through the CLI on a refused event fails every bind, and neither relaxation in this file nor
+an automatic adoption can follow. That is how
+the `SessionEnd` half of the worktree keep failed every bind until `SessionEnd` joined the set
+(`.claude/rules/worktree-keep.md`, the SessionEnd decision). The admission rule: an event belongs
+in the set when a registered shell hook on it binds through `zensu_bind_hook_session`, which runs
+the binder's CLI and with it `readPayload`. `SubagentStart` and `SubagentStop` stay out because no
+hook on them binds through `zensu_bind_hook_session`. Their hooks bind in process past
+`readPayload`, each after an event check of its own: the adapter
+`hooks/lib/claude-session-control-v1.js` binds a `SubagentStart` through `serveOrAdopt`, and
+`hooks/lib/review-evidence-hook-v1.js` binds both events through `bindAndDisclose`, which reaches
+`resolveHookSession`, a function that reads no `ALLOWED_EVENTS`. The inline
+`resolveFreshHookProject` calls of `session-start-banner.sh` and
+`session-start-autopilot-resume.sh` parse their own payload and check no event. `BINDER_EVENTS` in
+`hooks/lib/hook-dispatch-v1.js` is a hand copy that `binderPayloadValid` checks before the
+dispatcher binds in-process; the dispatcher runs on `PreToolUse` and `PostToolUse` only, so the
+copy decides nothing beyond those two, and it is kept equal to the set so the two never disagree.
+`tests/structure/test-session-control-claude.sh` follows every registered shell hook through the
+libraries it sources and fails when one that reaches a `zensu_bind_hook_session` call sits on an
+event outside the set, requires that scan to reach the `SessionEnd` hook's bind in
+`hooks/lib/zensu-worktree-keep.sh`, and holds `BINDER_EVENTS` equal to `ALLOWED_EVENTS`. The set
+judges the value of one host payload field and no runtime persists that payload, so admitting an
+event is `patch` (the version paragraph of `.claude/rules/worktree-keep.md`).
+
 **Port-relevant.** The core half (`validateContext`'s `allowMissingProjectRoot`,
 `readContextInternal`/`readOrphanedProjectRootContext`, and `requireAbsentDirectoryPath`,
 which is the shape-without-existence rule both that reader and `buildContext`'s waived

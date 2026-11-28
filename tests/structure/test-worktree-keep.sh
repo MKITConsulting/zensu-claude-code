@@ -421,9 +421,10 @@ esac
 git -C "$WTB" checkout -q claude/wt-budget
 budget_hook "$HOOK_END" SessionEnd "$SIDB" "$WTB" >/dev/null 2>&1
 K28_LINE="$(budget_line)"
-{ budget_within 4 && [ "$(anchor_of "$WTB" "$SIDB" endedAt)" -gt 0 ] 2>/dev/null; } \
-  && check "K28 SessionEnd starts at most four node children with no separate payload-field read and no session-key child, and still ages the anchor ($K28_LINE)" PASS \
-  || check "K28 SessionEnd process budget ($K28_LINE endedAt=$(anchor_of "$WTB" "$SIDB" endedAt))" FAIL
+{ budget_within 4 && [ "$(budget_count principal)" = 1 ] && [ "$(budget_count bind)" = 1 ] && [ "$(budget_count verify)" = 1 ] \
+    && [ "$(budget_count payload-anchor)" = 0 ] && [ "$(anchor_of "$WTB" "$SIDB" endedAt)" -gt 0 ] 2>/dev/null; } \
+  && check "K28 a bound SessionEnd binds and verifies the recorded root once: one principal check, one bind, one verification and one module child, no payload reader, separate field read or session-key child, and it ages the anchor ($K28_LINE)" PASS \
+  || check "K28 bound SessionEnd process budget ($K28_LINE endedAt=$(anchor_of "$WTB" "$SIDB" endedAt))" FAIL
 
 SIDU="wtkeep-budget-unminted-$$"
 budget_hook "$HOOK_START" SessionStart "$SIDU" "$WTB" startup >/dev/null 2>&1
@@ -433,9 +434,41 @@ K27B_LINE="$(budget_line)"
   || check "K27b unbound SessionStart process budget ($K27B_LINE branch=$(anchor_of "$WTB" "$SIDU" branch))" FAIL
 budget_hook "$HOOK_END" SessionEnd "$SIDU" "$WTB" >/dev/null 2>&1
 K28B_LINE="$(budget_line)"
-{ budget_within 4 && [ "$(anchor_of "$WTB" "$SIDU" endedAt)" -gt 0 ] 2>/dev/null; } \
-  && check "K28b the unbound session's SessionEnd ages its own anchor within the same budget ($K28B_LINE)" PASS \
-  || check "K28b unbound SessionEnd process budget ($K28B_LINE)" FAIL
+{ budget_within 4 && [ "$(budget_count bind)" = 1 ] && [ "$(budget_count verify)" = 0 ] && [ "$(budget_count payload-anchor)" = 1 ] \
+    && [ "$(anchor_of "$WTB" "$SIDU" endedAt)" -gt 0 ] 2>/dev/null; } \
+  && check "K28b a SessionEnd whose session record does not exist falls back to the payload reader: one bind, no verification, one payload reader, at most four node children, and it ages its own anchor ($K28B_LINE)" PASS \
+  || check "K28b unbound SessionEnd process budget ($K28B_LINE endedAt=$(anchor_of "$WTB" "$SIDU" endedAt))" FAIL
+
+WTC="$(add_wt "$REPO" wt-source claude/wt-source)"
+SIDC="wtkeep-source-$$"
+KEYC="$(cd "$PLUGIN_DIR/hooks/lib" && node -e 'process.stdout.write(require("./session-control-core-v1.js").sessionKey(process.argv[1]))' "$SIDC")"
+mint "$SIDC" "$WTB" || check "K28c precondition: session record minted for the anchor-source case" FAIL
+payload SessionStart "$SIDC" "$WTB" startup | run_hook "$HOOK_START" "$NO_CONFIG" >/dev/null 2>&1
+(cd "$PLUGIN_DIR/hooks/lib" && WK_CWD="$WTC" WK_SESSION_KEY="$KEYC" WK_SOURCE=startup node ./worktree-keep-v1.js session-start >/dev/null 2>&1)
+K28C_BEFORE="$(anchor_of "$WTB" "$SIDC" endedAt)/$(anchor_of "$WTC" "$SIDC" endedAt)"
+payload SessionEnd "$SIDC" "$WTC" | run_hook "$HOOK_END" "$NO_CONFIG" >/dev/null 2>&1
+K28C_RECORDED="$(anchor_of "$WTB" "$SIDC" endedAt)"
+K28C_PAYLOAD="$(anchor_of "$WTC" "$SIDC" endedAt)"
+{ [ "$K28C_BEFORE" = "null/null" ] && [ "$K28C_RECORDED" -gt 0 ] 2>/dev/null && [ "$K28C_PAYLOAD" = null ]; } \
+  && check "K28c a bound SessionEnd anchors on the recorded project root and only there: it ages the anchor under the recorded root and leaves live the same session's anchor under a payload cwd in another managed worktree, the one a start whose bind failed would have written" PASS \
+  || check "K28c bound SessionEnd anchor source (before=$K28C_BEFORE recorded root endedAt=$K28C_RECORDED payload cwd endedAt=$K28C_PAYLOAD)" FAIL
+
+K28D_KEY="$(cd "$PLUGIN_DIR/hooks/lib" && node -e 'process.stdout.write(require("./session-control-core-v1.js").sessionKey(process.argv[1]))' "$SIDB")"
+K28D_OUT="$(payload SessionEnd "$SIDB" "$WTB" | (cd "$PLUGIN_DIR/hooks/lib" && CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR" node ./claude-hook-session-v1.js 2>/dev/null))"; K28D_RC=$?
+K28D_ERR="$(payload Notification "$SIDB" "$WTB" | (cd "$PLUGIN_DIR/hooks/lib" && CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR" node ./claude-hook-session-v1.js 2>&1 >/dev/null))"; K28D_NRC=$?
+K28D_BAD=""
+[ "$K28D_RC" -eq 0 ] || K28D_BAD="$K28D_BAD [SessionEnd rc=$K28D_RC]"
+case "$K28D_OUT" in (*"export ZENSU_SESSION_KEY='$K28D_KEY'"*) ;; (*) K28D_BAD="$K28D_BAD [SessionEnd key not bound]" ;; esac
+case "$K28D_OUT" in
+  (*"export ZENSU_PROJECT_ROOT=''"*) K28D_BAD="$K28D_BAD [SessionEnd root empty]" ;;
+  (*"export ZENSU_PROJECT_ROOT='"*) ;;
+  (*) K28D_BAD="$K28D_BAD [SessionEnd root not bound]" ;;
+esac
+[ "$K28D_NRC" -ne 0 ] || K28D_BAD="$K28D_BAD [Notification rc=0]"
+case "$K28D_ERR" in (*"unsupported hook event"*) ;; (*) K28D_BAD="$K28D_BAD [Notification error: ${K28D_ERR:0:80}]" ;; esac
+[ -z "$K28D_BAD" ] \
+  && check "K28d the session binder binds a SessionEnd payload of a bound session and still refuses an event it does not serve" PASS \
+  || check "K28d binder event allowlist:$K28D_BAD" FAIL
 
 SIDN="wtkeep-budget-nosource-$$"
 mint "$SIDN" "$WTB" || check "K27c precondition: session record minted for the start without source" FAIL

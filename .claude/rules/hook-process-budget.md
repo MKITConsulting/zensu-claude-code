@@ -122,7 +122,10 @@ against Windows executables.
   `candidates`, `.claude/rules/cli-command-classification.md`): a narrower copy lets a call
   spelled `ZENSU`, `zen""su` or across a line continuation through with no check at all. The
   unit file holds all three, and it compares `zensuNamed` over a generated corpus with the early
-  exit it reads out of the body by its `joinLines` and `candidates` lines.
+  exit it reads out of the body by its `joinLines` and `candidates` lines. `binderPayloadValid`
+  re-spells the payload checks of the binder's `readPayload` before the in-process bind, and its
+  `BINDER_EVENTS` is held equal to the binder's `ALLOWED_EVENTS` by
+  `tests/structure/test-session-control-claude.sh` (`.claude/rules/relaxable-bind-failures.md`).
 - **Entry points stay.** Each old `hooks/<name>.sh` is a wrapper that runs
   `hook-dispatch-v1.js <pre|post> --only <check>` through `hooks/lib/zensu-hook-dispatch.sh`,
   which runs the named check whatever its matcher and reproduces the old hook's output and exit
