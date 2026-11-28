@@ -81,7 +81,7 @@ MANIFEST_BAD="$(node -e '
   const fs = require("fs");
   const m = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
   const bad = [];
-  const keys = ["name", "version", "displayName", "description", "author", "homepage", "repository", "license", "keywords", "skills", "userConfig"];
+  const keys = ["name", "version", "displayName", "description", "author", "homepage", "repository", "license", "keywords", "skills"];
   if (JSON.stringify(Object.keys(m)) !== JSON.stringify(keys)) bad.push("keys=" + Object.keys(m).join(","));
   if (m.name !== "session-hub") bad.push("name");
   if (m.displayName !== "Zensu Session Hub") bad.push("displayName");
@@ -92,7 +92,7 @@ MANIFEST_BAD="$(node -e '
   process.stdout.write(bad.join(" "));
 ' "$MANIFEST" 2>&1)"
 [ -z "$MANIFEST_BAD" ] \
-  && check "H2 the manifest names session-hub, Zensu Session Hub, FSL-1.1-Apache-2.0, a semver version, only the session-trail skill and its userConfig, with no agents, commands, MCP servers or hooks key" PASS \
+  && check "H2 the manifest names session-hub, Zensu Session Hub, FSL-1.1-Apache-2.0, a semver version and only the session-trail skill, with no agents, commands, MCP servers or hooks key" PASS \
   || check "H2 the companion manifest: $MANIFEST_BAD" FAIL
 
 ENTRY_VERSION="$(node -e '

@@ -138,15 +138,21 @@ Hub's release signature (team `3P6C5C4S5B`, identifier
 fails the check is never started, and the courier in turn checks that the
 Session Hub is at the other end. The launcher writes nothing.
 
-### Option for development builds
+### Development builds of the Session Hub
 
 A development build of the Session Hub runs with a courier that does not carry
-the release signature. On such a Mac, the option `allow_unsigned_courier` lets
+the release signature. On such a Mac, this entry in `~/.zensu/config.json` lets
 the launcher start a courier that fails the check, as long as the file is named
-`zensu-session-hub-courier`. The option is off by default; leave it off on
-every other Mac. Claude Code lists it in `/config`, keeps it under
-`pluginConfigs["session-hub@zensu"]` in your user settings and never takes it
-from a project's settings.
+`zensu-hub-courier`:
+
+```json
+{ "sessionHub": { "allowDevelopmentCourier": true } }
+```
+
+It is off when the entry is missing; leave it off on every other Mac. The
+launcher reads it only from your own `~/.zensu/config.json`, never from a
+project's `.zensu/config.json`, and a signed Session Hub still refuses such a
+courier.
 
 ## Next to the Zensu plugin
 

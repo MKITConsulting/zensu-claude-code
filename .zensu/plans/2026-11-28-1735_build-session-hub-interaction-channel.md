@@ -58,3 +58,35 @@ use to start the courier. Nothing a user sees changes; no hook or module starts 
 - The check against a courier from a signed Session Hub release: no release carries one yet.
 - The spelling Claude Code gives a boolean option in `CLAUDE_PLUGIN_OPTION_*`; step 3 measures it.
 - This repository keeps no `VALIDATION.md`; this plan and the pull request hold the evidence.
+
+## Amendment of 2026-11-28: aligned with the Hub's pull request #464
+
+Two sessions built the Hub side of step 2 in parallel, `MKITConsulting/zensu-session-hub` #464 and
+#465. The owner kept #464 and chose to adapt this pull request to it. #464's contract, courier and
+plan differ from what the steps above built, so this amendment replaces them where they conflict:
+
+| Point | Before | Now, as #464 speaks it |
+|---|---|---|
+| Contract | `maxLineBytes` and `courier: {identifier, team}` | `courierRequirement`, the full code requirement; the 247 bytes of #464's `tests/fixtures/interaction-contract.json` |
+| Courier file name | `zensu-session-hub-courier` | `zensu-hub-courier` |
+| Wait flag | `--wait <seconds>` | `--wait-ms <milliseconds>`; the launcher still takes seconds |
+| Courier exits | 64, 69, 74, 77 | 10 `no-hub`, 11 `unverified`, 12 `protocol` |
+| Development courier | `userConfig.allow_unsigned_courier` | `sessionHub.allowDevelopmentCourier: true` in the user's own `~/.zensu/config.json`, as the Hub's approved plan for this step put it; the manifest declares no `userConfig` again |
+
+AC-P2 now reads: the manifest declares no `userConfig`, and a development courier is admitted only
+by the boolean `true` of `sessionHub.allowDevelopmentCourier` in the user's own
+`~/.zensu/config.json`, read only as a regular file of at most 1 MiB owned by the user.
+
+Evidence of the amendment:
+
+- `node --test tests/structure/session-hub-courier-v1.test.js` on Node 26.13.1: 22/22.
+- `bash tests/structure/test-session-hub-interaction.sh`: 5/5;
+  `bash tests/structure/test-session-hub-plugin.sh`: 88/88.
+- `node tests/structure/lib-unit-registry.js render --check`: exit 0.
+- End to end against the signed internal app that `npm run desktop:build:internal` built from #464,
+  started with `HUB_DEV_INTERACTION_CHANNEL=1` in an isolated home: the bundled courier passed the
+  launcher's codesign check; `relay` delivered a `hello` and returned the Hub's `refused` with
+  `error.interactionUnknownSession` under the trust `signed`; an ad hoc re-signed copy named
+  `zensu-hub-courier` was not started without the switch (`untrusted`); with the switch it was
+  started and got no answer from the signed Hub (`protocol`); and the bundled courier was answered
+  again afterwards.

@@ -24,7 +24,7 @@ if ! command -v node >/dev/null 2>&1; then
   report; exit 1
 fi
 
-WANT_CONTRACT='{"schemaVersion":1,"interaction":{"contract":1,"protocol":1,"pointer":"zensu/session-hub/v1/hub.json","maxLineBytes":262144,"courier":{"identifier":"dev.zensu.session-hub.courier","team":"3P6C5C4S5B"}}}'
+WANT_CONTRACT='{"schemaVersion":1,"interaction":{"contract":1,"protocol":1,"pointer":"zensu/session-hub/v1/hub.json","courierRequirement":"anchor apple generic and certificate leaf[subject.OU] = \"3P6C5C4S5B\" and identifier \"dev.zensu.session-hub.courier\""}}'
 GOT_CONTRACT="$(cat "$CONTRACT" 2>/dev/null)"
 GOT_BYTES="$(wc -c < "$CONTRACT" 2>/dev/null | tr -d ' ')"
 if [ "$GOT_CONTRACT" = "$WANT_CONTRACT" ] && [ "$GOT_BYTES" = "$(( ${#WANT_CONTRACT} + 1 ))" ]; then
@@ -38,19 +38,11 @@ unit_check "I2 the session-hub-courier unit file passes" "$UNIT"
 
 OPTION_BAD="$(node -e '
   const m = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-  const want = {
-    allow_unsigned_courier: {
-      type: "boolean",
-      title: "Accept an unsigned Session Hub courier",
-      description: "For development builds of the Zensu Session Hub only. Lets this plugin start a courier that does not carry the Session Hub release signature. Leave it off on every other Mac.",
-      default: false,
-    },
-  };
-  process.stdout.write(JSON.stringify(m.userConfig) === JSON.stringify(want) ? "" : JSON.stringify(m.userConfig));
+  process.stdout.write(Object.hasOwn(m, "userConfig") ? JSON.stringify(m.userConfig) : "");
 ' "$MANIFEST" 2>&1)"
 [ -z "$OPTION_BAD" ] \
-  && check "I3 the manifest declares one option, allow_unsigned_courier, a boolean that is off by default, neither required nor sensitive" PASS \
-  || check "I3 the manifest userConfig is ${OPTION_BAD:-<unreadable>}" FAIL
+  && check "I3 the manifest declares no userConfig; the development courier switch lives in ~/.zensu/config.json" PASS \
+  || check "I3 the manifest declares userConfig ${OPTION_BAD:-<unreadable>}" FAIL
 
 IMPORTS_BAD="$(node -e '
   const text = require("fs").readFileSync(process.argv[1], "utf8");

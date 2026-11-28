@@ -293,12 +293,12 @@ CI-event prompts, for the first prompt of a context generation and for every lat
 per-session delivery ledger behind that split and the `SessionStart` reset that clears it, the deterministic half of the local-only reaction eval for the reminder's and the router's short lines (the line each scenario grades, captured from this tree; the silence of every prompt hook under the eval config; the provider's run settings and refusals; and the graders, through their unit file), the receipt the Session Hub takeover command leaves, and how the PostToolUse(ExitPlanMode) delegate reads the approved plan (with
 a distinct receipt for each failure mode).
 
-`session-hub-interaction` pins the companion's interaction contract byte for byte, its one
-user option `allow_unsigned_courier` and the courier launcher's loads, and drives the launcher
-through its unit file: the constants against the contract, the config root and pointer rules,
-the request and reply lines, the codesign check against the courier's release requirement, the
-trust rule for an unsigned development courier, and the relay against a stand-in courier. No hook
-or module starts the launcher yet.
+`session-hub-interaction` pins the companion's interaction contract byte for byte, a manifest
+without `userConfig` and the courier launcher's loads, and drives the launcher through its unit
+file: the constants against the contract, the development-courier switch in `~/.zensu/config.json`,
+the config root and pointer rules, the request and reply lines, the codesign check against the
+courier's release requirement, the trust rule for an unsigned development courier, and the relay
+against a stand-in courier. No hook or module starts the launcher yet.
 
 `session-hub-receipt` drives both receipt writers: PLM's frozen UserPromptSubmit hook for
 `/zensu:session-trail` on handover contract 1, and the companion's Node entry for
@@ -518,7 +518,7 @@ Generated from `tests/profiles/unit-files.v1.json` by `node tests/structure/lib-
 | `structure/session-adopt-report-v1.test.js` | 64 | – | `test-versioned-plugin-upgrade.sh` | The adoption report payload: the safe() folding, the pair-forgery guard and the rendered rows. |
 | `structure/session-auto-adopt-v1.test.js` | 53 | – | `test-versioned-plugin-upgrade.sh` | Automatic adoption across a lineage break: the ladder, every refusal and unavailable arm, the lock, and an adoption a process kill interrupted. |
 | `structure/session-control-lineage.test.js` | 13 | – | `test-versioned-plugin-upgrade.sh` | The runtime-lineage axis: same major (same minor while the major is 0), never backwards, and a sibling plugin root. |
-| `structure/session-hub-courier-v1.test.js` | 22 | – | `test-session-hub-interaction.sh` | The companion's courier launcher for the Session Hub channel: its constants against the interaction contract, the unsigned-courier option, the config root and pointer rules, the request and reply lines, the codesign check and its requirement, the trust rule, and the relay's spawn, exits, bounds and refusals, against a stand-in courier. |
+| `structure/session-hub-courier-v1.test.js` | 22 | – | `test-session-hub-interaction.sh` | The companion's courier launcher for the Session Hub channel: its constants against the interaction contract, the development-courier switch in ~/.zensu/config.json, the config root and pointer rules, the request and reply lines, the codesign check and its requirement, the trust rule, and the relay's spawn, exits, bounds and refusals, against a stand-in courier. |
 | `structure/session-hub-receipt-v1.test.js` | 21 | – | `test-session-hub-receipt.sh` | The companion's Session Hub takeover receipt entry: the command token, the refused prompt shapes, the receipt fields, the config switch, the principal and plugin-root guards, the hook entry, the home it writes under, and its exit 0 with no output when the home lookup, the clock or the lineage module fails. |
 | `structure/session-lineage-v1.test.js` | 78 | root 2, win32 17 | `test-session-trail-lineage.sh` | The session-trail lineage ledger: the record schema, the refusal table, the symlink and ceiling rules and the chain walk. |
 | `structure/session-reanchor-v1.test.js` | 69 | win32 1 | `test-session-reanchor.sh` | Verified re-anchor of a session record to a sibling worktree: git identity, worktree registration and every refusal reason. |

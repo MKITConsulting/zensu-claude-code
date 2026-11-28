@@ -10,24 +10,26 @@ export const POINTER = 'zensu/session-hub/v1/hub.json';
 export const MAX_LINE_BYTES = 256 * 1024;
 export const MAX_POINTER_BYTES = 64 * 1024;
 export const MAX_SOCKET_BYTES = 103;
-export const COURIER_EXECUTABLE = 'zensu-session-hub-courier';
+export const COURIER_EXECUTABLE = 'zensu-hub-courier';
 export const COURIER_IDENTIFIER = 'dev.zensu.session-hub.courier';
 export const TEAM = '3P6C5C4S5B';
 export const COURIER_REQUIREMENT = `anchor apple generic and certificate leaf[subject.OU] = "${TEAM}" and identifier "${COURIER_IDENTIFIER}"`;
 export const CODESIGN = '/usr/bin/codesign';
-export const OPTION = 'allow_unsigned_courier';
-export const OPTION_ENV = `CLAUDE_PLUGIN_OPTION_${OPTION.toUpperCase()}`;
+export const CONFIG_SECTION = 'sessionHub';
+export const CONFIG_KEY = 'allowDevelopmentCourier';
+export const MAX_CONFIG_BYTES = 1024 * 1024;
 export const DEFAULT_WAIT_SECONDS = 10;
 export const MAX_WAIT_SECONDS = 3600;
 export const VERIFY_TIMEOUT_MS = 10_000;
 export const START_GRACE_MS = 5_000;
 
 const EXITS = new Map([
-  [64, 'usage'],
-  [69, 'no-hub'],
-  [74, 'transport'],
-  [77, 'unverified'],
+  [10, 'no-hub'],
+  [11, 'unverified'],
+  [12, 'protocol'],
 ]);
+
+const currentUid = () => (typeof process.getuid === 'function' ? process.getuid() : undefined);
 
 function absolute(value) {
   return typeof value === 'string' && value.length > 0 && !value.includes('\0') && path.isAbsolute(value);
@@ -48,7 +50,49 @@ export function pointerPath(root) {
 }
 
 export function unsignedAllowed(value) {
-  return value === true || value === 'true';
+  return value === true;
+}
+
+function readOwnFile(file, max, uid) {
+  if (!absolute(file)) return null;
+  let fd;
+  try {
+    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | (fs.constants.O_NONBLOCK || 0));
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || stat.size > max) return null;
+    if (uid !== undefined && stat.uid !== uid) return null;
+    const buffer = Buffer.alloc(max + 1);
+    let length = 0;
+    while (length < buffer.length) {
+      const read = fs.readSync(fd, buffer, length, buffer.length - length, null);
+      if (read === 0) break;
+      length += read;
+    }
+    return length > max ? null : buffer.subarray(0, length).toString('utf8');
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch {}
+    }
+  }
+}
+
+export function configFile(home = os.homedir()) {
+  return absolute(home) ? path.join(home, '.zensu', 'config.json') : null;
+}
+
+export function developmentCourierAllowed(home = os.homedir(), uid = currentUid()) {
+  const text = readOwnFile(configFile(home), MAX_CONFIG_BYTES, uid);
+  if (text === null) return false;
+  let config;
+  try {
+    config = JSON.parse(text);
+  } catch {
+    return false;
+  }
+  const section = plainObject(config) ? config[CONFIG_SECTION] : null;
+  return plainObject(section) && section[CONFIG_KEY] === true;
 }
 
 export function pointerOf(value) {
@@ -59,29 +103,13 @@ export function pointerOf(value) {
   return { socket: value.socket, courier: value.courier };
 }
 
-export function readPointer(file, uid = typeof process.getuid === 'function' ? process.getuid() : undefined) {
-  if (!absolute(file)) return null;
-  let fd;
+export function readPointer(file, uid = currentUid()) {
+  const text = readOwnFile(file, MAX_POINTER_BYTES, uid);
+  if (text === null) return null;
   try {
-    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | (fs.constants.O_NONBLOCK || 0));
-    const stat = fs.fstatSync(fd);
-    if (!stat.isFile() || stat.size > MAX_POINTER_BYTES) return null;
-    if (uid !== undefined && stat.uid !== uid) return null;
-    const buffer = Buffer.alloc(MAX_POINTER_BYTES + 1);
-    let length = 0;
-    while (length < buffer.length) {
-      const read = fs.readSync(fd, buffer, length, buffer.length - length, null);
-      if (read === 0) break;
-      length += read;
-    }
-    if (length > MAX_POINTER_BYTES) return null;
-    return pointerOf(JSON.parse(buffer.subarray(0, length).toString('utf8')));
+    return pointerOf(JSON.parse(text));
   } catch {
     return null;
-  } finally {
-    if (fd !== undefined) {
-      try { fs.closeSync(fd); } catch {}
-    }
   }
 }
 
@@ -147,7 +175,7 @@ function exchange(spawn, pointer, line, wait, grace) {
   return new Promise((resolve) => {
     let child;
     try {
-      child = spawn(pointer.courier, ['--socket', pointer.socket, '--wait', String(wait)], {
+      child = spawn(pointer.courier, ['--socket', pointer.socket, '--wait-ms', String(wait * 1000)], {
         stdio: ['pipe', 'pipe', 'ignore'],
         env: {},
         windowsHide: true,
