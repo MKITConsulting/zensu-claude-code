@@ -106,7 +106,7 @@
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start-worktree-keep.sh\"",
-            "timeout": 10
+            "timeout": 20
           }
         ]
       }
@@ -186,12 +186,13 @@
           },
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/user-prompt-tdd-reminder.sh\""
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/user-prompt-tdd-reminder.sh\"",
+            "timeout": 30
           },
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/user-prompt-zen-mode.sh\"",
-            "timeout": 20
+            "timeout": 30
           },
           {
             "type": "command",
@@ -201,7 +202,7 @@
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/user-prompt-worktree-keep.sh\"",
-            "timeout": 10
+            "timeout": 20
           },
           {
             "type": "command",
@@ -227,7 +228,7 @@
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-end-worktree-keep.sh\"",
-            "timeout": 10
+            "timeout": 20
           }
         ]
       }
