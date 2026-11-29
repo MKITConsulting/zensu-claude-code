@@ -105,7 +105,7 @@ function chain(t, state = {}) {
   fs.writeFileSync(input, JSON.stringify(FIELDS));
   let clock = 1000;
   const tick = () => (clock += 10);
-  const create = (env = {}) => packets.createPacket({ root: w.root, session, input, checkReceipt: () => {}, now: tick, env }).record;
+  const create = (env = {}) => packets.createPacket({ root: w.root, session, input, checkReceipt: () => {}, now: tick, env, resolveReviewModels: () => ({ models: null }) }).record;
   const payload = (type, prompt, response = { status: 'completed', content: [{ type: 'text', text: '## Aspect: correctness\n- (no findings)\n' }] }) => ({
     session_id: session, tool_name: 'Agent', tool_input: { subagent_type: type, prompt }, tool_response: response,
   });
@@ -855,4 +855,214 @@ test('the PostToolUse pre-filter of the review delegate lists exactly the agent 
   assert.deepEqual(listed, [...plugin, 'zensu-review-*'].sort());
   assert.equal(gate.classify('zensu-review-api'), 'persona');
   assert.ok(background.PERSONA_TYPE_RE.source.startsWith('^zensu-review-'), 'the persona glob covers every type the persona pattern accepts');
+});
+
+const ANNOUNCED = { panel: 'sonnet', judge: 'inherit', 'judge-second': 'haiku', consume: 'opus', source: 'config', ignored: '' };
+
+function announce(c, models) {
+  return packets.createPacket({ root: c.root, session: c.session, input: c.input, checkReceipt: () => {}, env: {}, now: () => 1000,
+    resolveReviewModels: () => ({ models }) }).record;
+}
+
+function spawner(c) {
+  let clock = 2000;
+  const now = () => (clock += 10);
+  const response = (text, resolved) => ({ status: 'completed', content: [{ type: 'text', text }], ...(resolved ? { resolvedModel: resolved } : {}) });
+  const input = (type, prompt, model) => ({ subagent_type: type, prompt, ...(model === undefined ? {} : { model }) });
+  const spawn = (type, prompt, options = {}) => gate.recordObservation({ root: c.root, session: c.session, now, payload: {
+    session_id: c.session, tool_name: 'Agent', tool_input: input(type, prompt, options.model),
+    tool_response: response(options.report || '## Aspect: correctness\n- (no findings)\n', options.resolved) } });
+  const consume = (prompt, options = {}) => gate.checkConsume({ root: c.root, session: c.session, judge: 'on', panel: 'lean', now, payload: {
+    session_id: c.session, tool_name: 'Agent', tool_input: input('zensu:code-reviewer', prompt, options.model),
+    tool_response: response('- Verdict: PASS\n', options.resolved) } });
+  return { spawn, consume };
+}
+
+test('model observation: each aspect and judge spawn and a passing consume check leave one observation beside unchanged reviewer records', (t) => {
+  const c = chain(t);
+  const packet = announce(c, ANNOUNCED);
+  const store = packets.storeDirectory(c.root, c.session);
+  const { spawn, consume } = spawner(c);
+  const aspect = spawn('zensu:review-aspect', `perspective: correctness\n${packet.text}`, { model: 'sonnet', resolved: 'claude-sonnet-5-5' });
+  assert.deepEqual(aspect.model, { schema: gate.MODEL_SCHEMA, round: 0, at: aspect.record.at, role: 'panel', type: 'zensu:review-aspect',
+    requested: 'sonnet', resolved: 'claude-sonnet-5-5', announced: 'sonnet' });
+  spawn('zensu:review-judge', `${packet.text}\nmerged_panel_findings: none`, { report: JUDGE_NONE, resolved: 'claude-fable-5-2' });
+  spawn('zensu:review-judge', `${packet.text}\nmerged_panel_findings: none\njudge_run: second`, { report: JUDGE_NONE, model: 'haiku' });
+  const persona = spawn('zensu-review-fixture', `perspective: fixture\n${packet.text}`, { model: 'opus', report: '## Aspect: fixture\n- (no findings)\n' });
+  assert.equal(persona.recorded, true);
+  assert.equal(persona.model, null);
+  assert.equal(gate.listStore(store).records.length, 4);
+  assert.deepEqual(consume(c.consumePrompt(packet.text), { model: 'opus', resolved: 'claude-opus-5-5' }), { pass: true, reason: 'ok' });
+  assert.equal(gate.listStore(store).records.length, 4);
+  assert.deepEqual(gate.listModelObservations(store).map((entry) => [entry.role, entry.type, entry.requested, entry.resolved, entry.announced, entry.round]), [
+    ['panel', 'zensu:review-aspect', 'sonnet', 'claude-sonnet-5-5', 'sonnet', 0],
+    ['judge', 'zensu:review-judge', null, 'claude-fable-5-2', 'inherit', 0],
+    ['judge-second', 'zensu:review-judge', 'haiku', null, 'haiku', 0],
+    ['consume', 'zensu:code-reviewer', 'opus', 'claude-opus-5-5', 'opus', 0],
+  ]);
+  assert.equal(fs.readdirSync(store).filter((name) => name.startsWith('model-r0-')).length, 4);
+  const refused = consume(`PRE-MERGED FINDINGS (fan-out)\nREVIEW-TICKET: rt_x\n${packet.text.replace('policy: reviewer-readonly-v1', 'policy: none')}\n`, { model: 'opus' });
+  assert.equal(refused.pass, false);
+  assert.equal(gate.listModelObservations(store).length, 4);
+  if (process.platform !== 'win32') {
+    const state = path.dirname(store);
+    const moved = path.join(c.base, 'moved-state');
+    fs.renameSync(state, moved);
+    fs.symlinkSync(moved, state);
+    assert.deepEqual(consume(c.consumePrompt(packet.text), { model: 'opus', resolved: 'claude-opus-5-5' }), { pass: true, reason: 'ok' });
+    assert.equal(gate.listModelObservations(path.join(moved, path.basename(store))).length, 4, 'a linked state directory takes no observation');
+    fs.unlinkSync(state);
+    fs.renameSync(moved, state);
+    assert.deepEqual(consume(c.consumePrompt(packet.text), { model: 'opus', resolved: 'claude-opus-5-5' }), { pass: true, reason: 'ok' });
+    assert.equal(gate.listModelObservations(store).length, 5, 'the same check on a real state directory takes one');
+  }
+});
+
+test('model observation: a round that announces nothing writes none unless a spawn carried a usable model', (t) => {
+  const c = chain(t);
+  const { spawn, consume } = spawner(c);
+  const store = packets.storeDirectory(c.root, c.session);
+  const early = spawn('zensu:review-aspect', 'perspective: correctness', { model: 'sonnet' });
+  assert.equal(early.model, null);
+  assert.match(gate.observationAdvice(early), /^REVIEW PACKET NOT CREATED — /);
+  assert.doesNotMatch(gate.observationAdvice(early), /REVIEW MODEL NOTE/);
+  assert.deepEqual(gate.listModelObservations(store), []);
+  fs.rmSync(store, { recursive: true });
+  const packet = announce(c, null);
+  const plain = spawn('zensu:review-aspect', `perspective: correctness\n${packet.text}`, { resolved: 'claude-fable-5-2' });
+  assert.equal(plain.model, null);
+  assert.equal(gate.observationAdvice(plain), '');
+  const unsafe = spawn('zensu:review-aspect', `perspective: design\n${packet.text}`, { model: 'son net', report: '## Aspect: design\n- (no findings)\n' });
+  assert.equal(unsafe.model, null);
+  spawn('zensu:review-judge', `${packet.text}\nmerged_panel_findings: none`, { report: JUDGE_NONE });
+  assert.deepEqual(consume(c.consumePrompt(packet.text)), { pass: true, reason: 'ok' });
+  assert.deepEqual(gate.listModelObservations(store), []);
+  assert.deepEqual(fs.readdirSync(store).filter((name) => name.startsWith('model-')), []);
+  const carried = spawn('zensu:review-aspect', `perspective: security\n${packet.text}`, { model: 'haiku', resolved: 'x'.repeat(81), report: '## Aspect: security\n- (no findings)\n' });
+  assert.deepEqual([carried.model.requested, carried.model.resolved, carried.model.announced], ['haiku', null, null]);
+  assert.equal(gate.listModelObservations(store).length, 1);
+});
+
+test('model note: an aspect or judge spawn off the announced model gets a REVIEW MODEL NOTE, and the consume verdict is the same without one', (t) => {
+  const noted = chain(t);
+  const packet = announce(noted, ANNOUNCED);
+  const first = spawner(noted);
+  const on = first.spawn('zensu:review-aspect', `perspective: correctness\n${packet.text}`, { model: 'sonnet' });
+  assert.equal(gate.observationAdvice(on), '');
+  const off = first.spawn('zensu:review-aspect', `perspective: design\n${packet.text}`, { report: '## Aspect: design\n- (no findings)\n' });
+  assert.match(gate.observationAdvice(off), /^REVIEW MODEL NOTE — the zensu:review-aspect reviewer "design" spawn carried no model parameter, but review round 0 announces the model parameter sonnet for the panel role\. Its result still counts; set this round's remaining reviewer spawns as the "Reviewer models this round:" line of node \S*review-packet-v1\.js\S* show --root \S+ --session \S+ says\.$/);
+  const wrong = first.spawn('zensu:review-judge', `${packet.text}\nmerged_panel_findings: none`, { model: 'opus', report: JUDGE_NONE });
+  assert.match(gate.observationAdvice(wrong), /^REVIEW MODEL NOTE — the primary zensu:review-judge spawn carried the model parameter opus, but review round 0 announces no model parameter for the judge role\./);
+  const second = first.spawn('zensu:review-judge', `${packet.text}\nmerged_panel_findings: none\njudge_run: second`, { model: 'haiku', report: JUDGE_NONE });
+  assert.equal(gate.observationAdvice(second), '');
+  const store = packets.storeDirectory(noted.root, noted.session);
+  assert.equal(gate.modelSummary(gate.listModelObservations(store)),
+    'panel: session model ×1, sonnet ×1 · judge: opus ×1 · judge-second: haiku ×1 · off announcement: 2');
+  const withNotes = first.consume(noted.consumePrompt(packet.text));
+
+  const clean = chain(t);
+  const cleanPacket = announce(clean, ANNOUNCED);
+  const next = spawner(clean);
+  next.spawn('zensu:review-aspect', `perspective: correctness\n${cleanPacket.text}`, { model: 'sonnet' });
+  next.spawn('zensu:review-aspect', `perspective: design\n${cleanPacket.text}`, { model: 'sonnet', report: '## Aspect: design\n- (no findings)\n' });
+  next.spawn('zensu:review-judge', `${cleanPacket.text}\nmerged_panel_findings: none`, { report: JUDGE_NONE });
+  const withoutNotes = next.consume(clean.consumePrompt(cleanPacket.text), { model: 'opus' });
+  assert.deepEqual(withNotes, { pass: true, reason: 'ok' });
+  assert.deepEqual(withNotes, withoutNotes);
+  const consumed = gate.listModelObservations(store).filter((entry) => entry.role === 'consume');
+  assert.deepEqual(consumed.map((entry) => [entry.requested, entry.announced]), [[null, 'opus']]);
+  assert.equal(gate.offAnnouncement(consumed[0]), true);
+
+  const mixed = chain(t);
+  const mixedPacket = announce(mixed, ANNOUNCED);
+  const last = spawner(mixed);
+  const stale = last.spawn('zensu:review-aspect', `perspective: correctness\n${mixedPacket.text.replace('policy: reviewer-readonly-v1', 'policy: none')}`);
+  assert.match(gate.observationAdvice(stale), /^REVIEW PACKET (?:MISSING|MISMATCH) — .* copied unchanged\. REVIEW MODEL NOTE — the zensu:review-aspect reviewer "correctness" spawn carried no model parameter, but review round 0 announces the model parameter sonnet for the panel role\. Set this round's remaining reviewer spawns as the "Reviewer models this round:" line of node \S*review-packet-v1\.js\S* show --root \S+ --session \S+ says\.$/);
+  assert.doesNotMatch(gate.observationAdvice(stale), /Its result still counts/);
+  const failed = last.spawn('zensu:review-judge', `${mixedPacket.text}\nmerged_panel_findings: none`, { model: 'opus', report: 'no report' });
+  assert.match(gate.observationAdvice(failed), /^PRIMARY JUDGE INCOMPLETE — .* REVIEW MODEL NOTE — the primary zensu:review-judge spawn carried the model parameter opus, but review round 0 announces no model parameter for the judge role\. Set this round's remaining reviewer spawns as /);
+  assert.doesNotMatch(gate.observationAdvice(failed), /Its result still counts/);
+  const bare = chain(t);
+  const barePacket = announce(bare, null);
+  const lone = spawner(bare).spawn('zensu:review-aspect', `perspective: correctness\n${barePacket.text.replace('policy: reviewer-readonly-v1', 'policy: none')}`, { model: 'haiku' });
+  assert.match(gate.observationAdvice(lone), / REVIEW MODEL NOTE — the zensu:review-aspect reviewer "correctness" spawn carried the model parameter haiku, but review round 0 announces no reviewer models\. Leave the model parameter out of this round's remaining reviewer spawns\.$/);
+});
+
+test('model observation: the models verb prints one summary line over the store, at most three labels per role, and nothing for an empty store', (t) => {
+  const c = chain(t);
+  const sink = () => { const chunks = []; return { write: (value) => chunks.push(String(value)), text: () => chunks.join('') }; };
+  const models = () => {
+    const io = { stdout: sink(), stderr: sink() };
+    assert.equal(gate.main(['models', '--root', c.root, '--session', c.session], io), 0, io.stderr.text());
+    return io.stdout.text();
+  };
+  assert.equal(models(), '');
+  const packet = announce(c, ANNOUNCED);
+  const { spawn } = spawner(c);
+  const store = packets.storeDirectory(c.root, c.session);
+  spawn('zensu:review-aspect', `perspective: correctness\n${packet.text}`, { model: 'sonnet', resolved: 'claude-sonnet-5-5' });
+  spawn('zensu:review-aspect', `perspective: design\n${packet.text}`, { model: 'sonnet', resolved: 'claude-sonnet-5-5', report: '## Aspect: design\n- (no findings)\n' });
+  spawn('zensu:review-judge', `${packet.text}\nmerged_panel_findings: none`, { report: JUDGE_NONE, resolved: 'claude-fable-5-2' });
+  assert.equal(models(), 'panel: claude-sonnet-5-5 ×2 · judge: session model (claude-fable-5-2) ×1\n');
+  fs.writeFileSync(path.join(store, 'model-r0-5-1-0123456789ab.json'), 'not json');
+  fs.writeFileSync(path.join(store, 'model-r0-6-1-0123456789ac.json'), JSON.stringify({ schema: 'other', round: 0, at: 6, role: 'panel' }));
+  fs.writeFileSync(path.join(store, 'model-r0-7-1-0123456789ad.json'), JSON.stringify({ schema: gate.MODEL_SCHEMA, round: 0, at: 7, role: 'persona', type: 't', requested: 'opus', resolved: null, announced: null }));
+  fs.writeFileSync(path.join(store, 'model-notes.json'), JSON.stringify({ schema: gate.MODEL_SCHEMA, round: 0, at: 8, role: 'panel', type: 't', requested: 'opus', resolved: null, announced: null }));
+  assert.equal(models(), 'panel: claude-sonnet-5-5 ×2 · judge: session model (claude-fable-5-2) ×1\n');
+  assert.equal(gate.listStore(store).records.length, 3);
+  const entry = (name, at) => ({ schema: gate.MODEL_SCHEMA, round: 0, at, role: 'panel', type: 'zensu:review-aspect', requested: name, resolved: null, announced: name });
+  assert.equal(gate.modelSummary([entry('a', 1), entry('b', 2), entry('c', 3), entry('d', 4), entry('e', 5), entry('b', 6)]), 'panel: b ×2, a ×1, c ×1, +2 more');
+  assert.equal(gate.modelSummary([]), '');
+  assert.ok(gate.MAX_MODEL_OBSERVATIONS >= 100);
+});
+
+test('model observation: a background launch leaves one observation at its launch, and neither its hand-back nor the consume arrival adds one', (t) => {
+  const c = chain(t);
+  const packet = announce(c, ANNOUNCED);
+  const store = packets.storeDirectory(c.root, c.session);
+  let clock = 3000;
+  const now = () => (clock += 10);
+  const launched = (agentId) => ({ status: 'async_launched', isAsync: true, agentId });
+  const input = (type, prompt, model) => ({ subagent_type: type, prompt, ...(model === undefined ? {} : { model }) });
+  const launch = (type, prompt, model, agentId) => gate.recordObservation({ root: c.root, session: c.session, now,
+    payload: { session_id: c.session, tool_name: 'Agent', tool_input: input(type, prompt, model), tool_response: launched(agentId) } });
+  const aspect = launch('zensu:review-aspect', `perspective: correctness\n${packet.text}\n`, 'sonnet', 'aAspect1');
+  assert.equal(aspect.record.status, 'async_launched');
+  assert.deepEqual([aspect.model.role, aspect.model.requested, aspect.model.resolved, aspect.model.announced], ['panel', 'sonnet', null, 'sonnet']);
+  assert.equal(gate.observationAdvice(aspect), '');
+  const judge = launch('zensu:review-judge', `${packet.text}\nmerged_panel_findings: none\n`, 'opus', 'aJudge1');
+  assert.match(gate.observationAdvice(judge), /^REVIEW MODEL NOTE — the primary zensu:review-judge spawn carried the model parameter opus, but review round 0 announces no model parameter for the judge role\. Its result still counts; /);
+  assert.equal(gate.listModelObservations(store).length, 2);
+  assert.equal(c.handback('aAspect1', '## Aspect: correctness\n- (no findings)\n').length, 1);
+  assert.equal(c.handback('aJudge1', JUDGE_NONE).length, 1);
+  assert.equal(gate.listModelObservations(store).length, 2, 'a hand-back completes its launch record and writes no second observation');
+  const consume = { root: c.root, session: c.session, judge: 'on', panel: 'lean', now };
+  assert.deepEqual(gate.checkConsume({ ...consume, payload: { session_id: c.session, tool_name: 'Agent',
+    tool_input: input('zensu:code-reviewer', c.consumePrompt(packet.text), 'opus'), tool_response: launched('aConsume1') } }), { pass: true, reason: 'ok' });
+  assert.deepEqual(gate.listModelObservations(store).map((entry) => [entry.role, entry.requested, entry.announced]),
+    [['panel', 'sonnet', 'sonnet'], ['judge', 'opus', 'inherit'], ['consume', 'opus', 'opus']]);
+  assert.deepEqual(c.checkHandback('aConsume1', '- Verdict: PASS\n'), { pass: true, reason: 'ok' });
+  assert.equal(gate.listModelObservations(store).length, 3, 'the consume arrival is checked again and observed once, at its launch');
+  assert.equal(gate.modelSummary(gate.listModelObservations(store)), 'panel: sonnet ×1 · judge: opus ×1 · consume: opus ×1 · off announcement: 1');
+});
+
+test('model observation: a round whose packet step could not read the key records every reviewer spawn under announcement unresolved', (t) => {
+  const c = chain(t);
+  const unread = packets.createPacket({ root: c.root, session: c.session, input: c.input, checkReceipt: () => {}, env: {}, now: () => 1000,
+    resolveReviewModels: () => ({ fault: true }) }).record;
+  assert.equal(packets.reviewModelsUnresolved(unread), true);
+  const store = packets.storeDirectory(c.root, c.session);
+  const { spawn, consume } = spawner(c);
+  const seat = spawn('zensu:review-aspect', `perspective: correctness\n${unread.text}`, { resolved: 'claude-fable-5-2' });
+  assert.deepEqual([seat.model.requested, seat.model.announced, seat.model.unresolved], [null, null, true]);
+  assert.equal(gate.observationAdvice(seat), '');
+  const carried = spawn('zensu:review-judge', `${unread.text}\nmerged_panel_findings: none`, { model: 'opus', report: JUDGE_NONE });
+  assert.equal(gate.observationAdvice(carried), '', 'no note while the round has no readable announcement');
+  assert.deepEqual(consume(c.consumePrompt(unread.text), { model: 'opus' }), { pass: true, reason: 'ok' });
+  const observed = gate.listModelObservations(store);
+  assert.equal(observed.length, 3);
+  assert.equal(observed.filter(gate.offAnnouncement).length, 0);
+  assert.equal(gate.modelSummary(observed), 'panel: session model (claude-fable-5-2) ×1 · judge: opus ×1 · consume: opus ×1 · announcement unresolved: 3');
+  fs.writeFileSync(path.join(store, 'model-r0-9-1-0123456789ae.json'), JSON.stringify({ ...observed[0], at: 9, unresolved: 'yes' }));
+  assert.equal(gate.listModelObservations(store).length, 3, 'an unresolved value other than true does not validate');
 });

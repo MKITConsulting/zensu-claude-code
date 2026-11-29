@@ -14,7 +14,7 @@ doctor 91827
 gauntlet-loop 31628
 ghost-scan 26223
 plan-review 32832
-self-review 31814
+self-review 31783
 verify-feature 38633
 ALLOW
 )"

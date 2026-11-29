@@ -250,7 +250,7 @@ function chain(t, options = {}) {
   const input = path.join(w.base, 'packet-input.json');
   const writeInput = (value) => fs.writeFileSync(input, JSON.stringify(value));
   writeInput({ ...FIELDS, ...(options.fields || {}) });
-  const create = (extra = {}) => packets.createPacket({ root, session, input, checkReceipt: () => {}, env: {}, ...extra });
+  const create = (extra = {}) => packets.createPacket({ root, session, input, checkReceipt: () => {}, env: {}, resolveReviewModels: () => ({ models: null }), ...extra });
   return { ...w, root, session, input, writeInput, create };
 }
 
@@ -682,4 +682,167 @@ test('create checks a --work-tree no receipt binds and refuses one the edit-land
   const refusal = () => { throw new packets.ReviewPacketError('work tree refused — it belongs to another repository'); };
   assert.throws(() => c.create({ env: { ZENSU_EDIT_LANDING_GATE: 'off' }, workTree: tree, checkWorkTree: refusal }), /belongs to another repository/);
   assert.throws(() => c.create({ workTree: path.join(c.base, 'missing') }), /--work-tree cannot be resolved/);
+});
+
+const REVIEW_MODELS = { panel: 'sonnet', judge: 'inherit', 'judge-second': 'inherit', consume: 'opus', source: 'config', ignored: '' };
+const REVIEW_MODELS_TAIL = "Set each reviewer's Agent-tool model parameter to its role's value and leave it out for inherit. "
+  + 'Roles: panel is every zensu:review-aspect spawn, judge the zensu:review-judge run, judge-second its judge_run: second run, consume the zensu:code-reviewer spawn.';
+const resolvedModels = (models) => () => ({ models });
+
+test('reviewer models: create stores them only when one is announced, and an unchanged packet takes a change of them alone', (t) => {
+  const c = chain(t);
+  const file = packets.packetFile(packets.storeDirectory(c.root, c.session), 0);
+  const plain = c.create({ now: () => 1000, resolveReviewModels: resolvedModels(null) });
+  assert.deepEqual(Object.keys(plain.record).sort(), ['createdAt', 'receiptMode', 'receiptSha256', 'round', 'schema', 'scope', 'sha256', 'text']);
+  assert.equal(plain.notice, '');
+  const before = fs.readFileSync(file, 'utf8');
+  const announced = c.create({ now: () => 2000, resolveReviewModels: resolvedModels(REVIEW_MODELS) });
+  assert.equal(announced.unchanged, true);
+  assert.equal(announced.record.createdAt, 1000);
+  assert.equal(announced.record.sha256, plain.record.sha256);
+  assert.deepEqual(announced.record.reviewModels, REVIEW_MODELS);
+  const { reviewModels, ...rest } = announced.record;
+  assert.deepEqual(rest, plain.record);
+  assert.deepEqual(packets.readPacketRecord(packets.storeDirectory(c.root, c.session), 0).reviewModels, reviewModels);
+  const stored = fs.readFileSync(file, 'utf8');
+  assert.equal(c.create({ now: () => 3000, resolveReviewModels: resolvedModels(REVIEW_MODELS) }).unchanged, true);
+  assert.equal(fs.readFileSync(file, 'utf8'), stored);
+  const changed = c.create({ now: () => 4000, resolveReviewModels: resolvedModels({ ...REVIEW_MODELS, consume: 'inherit', ignored: 'gpt' }) });
+  assert.equal(changed.unchanged, true);
+  assert.equal(changed.record.createdAt, 1000);
+  assert.deepEqual(changed.record.reviewModels, { ...REVIEW_MODELS, consume: 'inherit', ignored: 'gpt' });
+  const withdrawn = c.create({ now: () => 5000, resolveReviewModels: resolvedModels(null) });
+  assert.equal(withdrawn.unchanged, true);
+  assert.equal(fs.readFileSync(file, 'utf8'), before);
+  c.writeInput({ ...FIELDS, test_evidence: 'evidence-run scoped: 3 passed, 0 failed' });
+  const fresh = c.create({ now: () => 6000, resolveReviewModels: resolvedModels(REVIEW_MODELS) });
+  assert.equal(fresh.unchanged, false);
+  assert.deepEqual(fresh.record.reviewModels, REVIEW_MODELS);
+  assert.ok(!fresh.record.text.includes('Reviewer models'));
+});
+
+test('reviewer models: a resolver fault leaves create working, keeps what the round announced and returns one notice', (t) => {
+  const c = chain(t);
+  const faulted = c.create({ resolveReviewModels: () => ({ fault: true }) });
+  assert.equal(faulted.unchanged, false);
+  assert.equal(faulted.notice, packets.REVIEW_MODEL_UNRESOLVED);
+  assert.equal(faulted.record.reviewModels, undefined);
+  assert.equal(faulted.record.reviewModelsUnresolved, true);
+  const file = packets.packetFile(packets.storeDirectory(c.root, c.session), 0);
+  const marked = fs.readFileSync(file, 'utf8');
+  const repeated = c.create({ resolveReviewModels: () => ({ fault: true }) });
+  assert.equal(repeated.unchanged, true);
+  assert.equal(repeated.notice, packets.REVIEW_MODEL_UNRESOLVED);
+  assert.equal(packets.reviewModelsLine(repeated.record), '');
+  assert.equal(fs.readFileSync(file, 'utf8'), marked);
+  const cleared = c.create({ resolveReviewModels: resolvedModels(null) });
+  assert.equal(cleared.unchanged, true);
+  assert.equal(cleared.notice, '');
+  assert.equal(packets.reviewModelsUnresolved(cleared.record), false);
+  assert.equal(Object.keys(cleared.record).length, 8);
+  const remarked = c.create({ resolveReviewModels: () => ({ fault: true }) });
+  assert.equal(remarked.unchanged, true);
+  assert.equal(packets.reviewModelsUnresolved(remarked.record), true);
+  assert.equal(fs.readFileSync(file, 'utf8'), marked);
+  const announced = c.create({ resolveReviewModels: resolvedModels(REVIEW_MODELS) });
+  assert.equal(announced.notice, '');
+  assert.deepEqual(announced.record.reviewModels, REVIEW_MODELS);
+  assert.equal(packets.reviewModelsUnresolved(announced.record), false);
+  const again = c.create({ resolveReviewModels: () => ({ fault: true }) });
+  assert.equal(again.unchanged, true);
+  assert.equal(again.notice, packets.REVIEW_MODEL_UNRESOLVED_KEPT);
+  assert.deepEqual(again.record.reviewModels, REVIEW_MODELS);
+  assert.equal(packets.reviewModelsUnresolved(again.record), false);
+  assert.notEqual(packets.reviewModelsLine(again.record), '');
+  assert.equal(packets.REVIEW_MODEL_UNRESOLVED,
+    'REVIEW MODEL UNRESOLVED — hooks.reviewModel could not be read, so this round announces no reviewer models.');
+  assert.equal(packets.REVIEW_MODEL_UNRESOLVED_KEPT,
+    'REVIEW MODEL UNRESOLVED — hooks.reviewModel could not be read, so this round keeps the reviewer models it announced before; the "Reviewer models this round:" line of the report names them.');
+  c.writeInput({ ...FIELDS, test_evidence: 'evidence-run scoped: 4 passed, 0 failed' });
+  const replaced = c.create({ resolveReviewModels: () => ({ fault: true }) });
+  assert.equal(replaced.unchanged, false);
+  assert.equal(replaced.notice, packets.REVIEW_MODEL_UNRESOLVED);
+  assert.equal(replaced.record.reviewModels, undefined);
+});
+
+test('reviewer models: the report carries one line outside the hashed block for create and show, and none for a record that announces nothing', (t) => {
+  const c = chain(t);
+  const { record } = c.create({ resolveReviewModels: resolvedModels({ ...REVIEW_MODELS, ignored: 'gpt,x=y' }) });
+  const report = packets.packetReport('REVIEW PACKET CREATED', record);
+  const lines = report.split('\n');
+  assert.match(lines[0], /^REVIEW PACKET CREATED — round=0 sha256=[0-9a-f]{64} files=0 bytes=\d+$/);
+  assert.equal(lines[2], `Reviewer models this round: panel=sonnet judge=inherit judge-second=inherit consume=opus (from hooks.reviewModel; ignored: gpt,x=y). ${REVIEW_MODELS_TAIL}`);
+  assert.equal(lines[3], '');
+  assert.equal(lines[4], packets.PACKET_START);
+  assert.equal(report.split('Reviewer models this round:').length, 2);
+  assert.equal(packets.extractPacket(report).sha256, record.sha256);
+  const sink = () => { const chunks = []; return { write: (value) => chunks.push(String(value)), text: () => chunks.join('') }; };
+  const shown = { out: sink(), err: sink() };
+  assert.equal(packets.main(['show', '--root', c.root, '--session', c.session], shown.out, shown.err), 0);
+  assert.equal(shown.out.text(), packets.packetReport('REVIEW PACKET', record));
+  assert.equal(shown.out.text().split('\n')[2], lines[2]);
+  const { reviewModels, ...plain } = record;
+  assert.equal(packets.packetReport('REVIEW PACKET', plain),
+    `REVIEW PACKET — round=0 sha256=${record.sha256} files=0 bytes=${Buffer.byteLength(record.text)}\n`
+    + 'Copy every line from "REVIEW PACKET v1" to "END REVIEW PACKET v1" below, unchanged and unindented, into every reviewer prompt of this round.\n'
+    + `\n${record.text}\n`);
+  assert.equal(packets.reviewModelsLine({ reviewModels: { ...reviewModels, ignored: '' } }),
+    `Reviewer models this round: panel=sonnet judge=inherit judge-second=inherit consume=opus (from hooks.reviewModel). ${REVIEW_MODELS_TAIL}`);
+  const silent = { panel: 'inherit', judge: 'inherit', 'judge-second': 'inherit', consume: 'inherit', source: 'config', ignored: '' };
+  for (const bad of [silent, { ...REVIEW_MODELS, panel: 'Sonnet' }, { ...REVIEW_MODELS, source: 'other' }, { ...REVIEW_MODELS, ignored: 'a b' },
+    { panel: 'sonnet' }, 'sonnet', ['sonnet'], null]) {
+    assert.equal(packets.reviewModelsLine({ reviewModels: bad }), '', JSON.stringify(bad));
+  }
+});
+
+test('reviewer models: parseReviewModels accepts exactly the resolver line', () => {
+  const roles = 'panel=sonnet judge=inherit judge-second=inherit consume=opus';
+  assert.deepEqual(packets.parseReviewModels(`${roles}\tconfig\t\n`), REVIEW_MODELS);
+  assert.deepEqual(packets.parseReviewModels(`${roles}\tconfig\tgpt,x=y\r\n`), { ...REVIEW_MODELS, ignored: 'gpt,x=y' });
+  const unset = packets.parseReviewModels('panel=inherit judge=inherit judge-second=inherit consume=inherit\tdefault\t');
+  assert.equal(unset.source, 'default');
+  assert.equal(packets.reviewModelsAnnounced(unset), false);
+  assert.equal(packets.reviewModelsAnnounced(packets.parseReviewModels('panel=inherit judge=inherit judge-second=inherit consume=inherit\tconfig\tturbo')), true);
+  assert.equal(packets.reviewModelsAnnounced(packets.parseReviewModels(`${roles}\tconfig\t`)), true);
+  assert.equal(packets.reviewModelsAnnounced(null), false);
+  for (const bad of ['', 'panel=sonnet', `${roles}\tconfig`, `${roles}\tconfig\t\tmore`, `${roles}\tother\t`, `${roles} extra=x\tconfig\t`,
+    'judge=inherit panel=sonnet judge-second=inherit consume=opus\tconfig\t', 'panel=SONNET judge=inherit judge-second=inherit consume=opus\tconfig\t',
+    'panel= judge=inherit judge-second=inherit consume=opus\tconfig\t', `${roles}\tconfig\ta b`]) {
+    assert.equal(packets.parseReviewModels(bad), null, JSON.stringify(bad));
+  }
+  assert.deepEqual(packets.REVIEW_MODEL_ROLES, ['panel', 'judge', 'judge-second', 'consume']);
+});
+
+test('reviewer models: the key counts as absent only for regular config files that hold neither the key, a backslash nor a NUL byte', (t) => {
+  const w = workspace(t);
+  const root = path.join(w.base, 'project');
+  const layer = path.join(root, '.zensu', 'config.json');
+  const global = path.join(w.env.HOME, '.zensu', 'config.json');
+  const override = path.join(w.base, 'override.json');
+  fs.mkdirSync(path.dirname(layer), { recursive: true });
+  fs.mkdirSync(path.dirname(global), { recursive: true });
+  const env = { HOME: w.env.HOME };
+  const absent = (value = env) => packets.reviewModelKeyAbsent(root, value);
+  assert.equal(absent(), true, 'no config file');
+  fs.writeFileSync(global, '{"hooks":{"reviewPanel":"full"}}');
+  fs.writeFileSync(layer, '{"hooks":{"autoFix":true}}');
+  assert.equal(absent(), true, 'two layers without the key');
+  for (const [label, text] of [['the key', '{"hooks":{"reviewModel":"sonnet"}}'], ['an escaped key', '{"hooks":{"\\u0072eviewModel":"sonnet"}}'],
+    ['a NUL byte', '\0{"hooks":{}}'], ['the bound in bytes', ' '.repeat(16384)]]) {
+    fs.writeFileSync(layer, text);
+    assert.equal(absent(), false, label);
+  }
+  fs.writeFileSync(layer, ' '.repeat(16383));
+  assert.equal(absent(), true, 'one byte under the bound');
+  fs.rmSync(layer);
+  fs.mkdirSync(layer);
+  assert.equal(absent(), false, 'a directory in place of the layer');
+  fs.rmSync(layer, { recursive: true });
+  fs.writeFileSync(global, '{"hooks":{"reviewModel":"opus"}}');
+  assert.equal(absent(), false, 'the key in the global layer');
+  assert.equal(absent({}), false, 'no HOME and no override leaves the question to the shell');
+  assert.equal(absent({ ...env, ZENSU_CONFIG: override }), true, 'a missing override file is the only layer read');
+  fs.writeFileSync(override, '{"hooks":{"reviewModel":"opus"}}');
+  assert.equal(absent({ ...env, ZENSU_CONFIG: override }), false, 'the key in the override file');
+  assert.deepEqual(packets.resolveReviewModels(root, { ...env, ZENSU_CONFIG: path.join(w.base, 'missing.json') }), { models: null });
 });

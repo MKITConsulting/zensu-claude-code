@@ -91,6 +91,9 @@ reads an Ultracode or effort setting. It reacts to what demonstrably ran:
   imported. Its `args` carry the tree id that `--stage` prints, the lenses (the active panel's
   perspectives plus `tests`), the changed files, the REVIEW PACKET v1 the panel would receive,
   an agent ceiling (default 10), a per-lens cap (default 8) and the known deferred findings.
+  An optional `model` names the model alias its finders and refuters run on
+  ([Reviewer models](#reviewer-models)); the template ignores any other value and logs that it
+  did.
   Its finders and refuters run as `zensu:review-aspect`, so the capability gate confines them
   to `reviewer-readonly-v1` exactly like the panel: they read the project and return their
   result through the workflow's `StructuredOutput` tool, and every other tool is denied. A
@@ -529,6 +532,81 @@ that names a task that never ends releases up to five `Stop`s, each ending a tur
 wakes, so the review chain waits for the next prompt. A Monitor that reports more than five
 times spends its task's bound, and a host that sends no `last_assistant_message` never
 releases.
+
+#### Reviewer models
+
+Every reviewer agent declares `model: inherit`, so without configuration the panel, the judge
+and the consume-mode reviewer run on the model of the session's main thread.
+`hooks.reviewModel` chooses another model per reviewer role:
+
+| Role | Reviewer |
+|------|----------|
+| `panel` | every `zensu:review-aspect` spawn |
+| `judge` | the `zensu:review-judge` run |
+| `judge-second` | its independent second run (`judge_run: second`) |
+| `consume` | the consume-mode `zensu:code-reviewer` spawn |
+
+The value is a list of tokens separated by commas or spaces: `inherit`, a model alias for all
+roles (`sonnet`, `opus`, `haiku` or `fable`, the values the Agent tool's `model` parameter
+takes), or `<role>=<alias or inherit>`. `judge=` covers both judge runs unless `judge-second=`
+is given, a later token wins, and a token the grammar does not know is ignored and disclosed.
+`"panel=sonnet"` runs the panel on Sonnet and leaves the judge and the consume review on the
+session's model.
+
+Plugin code resolves the key, and the main thread only copies what it is told:
+
+- **Announce.** `review-packet-v1.js create` and `show` print one line outside the packet
+  block while a role is not `inherit` or a token was ignored, for example
+  `Reviewer models this round: panel=sonnet judge=inherit judge-second=inherit consume=inherit (from hooks.reviewModel).`
+  followed by what to do with it. Step 2c of the review chain applies the line to every
+  reviewer spawn of the round: the Agent tool's `model` parameter carries the role's value and
+  is left out for `inherit`. The models are stored with the round's packet record, never inside
+  the packet block, so the packet's digest and every reviewer's copy of it stay as they are.
+- **Consume directive.** The hook-rendered consume-spawn sentence, in the fix-round directive
+  and in the Stop hook's resume directive, names `model: '<alias>'` when `consume` resolves to
+  an alias.
+- **Observe.** With `hooks.reviewPacketGate` on, the gate records for every
+  `zensu:review-aspect` and `zensu:review-judge` spawn, and for every consume launch it passes,
+  the role, the model the spawn asked for, the model the host reports it resolved
+  (`tool_response.resolvedModel`, when present) and the announced model. It records nothing
+  while no model was passed and the round announced none, nothing for a spawn made before the
+  round's packet exists, and nothing for a repo persona.
+- **Note.** A panel or judge spawn whose `model` parameter differs from the announcement gets
+  a `REVIEW MODEL NOTE — …` in the hook's context. Its result still counts, and the consume
+  verdict is the same with and without the note. When the same context already names a packet
+  problem or a failed primary judge, that reviewer runs again, so the note keeps the model
+  advice and leaves out that its result counts.
+- **Disclose.** `--chain-done` prints `REVIEW MODELS — <summary>` on stderr when the chain
+  recorded observations, for example
+  `REVIEW MODELS — panel: claude-sonnet-5-5 ×3 · judge: session model (claude-opus-5-5) ×2 · consume: session model (claude-opus-5-5) ×1`,
+  with `off announcement: <n>` appended when spawns ran off the announcement. When the packet
+  step cannot read the key, it prints `REVIEW MODEL UNRESOLVED` on stderr. A round that announced
+  models before keeps them, and its spawns are judged against them. A round that announces
+  nothing is marked unresolved instead: the gate then records every reviewer spawn of that
+  round, and the line counts them under `announcement unresolved: <n>`, never as off the
+  announcement. The max-rounds
+  close without self-review carries the same summary in its directive, and the chain-end
+  summary names the reviewer models in its `How I built it` line.
+
+The key is advisory by design: nothing is refused and no hook rewrites a spawn.
+
+What it does not cover:
+
+- A repo persona (`zensu-review-*`) keeps the model its own frontmatter declares.
+- A Workflow review takes the `panel` value as `model` in the template's `args`. Its finders
+  and refuters then run on that model, but the gate does not observe them, because a workflow
+  agent fires no `Agent` hook event.
+- `zensu:plan-review-worker` and `zensu:pr-review-worker` always inherit.
+- A re-spawn directive says "the same header lines" and does not restate the model; the `show`
+  output it points to does.
+- A consume spawn off the announcement is counted at the terminus and gets no immediate note.
+- The terminus line counts every observed spawn, so a reviewer that ran again after a packet
+  problem or a failed judge run is counted once per run.
+- The observations live in the review gate's store, which every new chain generation and every
+  review rearm resets, so the terminus line covers the current generation only.
+- A value with an upper-case letter, or any character other than `a` to `z`, `=`, `,`, `-` and
+  a space, reads as unset, without a disclosure.
+- An explicit `"inherit"` costs one config read where an unset key costs none.
 
 #### Custom review personas (repo-local)
 
