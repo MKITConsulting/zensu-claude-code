@@ -132,8 +132,17 @@ holds the pin.
 **Release path: `.github/workflows/release-session-hub.yml`, four jobs split at the
 credential.** A job that runs Claude Code, npm or git-cliff has `contents: read` and passes no
 token to any step, so its actions see at most that job's read-only token; a job that pushes or
-publishes has `contents: write`, installs and runs none of them, uses only `actions/checkout`
-and `actions/download-artifact`, and checks what it receives against the commit it names.
+publishes installs and runs none of them, uses only `actions/checkout` and
+`actions/download-artifact`, and checks what it receives against the commit it names.
+`prepare-push` writes with its own `contents: write` token. `publish` keeps `contents: read`,
+runs in the `release` environment, which only `main` can deploy to, and pushes the tag and
+publishes the release with the installation token of the organization's release App, which
+the pinned `actions/create-github-app-token` step mints after the Immutable Releases check,
+narrowed to `contents: write`, from `vars.RELEASE_APP_CLIENT_ID` and the environment secret
+`RELEASE_APP_PRIVATE_KEY`. The tag ruleset `release-tag-creation` admits only that App to
+create a `session-hub--v*` or `v*` tag, and `release-tags` admits nobody, the App included, to
+move or delete one, which also closes the window between the push and the immutable lock; GitHub refuses the GitHub Actions app as a bypass
+actor, so the job's `GITHUB_TOKEN` could never tag (`docs/session-control-release-gate.md`).
 Every checkout sets `persist-credentials: false`, and both pushes run with
 `-c core.hooksPath=/dev/null`.
 
@@ -178,8 +187,8 @@ Every checkout sets `persist-credentials: false`, and both pushes run with
   with the rebuilt notes and `--verify-tag --latest=false`, so PLM's release stays the
   repository's latest, and
   once the release is immutable resolves the tag again and fails if it no longer names the
-  target. Between the push and the lock the tag is mutable; that window is the price of tagging
-  through `claude plugin tag`, and the last check names a tag moved inside it. PLM's
+  target. The ruleset refuses a move inside the window between the push and the lock, and the
+  last check still names a tag moved there. PLM's
   `release.yml` keeps its own inline Immutable Releases check.
 
 H10 pins that split: no token spelling (`GH_TOKEN`, `GITHUB_TOKEN`, `github.token`, `secrets.`)
@@ -188,15 +197,21 @@ probe script and no other action in a write job, the four checkouts without cred
 allowed pushes and the job each lives in, the one tag command without `--push`, the step order of
 both publishing jobs, the call of the release-target script, the `dry_run` and `supersede`
 refusals and the supersede wiring, the notes rebuild and comparison, the tag-message check,
-`--latest=false`, the push trigger and the prepare subject. Its mutants plant a hand-pushed tag,
+`--latest=false`, the push trigger and the prepare subject, and the release App wiring of
+`publish`: the environment, the read-only job token, the one mint step with its pinned action,
+its three inputs and its place between the Immutable Releases check and the push, and the App
+token on the push and the release with no `GITHUB_TOKEN` in the job. The `uses:` scan of a write
+job reads a step's `uses:` line whether or not it opens the step. Its mutants plant a hand-pushed tag,
 a force-pushed branch, the two pushes swapped between their jobs, each token spelling in the tag
 job, a token in the commit job and in the workflow env, a writable tag job, `--push`, npm,
 `claude`, git-cliff and a Node setup in `publish` and the gate in `prepare-push`, another action
 in `publish`, a checkout that keeps its credentials, a release marked latest, the `dry_run` and
 `supersede` refusals and the supersede marking removed, the tag created before the gate, the tag
 pushed before the Immutable Releases check or without it, the notes comparison removed, the notes
-taken from the artifact, the tag message unread, a shorter trigger prefix and one commit with
-another subject. `npx` and the install and probe scripts in a write job reach the same
+taken from the artifact, the tag message unread, a shorter trigger prefix, one commit with
+another subject, a tag push through the job's `GITHUB_TOKEN`, a writable `publish` token, a
+`publish` outside the environment, the App token action on a moving tag and an App token not
+narrowed to contents. `npx` and the install and probe scripts in a write job reach the same
 `<job>-runs-tooling` check as those mutants without one of their own, and `prefix-overlap`
 compares two constants with PLM's `release.yml` and has no mutant. H8 holds both order-script
 runs and the git-cliff pins.
@@ -272,8 +287,10 @@ earlier in a `node:22-bookworm` container with no credentials and no `~/.claude`
 validations and `claude plugin tag --dry-run` ran without a login. That package requires Node 22,
 which is why these jobs set it up while the suites elsewhere run on Node 20.
 
-**Open owner action:** a tag ruleset for `refs/tags/session-hub--v*` and `refs/tags/v*` that
-admits only the release workflows.
+**Repository settings the release depends on.** The release App, its `release` environment and
+the `release-tag-creation` and `release-tags` rulesets live outside this tree. A publication cannot mint its token while
+`vars.RELEASE_APP_CLIENT_ID` or the `RELEASE_APP_PRIVATE_KEY` secret is missing from that
+environment, and it cannot tag through any other token.
 
 **Order of releases.** While both plugins ship the usage feed, both copies write
 `<session id>.json` under one rule, so PLM releases no later than the companion: an installed
