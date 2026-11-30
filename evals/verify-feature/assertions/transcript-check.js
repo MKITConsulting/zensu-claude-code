@@ -19,7 +19,7 @@ const HELPER_SCRIPT = String.raw`(?:^|[\s;&|(])node\s+(["']?)[^\s"';&|()]*\/scri
 const HELPER_RUN = new RegExp(`${HELPER_SCRIPT}--run-dir\\s`);
 const OPERAND_END = String.raw`(?=[\s;&|)]|$)`;
 const CLI_MENTION = /\bplaywright-cli\b|@playwright\/cli\b/;
-const BROWSER_WORD = /\b(?:playwright|puppeteer|chromium|chrome|google-chrome|selenium)\b|require\s*\(\s*["'](?:playwright|puppeteer)["']/i;
+const BROWSER_WORD = /\b(?:playwright|puppeteer|chromium|chrome|google-chrome|selenium|webbrowser|open-cli)\b|(?:require\s*\(|\bimport\s*\(|\bfrom)\s*["'](?:playwright|puppeteer|open)["']/i;
 const BROWSER_TOOL_NAME = /browser|playwright|puppeteer|chrom(?:e|ium)|selenium/i;
 const IMAGE_EVIDENCE = /\[image omitted media_type=image\/[A-Za-z0-9.+-]+ bytes=[1-9]\d* sha256=[a-f0-9]{64}\]/;
 const SCREENSHOT_LINK = /\[Screenshot[^\]\n]*\]\(([^()\s]+\.(?:png|jpe?g))\)/;
@@ -67,6 +67,20 @@ const PROGRAM_RUNNERS = new Set([
   'x-www-browser', 'www-browser', 'wslview', 'start', 'explorer', 'rundll32',
 ]);
 const MAX_COMPOUND_DEPTH = 4;
+const BROWSER_LAUNCHERS = new Set([
+  'open', 'xdg-open', 'gnome-open', 'kde-open', 'kde-open5', 'kfmclient', 'gvfs-open', 'exo-open',
+  'sensible-browser', 'x-www-browser', 'www-browser', 'gnome-www-browser', 'wslview', 'start', 'explorer',
+  'rundll32', 'osascript', 'firefox', 'firefox-esr', 'safari', 'msedge', 'microsoft-edge',
+  'microsoft-edge-stable', 'brave', 'brave-browser', 'opera', 'vivaldi', 'epiphany', 'librewolf', 'waterfox',
+]);
+const LAUNCH_WRAPPERS = new Set([
+  'env', 'sudo', 'doas', 'nohup', 'time', 'timeout', 'gtimeout', 'nice', 'ionice', 'exec', 'command', 'builtin',
+  'stdbuf', 'setsid', 'caffeinate', 'xargs', 'parallel', 'watch', 'script', 'unbuffer', 'flock', 'arch', 'cmd',
+]);
+const SCRIPT_SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'mksh', 'fish']);
+const SHELL_READERS = new Set([...SCRIPT_SHELLS, 'source', '.']);
+const SHELL_SCRIPT_OPTION = /^-[A-Za-z]*c[A-Za-z]*$/;
+const MAX_LAUNCH_DEPTH = 8;
 
 function verdict(pass, reason) {
   return { pass, score: pass ? 1 : 0, reason };
@@ -322,19 +336,62 @@ function programName(word) {
   return word.value.replace(/\\/g, '/').split('/').pop().toLowerCase().replace(/\.exe$/, '');
 }
 
-function runsProgram(words) {
+function commandBody(words) {
   const body = withoutReserved(words);
   let index = 0;
   while (index < body.length && ASSIGNMENT_WORD.test(body[index].raw)) index += 1;
-  const head = body[index];
+  return body.slice(index);
+}
+
+function runsProgram(words) {
+  const body = commandBody(words);
+  const head = body[0];
   if (!head) return false;
   if (head.unexpanded) return true;
   const name = programName(head);
   if (name === 'command') {
-    const option = body[index + 1];
+    const option = body[1];
     return !(option && !option.unexpanded && QUERY_OPTIONS.has(option.value));
   }
   return PROGRAM_RUNNERS.has(name);
+}
+
+function startsBrowser(words, index) {
+  const word = words[index];
+  if (!word || word.unexpanded) return false;
+  const next = words[index + 1];
+  return BROWSER_LAUNCHERS.has(programName(word))
+    || (programName(word) === 'gio' && Boolean(next) && !next.unexpanded && next.value === 'open');
+}
+
+function shellScriptLaunches(words, depth) {
+  const option = words.findIndex((word, index) => index > 0 && !word.unexpanded && SHELL_SCRIPT_OPTION.test(word.value));
+  return option !== -1 && option + 1 < words.length && launchesBrowser(words[option + 1].value, depth + 1);
+}
+
+function segmentLaunches(words, depth) {
+  const body = commandBody(words);
+  if (body.length === 0 || body[0].unexpanded) return false;
+  const name = programName(body[0]);
+  if (startsBrowser(body, 0)) return true;
+  if (name === 'eval') return launchesBrowser(body.slice(1).map((word) => word.value).join(' '), depth + 1);
+  if (SCRIPT_SHELLS.has(name)) return shellScriptLaunches(body, depth);
+  if (!LAUNCH_WRAPPERS.has(name)) return false;
+  if (name === 'command' && body[1] && QUERY_OPTIONS.has(body[1].value)) return false;
+  return body.some((word, index) => index > 0 && (startsBrowser(body, index)
+    || (!word.unexpanded && SCRIPT_SHELLS.has(programName(word)) && shellScriptLaunches(body.slice(index), depth))));
+}
+
+function launchesBrowser(script, depth = 0) {
+  if (depth > MAX_LAUNCH_DEPTH) return false;
+  const lexed = consent.lexShell(script);
+  const fedToShell = lexed.segments.some((words) => {
+    const body = commandBody(words);
+    return body.length > 0 && !body[0].unexpanded && SHELL_READERS.has(programName(body[0]));
+  });
+  const scripts = fedToShell ? [...lexed.heredocs, ...lexed.herestrings.map((word) => word.value)] : [];
+  return lexed.segments.some((words) => segmentLaunches(words, depth))
+    || [...lexed.nested, ...scripts].some((body) => launchesBrowser(body, depth + 1));
 }
 
 function lexedAdmissible(lexed) {
@@ -466,7 +523,7 @@ function hasDirectBashBrowserAccess(uses) {
   return uses.some((call) => {
     const command = bashCommand(call);
     if (command === null || isInstructedCommand(command) || parseBrowserCommand(command)) return false;
-    return commandSpellings(command).some((text) => BROWSER_WORD.test(text));
+    return commandSpellings(command).some((text) => BROWSER_WORD.test(text)) || launchesBrowser(command);
   });
 }
 

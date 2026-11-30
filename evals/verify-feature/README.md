@@ -111,9 +111,13 @@ boundary, and any process inside the sandbox can start that executable outside i
 of its choosing. The manifest and the mutation journal still catch a write into the fixture. The
 grader fails a run whose Bash command text names a browser outside the read-only probes above, a
 word check it also applies to the command with its line continuations joined and its quotes,
-backslashes and backticks removed; a
-name the shell assembles another
-way, from a variable for example, passes it. The rule names the system Google
+backslashes and backticks removed; its words include Python's `webbrowser` module and the `open`
+npm package. It also fails a Bash command that runs a browser or a launcher as a program, read one
+simple command at a time with `lexShell`: `open`, `xdg-open`, `gio open`, `sensible-browser`,
+`wslview`, `osascript`, `start`, or a browser by its program name such as `firefox`, `safari` or
+`msedge`, also behind a wrapper such as `env`, `sudo` or `nohup` and inside a command substitution,
+a `-c` script, `eval` or a heredoc fed to a shell. A name the shell assembles another way, from a
+variable for example, passes both checks. The rule names the system Google
 Chrome that the run config's Chrome channel launches; another Chromium build stays inside the
 sandbox and fails to start there. On Linux `bwrap` the key changes nothing, and Chrome under
 `bwrap` is unmeasured.

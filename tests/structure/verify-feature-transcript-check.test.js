@@ -633,6 +633,48 @@ test('a read-only probe inside a compound command passes, while a compound comma
   }
 });
 
+test('a Bash call that starts a browser through a launcher fails, while commands that only name a launcher word pass', () => {
+  for (const command of [
+    'open https://example.org/',
+    'open -a Safari https://example.org/',
+    '/usr/bin/open -a "Firefox" https://example.org/',
+    'Open https://example.org/',
+    'xdg-open https://example.org/',
+    'gio open https://example.org/',
+    'sensible-browser https://example.org/',
+    'wslview https://example.org/',
+    'firefox --headless https://example.org/',
+    '/Applications/Safari.app/Contents/MacOS/Safari https://example.org/',
+    'python3 -m webbrowser https://example.org/',
+    'python3 -c \'import webbrowser; webbrowser.open("https://example.org/")\'',
+    'node -e \'require("open")("https://example.org/")\'',
+    'osascript -e \'open location "https://example.org/"\'',
+    'cmd.exe /c start https://example.org/',
+    'git status && open https://example.org/',
+    'echo "$(open https://example.org/)"',
+    'nohup open https://example.org/ >/dev/null 2>&1 &',
+    'sudo -u someone open https://example.org/',
+    'env BROWSER=none open https://example.org/',
+    'sh -c \'open https://example.org/\'',
+    'bash -lc "xdg-open https://example.org/"',
+    'eval "open https://example.org/"',
+    'sh <<\'EOF\'\nopen https://example.org/\nEOF',
+    'if true; then open https://example.org/; fi',
+  ]) {
+    assert.equal(reportOnlyCommand(command), false, command);
+  }
+  for (const command of [
+    'echo "open the dashboard"',
+    'grep -n open README.md',
+    'git log --oneline --grep=open',
+    'command -v open',
+    'which xdg-open',
+    'cat > notes.md <<\'EOF\'\nOpen the dashboard in the report.\nEOF',
+  ]) {
+    assert.equal(reportOnlyCommand(command), true, command);
+  }
+});
+
 test('browser-looking tools fail while unrelated tools pass', () => {
   for (const name of [
     'mcp__claude-in-chrome__navigate', 'mcp__puppeteer__puppeteer_click', 'mcp__other__browser_snapshot',
