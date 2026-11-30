@@ -1023,11 +1023,13 @@ Adoption reaches that arm only while the previous owner's pointer designates the
 pointer stands its check down one branch earlier. BACKDATING remains one-sided on both verbs, is
 indistinguishable from an idle session, and writes no stderr line at all — so an absent
 `owner liveness unchecked` line is not evidence that a clock was consulted and passed. Both age on
-a filesystem MTIME, while §"Foreign-Chain Row" records the opposite decision for both of its
-sibling age judgements (`updated_at` from the validated document, with NO mtime fallback, because
-`.zensu/state/` is session-writable and a bare `touch -t` moves a document out of the window).
-That divergence is real and unresolved; reading `updated_at` inside `ownerLiveness` with the mtime
-as an explicit fallback is the standing fix. **An eleventh is stated
+a filesystem MTIME, while §"Foreign-Chain Row" ages its workflow-document row on `updated_at`
+from the validated document with NO mtime fallback, because `.zensu/state/` is session-writable
+and a bare `touch -t` moves a document out of the window; its pending-review row, on a different
+file, falls back to the mtime only when the marker's own `ts` cannot be read. `ownerLiveness`
+reads the same kind of document as the first row, so that divergence is real and unresolved;
+reading `updated_at` inside `ownerLiveness` with NO mtime fallback is the standing fix.
+**An eleventh is stated
 because the roster below would otherwise imply it is closed:** `_autopilot_adopt_critical` is a SECOND writer of the
 owner-keyed pointer, so `_autopilot_begin_critical` is not the only site that writes it;
 both sites carry the `_tdd_path_safe … regular-or-absent` pre-check, and `_autopilot_storage_safe`

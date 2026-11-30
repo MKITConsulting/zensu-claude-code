@@ -25,14 +25,13 @@ they are different diagnoses with different remedies:
   (`hooks/lib/session-control-core-v1.js`, an internal `allowMissingProjectRoot` option
   on `validateContext`) and additionally requires that path to be **absent** — `lstat`,
   never `realpath`, so a dangling symlink stays a present-but-wrong root. It then
-  re-applies the plugin-root and plugin-data identity checks `resolveHookSession`
-  applies, so a second disagreement is never relaxed alongside the first.
-  **Amended by semver-compatible binding:** the plugin-root check there is now the
-  lineage-relaxed `servesRecordedRuntime`, so a vanished project root IS relaxed
-  alongside an executing root that is a declared-compatible upgrade — deliberate,
-  since neither disagreement can anchor a workflow document. An INCOMPATIBLE root,
-  a differing `plugin_data`, and every other disagreement stay unrelaxed. See
-  "Runtime Lineage (`version_type` is load-bearing)" above.
+  re-applies the identity checks `resolveHookSession` applies — the lineage-relaxed
+  plugin-root check `servesRecordedRuntime` and an exact `plugin_data` match — so a second
+  disagreement is never relaxed alongside the first. An executing root that serves the
+  recorded runtime as a declared-compatible upgrade (`.claude/rules/runtime-lineage.md`) is
+  no disagreement there, so a vanished project root IS relaxed beside it, deliberately:
+  neither can anchor a workflow document. An INCOMPATIBLE root, a differing `plugin_data`
+  and every other disagreement stay unrelaxed.
 
 **Every gate that relaxes one must consider the other**, and they do NOT all agree by
 design — the split is the contract, so changing a predicate means re-deciding each site.

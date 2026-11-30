@@ -267,10 +267,10 @@ which is why the emitted text tells the reader to place `<path>` inside their ow
 by hand. The unbounded form, that the gate "judges it against the tree it relocates rather
 than the one it lands in", is the opposite of what the parser does. (b) The deny is
 CONTAINMENT, never a construction-time property: `escapes` is
-`!isTemp(p) && !within(projectRoot, p)`, and THIS repository's own mandated layout nests
-every worktree under the main checkout, so a source worktree inside the taker's anchor is the
-ORDINARY case and is not refused at all — `trail.mjs` even renders a named `already-contained`
-state for it. The unbounded form, "outside the taker's anchor by construction", is false for
+`!isTemp(p) && !within(projectRoot, p)`, and a worktree in `.claude/worktrees/`, the directory
+this repository's `.gitignore` reserves for worktrees, sits under the main checkout, so a source
+worktree inside the taker's anchor is an ORDINARY case and is not refused at all — `trail.mjs`
+even renders a named `already-contained` state for it. The unbounded form, "outside the taker's anchor by construction", is false for
 that case. (c) The bypass-ledger entry is CONDITIONAL: `tdd_record_bypass` writes only while
 `tdd_session_active` is true and `tdd_add_bypass` returns early with no state file, so a
 session-trail takeover — which normally arms no chain — records NOTHING. The unbounded form,
@@ -295,11 +295,11 @@ while nothing compares either carrier against the parser, as §"Git Mutation Tab
 spells the prefix.
 
 **The SAME-BRANCH benefit is bounded to one repository.** Across two, the create line fails
-harmlessly on a branch it cannot resolve while the move SUCCEEDS and relocates a foreign
-repository's linked worktree into the taker's tree — `continuationPlan` refuses that case by
-name, and this is the first rendered command in that file which writes to the SOURCE worktree
-with no refusal standing in front of it, on brief carriers where the sibling renderer's
-refusals are deliberately withheld.
+harmlessly on a branch it cannot resolve, and git refuses the move with `is not a working tree`,
+because the line carries no `-C` (measured above); `continuationPlan` refuses that case by name.
+Within one repository the move is the first rendered command in that file which writes to the
+SOURCE worktree with no refusal standing in front of it, on brief carriers where the sibling
+renderer's refusals are deliberately withheld.
 
 **`MOVE_ALTERNATIVE` is a FUNCTION of the measured live pid, and that is not cosmetic.** As a
 static array above the `r.live` spread it would offer a destructive relocation on the `active`

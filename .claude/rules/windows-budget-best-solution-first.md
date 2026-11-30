@@ -7,11 +7,11 @@ paths:
   - "tests/run-profile.js"
 ---
 
-# Windows Budget for `best-solution-first`
+# Windows Shard Budgets (`tests/profiles/windows-ci.v1.json`)
 
 _Where this text says "this file" or names `CLAUDE.md`, it means the repository conventions as a whole: `CLAUDE.md` plus `.claude/rules/`._
 
-The suite's cap is 600000 ms, matching its siblings, but **the cap is not the ceiling
+The cap of `best-solution-first` is 600000 ms, matching its siblings, but **the cap is not the ceiling
 that binds**. A suite never receives its configured `timeoutMs`; it receives the shard's
 remaining budget, so raising a cap buys nothing while the shard is close to its own ceiling.
 
@@ -63,8 +63,9 @@ suites summed to 1630, 1621 and 1739 s of the 1800000 ms envelope, and on the th
 envelope left, so a cap raised in place only moves the timeout onto the suites behind it.
 `deferred-lease-refresh` keeps its command and its 900000 ms cap on shard 9. The cap of
 `autopilot-state-machine` is 1280000 ms, about 42% over the figure at which it timed out. It
-runs first on shard 1, so that cap binds before the envelope: a full run to it still leaves
-about 520 s for the five small suites behind it, which took 55-58 s on those runs.
+runs second on shard 1, behind `context-auto-load` (cap 60000 ms), so that cap binds before the
+envelope: a full run to it leaves 520 s, less what `context-auto-load` took and so at least
+460 s, for the five small suites behind it, which took 55-58 s on those runs.
 `stop-enforcer-reviewer-denial-note` stays LAST on shard 9 because
 its 1200000 ms cap is the larger one, so an overrun of either suite surfaces as that suite's own
 `TIMED_OUT` instead of starving the other. `expectedShardHomes` and `expectedShardTails` pin both

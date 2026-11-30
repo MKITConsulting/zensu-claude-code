@@ -40,7 +40,7 @@ marketplace version, AND the marketplace source `ref` in the same commit.** The 
 - `.claude-plugin/marketplace.json` — catalog read by `claude plugin marketplace update <name>`. Its Zensu entry uses the official GitHub source object for `MKITConsulting/zensu-claude-code` and an immutable `v<plugin version>` ref. The `version` and `source.ref` of the entry named `zensu` must both match `plugin.json`. `release.yml`, `test-version-sync.sh`, `test-immutable-marketplace-release.sh` and the runtime install fixture select that entry by name, and the release bump (`.github/scripts/bump-marketplace-entry.js`) rewrites that entry alone, so another plugin's entry keeps its own version and ref. Every other reader of the real catalog selects the `zensu` entry by name too, so the order of the entries carries no meaning. A mutable branch source is forbidden.
 - `plugins/session-hub/.claude-plugin/plugin.json` — the manifest of the second plugin, `session-hub@zensu`. Its `version` and the `version` and `source.ref` (`session-hub--v<version>`) of the `git-subdir` entry named `session-hub` move together, and only `.github/workflows/release-session-hub.yml` moves them: `.claude/rules/session-hub-companion.md`.
 
-A marketplace entry that lags `plugin.json` keeps the new release from users: `claude plugin marketplace update zensu` does not deliver it. When a field lags (a hand bump forgot one), fix it in the release PR before any tag is created or any user-side `claude plugin install <name>@<name>` attempt.
+A marketplace entry that lags `plugin.json` keeps the new release from users: `claude plugin marketplace update zensu` does not deliver it. When a field lags, fix it in the release PR before any tag is created or any user-side `claude plugin install <name>@<name>` attempt.
 
 **Releasing — automated via the `Release` workflow** (`.github/workflows/release.yml`):
 
@@ -52,7 +52,7 @@ A marketplace entry that lags `plugin.json` keeps the new release from users: `c
 2. Open the PR from that link, then review + **squash-merge** it. (CI pushes the branch but does not open the PR — the org caps the workflow token for PR creation; release/tag creation only needs the per-job `contents: write`, which works.)
 3. The release commit landing on `main` is **not** plugin go-live: the updated catalog points to an as-yet unavailable tag. `publish-plan` verifies the GitHub repo/ref/version invariant and rejects a pre-existing tag at any other commit before it decides the gate, so a doomed publication fails before any shard starts. `publish-suite` re-runs the sharded suite and `publish-gitlab-live` the pinned live GitLab matrix against the exact clean `${{ github.sha }}`, and `publish` repeats both checks, revalidates the runtime digest, and uploads a second deterministic SHA-bound evidence artifact. Only then does it create `vX.Y.Z` at that SHA and a **published** GitHub Release (notes = the new CHANGELOG section, source zip attached), with the token of the organization's release App in the `main`-only `release` environment: the tag rulesets `release-tag-creation` and `release-tags` let no other identity create a release tag and nobody move or delete one (`docs/session-control-release-gate.md`). Successful tag creation makes the source resolvable and is go-live. An exact existing tag with a missing release can be repaired idempotently after repeating the deterministic gate. Users pull it via `claude plugin marketplace update zensu`. The release notes were already reviewed in the bump PR body, so there is no separate draft-publish step.
 
-The version/ref invariant above is machine-enforced: the gate runs `tests/run-all.sh --ci` in shards (including the version-sync and immutable-marketplace tests) before the branch is pushed. For a manual hotfix bump, follow the invariant by hand — `plugin.json` version + marketplace version + marketplace `ref: vX.Y.Z` + README badge (same version) + a new `## [X.Y.Z] - YYYY-MM-DD` CHANGELOG section + commit subject `chore(release): bump version to X.Y.Z`.
+The version/ref invariant above is machine-enforced: the gate runs `tests/run-all.sh --ci` in shards (including the version-sync and immutable-marketplace tests) before the branch is pushed. Only the Release workflow bumps the version, a hotfix included: dispatch it, with `skip_test_gate` only when the diff is already verified another way, and never bump a version field by hand.
 
 ## Runtime Lineage and `version_type`
 
@@ -67,10 +67,12 @@ Breaking, and therefore `minor`:
 - a change to a strict key set (a validator that rejects an unknown or missing key);
 - removing or renaming a registered hook, or changing a hook's matcher;
 - adding a hook that can return a `permissionDecision` of any kind;
+- tightening an always-on check, one that reaches every session, so that it refuses input it admitted;
 - a change to the attestation shape.
 
 Not breaking, and therefore `patch`: adding an advisory hook whose only output is
-`additionalContext`, and adding a config key that is read permissively.
+`additionalContext`, adding a config key that is read permissively, and tightening a gate
+that only an armed chain or an opt-in reaches.
 
 Never edit `hooks/`, `agents/`, `skills/`, `docs/`, `templates/` or `scripts/` while a
 suite is running. The Session Control runtime digest covers those directories, so a mid-run
@@ -110,7 +112,7 @@ Each entry names the section title, what it covers, and its rule file.
 - **Full Suite in CI (`ci-contract-v1.js` + `full-suite-policy-v1.js` + `/zensu:full-suite`)** — leaving a chain's full suite to the verified CI pull-request pipeline, the asymmetric ladder and the chain snapshot: `.claude/rules/full-suite-ci-deferral.md`
 - **Acceptance Verification Gate (`hooks/lib/acceptance-verify-v1.js` + `zensu-log.sh --acceptance-record` / `--acceptance-status` / `--chain-done` / `--autopilot-validate`)** — per-criterion live verification records, the receipt-anchored plan, the terminus refusal, the standalone close on the user's consent with its Stop hand-off, and the Autopilot run mode that reads the approved plan copy and is the only way past VALIDATE: `.claude/rules/acceptance-verification-gate.md`
 - **Evidence Report Core (`hooks/lib/evidence-report-v1.js` + `zensu-log.sh --report-*`)** — the host-agnostic report owner, its verbs and transport, the store and its placement, containment, the text screen, the fault codes, the corpus and retention: `.claude/rules/evidence-report.md`
-- **Windows Budget for `best-solution-first`** — why a Windows shard budget, not a suite cap, binds: `.claude/rules/windows-budget-best-solution-first.md`
+- **Windows Shard Budgets (`tests/profiles/windows-ci.v1.json`)** — the ledger of every Windows CI shard: why the shard's remaining budget, not a suite's cap, binds, and each suite's home, cap and measured runtime: `.claude/rules/windows-budget-best-solution-first.md`
 - **Runtime Lineage (`version_type` is load-bearing)** — the full `version_type` policy and its breaking-change list: `.claude/rules/runtime-lineage.md`
 - **Adopting a Record Across a Lineage Break (`adoptableRecord` / `adoptContext`)** — `/zensu:adopt-session` and the pruned-installation state: `.claude/rules/session-adoption.md`
 - **Automatic Adoption (`hooks/lib/session-auto-adopt-v1.js`)** — the hook-side adoption of a compatible-schema record across a lineage break, its opt-out and the refusal tokens its denies name: `.claude/rules/automatic-adoption.md`
