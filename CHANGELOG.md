@@ -16,11 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **rules**: Settle the prompt audit's open items (#706)
 - **release**: Tag and publish releases through a release App token (#704)
 - **changelog**: List #657 in the 0.43.0 and session-hub 1.0.2 sections (#693)
 
 ### Fixed
 
+- **hooks**: Tell zen-mode to write no recap line on an answer-only turn (#707)
 - **evals**: Stop four zen-mode graders and two scenarios from failing correct replies (#705)
 - **evals**: Read Bash calls per simple command in the verify-feature grader (#688)
 - **hooks**: Bind the worktree-keep SessionEnd half instead of a failing bind child (#701)
