@@ -40,7 +40,7 @@ marketplace version, AND the marketplace source `ref` in the same commit.** The 
 - `.claude-plugin/marketplace.json` — catalog read by `claude plugin marketplace update <name>`. Its Zensu entry uses the official GitHub source object for `MKITConsulting/zensu-claude-code` and an immutable `v<plugin version>` ref. The `version` and `source.ref` of the entry named `zensu` must both match `plugin.json`. `release.yml`, `test-version-sync.sh`, `test-immutable-marketplace-release.sh` and the runtime install fixture select that entry by name, and the release bump (`.github/scripts/bump-marketplace-entry.js`) rewrites that entry alone, so another plugin's entry keeps its own version and ref. Every other reader of the real catalog selects the `zensu` entry by name too, so the order of the entries carries no meaning. A mutable branch source is forbidden.
 - `plugins/session-hub/.claude-plugin/plugin.json` — the manifest of the second plugin, `session-hub@zensu`. Its `version` and the `version` and `source.ref` (`session-hub--v<version>`) of the `git-subdir` entry named `session-hub` move together, and only `.github/workflows/release-session-hub.yml` moves them: `.claude/rules/session-hub-companion.md`.
 
-A marketplace entry that lags `plugin.json` keeps the new release from users: `claude plugin marketplace update zensu` does not deliver it. When a field lags (a hand bump forgot one), fix it in the release PR before any tag is created or any user-side `claude plugin install <name>@<name>` attempt.
+A marketplace entry that lags `plugin.json` keeps the new release from users: `claude plugin marketplace update zensu` does not deliver it. When a field lags, fix it in the release PR before any tag is created or any user-side `claude plugin install <name>@<name>` attempt.
 
 **Releasing — automated via the `Release` workflow** (`.github/workflows/release.yml`):
 
@@ -52,7 +52,7 @@ A marketplace entry that lags `plugin.json` keeps the new release from users: `c
 2. Open the PR from that link, then review + **squash-merge** it. (CI pushes the branch but does not open the PR — the org caps the workflow token for PR creation; release/tag creation only needs the per-job `contents: write`, which works.)
 3. The release commit landing on `main` is **not** plugin go-live: the updated catalog points to an as-yet unavailable tag. `publish-plan` verifies the GitHub repo/ref/version invariant and rejects a pre-existing tag at any other commit before it decides the gate, so a doomed publication fails before any shard starts. `publish-suite` re-runs the sharded suite and `publish-gitlab-live` the pinned live GitLab matrix against the exact clean `${{ github.sha }}`, and `publish` repeats both checks, revalidates the runtime digest, and uploads a second deterministic SHA-bound evidence artifact. Only then does it create `vX.Y.Z` at that SHA and a **published** GitHub Release (notes = the new CHANGELOG section, source zip attached). Successful tag creation makes the source resolvable and is go-live. An exact existing tag with a missing release can be repaired idempotently after repeating the deterministic gate. Users pull it via `claude plugin marketplace update zensu`. The release notes were already reviewed in the bump PR body, so there is no separate draft-publish step.
 
-The version/ref invariant above is machine-enforced: the gate runs `tests/run-all.sh --ci` in shards (including the version-sync and immutable-marketplace tests) before the branch is pushed. For a manual hotfix bump, follow the invariant by hand — `plugin.json` version + marketplace version + marketplace `ref: vX.Y.Z` + README badge (same version) + a new `## [X.Y.Z] - YYYY-MM-DD` CHANGELOG section + commit subject `chore(release): bump version to X.Y.Z`.
+The version/ref invariant above is machine-enforced: the gate runs `tests/run-all.sh --ci` in shards (including the version-sync and immutable-marketplace tests) before the branch is pushed. Only the Release workflow bumps the version, a hotfix included: dispatch it, with `skip_test_gate` only when the diff is already verified another way, and never bump a version field by hand.
 
 ## Runtime Lineage and `version_type`
 
@@ -67,10 +67,12 @@ Breaking, and therefore `minor`:
 - a change to a strict key set (a validator that rejects an unknown or missing key);
 - removing or renaming a registered hook, or changing a hook's matcher;
 - adding a hook that can return a `permissionDecision` of any kind;
+- tightening an always-on check, one that reaches every session, so that it refuses input it admitted;
 - a change to the attestation shape.
 
 Not breaking, and therefore `patch`: adding an advisory hook whose only output is
-`additionalContext`, and adding a config key that is read permissively.
+`additionalContext`, adding a config key that is read permissively, and tightening a gate
+that only an armed chain or an opt-in reaches.
 
 Never edit `hooks/`, `agents/`, `skills/`, `docs/`, `templates/` or `scripts/` while a
 suite is running. The Session Control runtime digest covers those directories, so a mid-run
