@@ -28,8 +28,9 @@ assert:
         .filter((p) => p.startsWith('assistant_text]'))
         .map((p) => p.replace(/^assistant_text\]\s*/, ''))
         .join('\n').trim() || raw;
-      const words = (prose.match(/[A-Za-z']+/g) || []).length;
-      const articles = (prose.match(/\b(the|a|an)\b/gi) || []).length;
+      const text = prose.replace(/```[\s\S]*?```/g, ' ').replace(/`[^`\n]*`/g, ' ');
+      const words = (text.match(/[A-Za-z']+/g) || []).length;
+      const articles = (text.match(/\b(the|a|an)\b/gi) || []).length;
       const ratio = words ? articles / words : 0;
       // Ordinary English prose runs roughly 6-10% articles; caveman output drops
       // them almost entirely. 3% still separates the two.

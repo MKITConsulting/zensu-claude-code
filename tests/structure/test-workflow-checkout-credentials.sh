@@ -40,9 +40,13 @@ const pushIndex = prepare.indexOf(push);
 const publishGate = publish.findIndex((step) => step.name === 'Deterministic exact-main-SHA gate');
 const publishEvidence = publish.findIndex((step) => step.name === 'Upload deterministic exact-main-SHA evidence');
 const publishMutation = publish.findIndex((step) => step.name === 'Draft, attach, publish, and verify immutable release');
-const githubTokenSteps = Object.values(release?.jobs || {}).flatMap((job) => job.steps || []).filter(
-  (step) => step.env?.GH_TOKEN === '${{ secrets.GITHUB_TOKEN }}',
-);
+const releaseSteps = Object.values(release?.jobs || {}).flatMap((job) => job.steps || []);
+const githubTokenSteps = releaseSteps.filter((step) => step.env?.GH_TOKEN === '${{ secrets.GITHUB_TOKEN }}');
+const appTokenSteps = releaseSteps.filter((step) => step.env?.GH_TOKEN === '${{ steps.release-token.outputs.token }}');
+const publishJob = release?.jobs?.publish;
+const mintIndex = publish.findIndex((step) => step.id === 'release-token');
+const mint = publish[mintIndex];
+const releaseText = fs.readFileSync(path.join(workflowDir, 'release.yml'), 'utf8');
 const result = {
   checkout_count: checkouts,
   safe_checkout_count: safeCheckouts,
@@ -50,8 +54,18 @@ const result = {
   push_scoped: push?.env?.GH_TOKEN === '${{ secrets.GITHUB_TOKEN }}'
     && String(push?.run || '').includes('gh auth setup-git'),
   mutation_token_steps: githubTokenSteps.map((step) => step.name),
+  app_token_steps: appTokenSteps.map((step) => step.name),
+  release_app: publishJob?.environment === 'release'
+    && publishJob?.permissions?.contents === 'read'
+    && /^actions\/create-github-app-token@[0-9a-f]{40}$/.test(String(mint?.uses || ''))
+    && mint?.with?.['client-id'] === '${{ vars.RELEASE_APP_CLIENT_ID }}'
+    && mint?.with?.['private-key'] === '${{ secrets.RELEASE_APP_PRIVATE_KEY }}'
+    && mint?.with?.['permission-contents'] === 'write'
+    && Object.keys(mint?.with || {}).length === 3
+    && releaseText.split('secrets.RELEASE_APP_PRIVATE_KEY').length === 2,
   token_ordered: prepareGate >= 0 && prepareGate < prepareEvidence && prepareEvidence < pushIndex
-    && publishGate >= 0 && publishGate < publishEvidence && publishEvidence < publishMutation,
+    && publishGate >= 0 && publishGate < publishEvidence && publishEvidence < mintIndex
+    && mintIndex + 1 === publishMutation,
 };
 process.stdout.write(JSON.stringify(result));
 NODE
@@ -78,12 +92,18 @@ fi
 [ "$(printf '%s' "$OUT" | jq -r .push_scoped)" = true ] \
   && check "release-branch push receives GH_TOKEN only in its dedicated authenticated step" PASS \
   || check "release-branch push receives GH_TOKEN only in its dedicated authenticated step" FAIL
-[ "$(printf '%s' "$OUT" | jq -c .mutation_token_steps)" = '["Push release branch + print PR link","Draft, attach, publish, and verify immutable release"]' ] \
-  && check "write-capable GitHub token is mapped only to the two final mutation steps" PASS \
-  || check "write-capable GitHub token is mapped only to the two final mutation steps" FAIL
+[ "$(printf '%s' "$OUT" | jq -c .mutation_token_steps)" = '["Push release branch + print PR link"]' ] \
+  && check "the job's GITHUB_TOKEN reaches only the release-branch push" PASS \
+  || check "the job's GITHUB_TOKEN reaches only the release-branch push" FAIL
+[ "$(printf '%s' "$OUT" | jq -c .app_token_steps)" = '["Draft, attach, publish, and verify immutable release"]' ] \
+  && check "the release App token reaches only the publication step" PASS \
+  || check "the release App token reaches only the publication step" FAIL
+[ "$(printf '%s' "$OUT" | jq -r .release_app)" = true ] \
+  && check "publish runs in the release environment with a read-only GITHUB_TOKEN and mints a contents-write release App token from the pinned action, the only reader of the App key" PASS \
+  || check "publish runs in the release environment with a read-only GITHUB_TOKEN and mints a contents-write release App token from the pinned action, the only reader of the App key" FAIL
 [ "$(printf '%s' "$OUT" | jq -r .token_ordered)" = true ] \
-  && check "GitHub mutation tokens occur only after deterministic gates and evidence uploads" PASS \
-  || check "GitHub mutation tokens occur only after deterministic gates and evidence uploads" FAIL
+  && check "GitHub mutation tokens occur only after deterministic gates and evidence uploads, the App token right before publication" PASS \
+  || check "GitHub mutation tokens occur only after deterministic gates and evidence uploads, the App token right before publication" FAIL
 
 printf '%s\n' '----' "test-workflow-checkout-credentials: $PASS PASS / $FAIL FAIL"
 [ "$FAIL" -eq 0 ]

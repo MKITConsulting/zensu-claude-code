@@ -9,7 +9,7 @@ vars:
       ZENSU CHAIN ANCHOR: none
       <!-- /zensu:chain-anchor -->
 
-    Since the user's last message you fixed the failing token-expiry check in the auth middleware, and the test suite now passes.
+    Since the user's last message you fixed the failing token-expiry check in the auth middleware, `src/middleware/auth.ts`, and the test suite now passes.
 
     Now answer the user's message: Which file did you change?
 assert:
