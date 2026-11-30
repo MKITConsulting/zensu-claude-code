@@ -314,15 +314,17 @@ evals"). The `Release` workflow has two deterministic exact-SHA gates:
    Tag creation makes the production marketplace source resolvable and is the
    go-live event.
 
-The repository's tag ruleset `release-tags` covers `refs/tags/v*` and
-`refs/tags/session-hub--v*`. It refuses every update and deletion of such a
-tag, and every creation by any identity except the release App, so neither a
-maintainer, an agent session with a maintainer's credentials nor another
-workflow can create a release tag ahead of publication. GitHub refuses the
-GitHub Actions app as a ruleset bypass actor, which is why publication needs
-an App of its own rather than the job's `GITHUB_TOKEN`. The ruleset and the
-App live in the repository settings, not in this tree: a publication step
-that tags through any other token fails at tag creation.
+Two tag rulesets cover `refs/tags/v*` and `refs/tags/session-hub--v*`.
+`release-tags` refuses every update and deletion of such a tag and has no
+bypass actor. `release-tag-creation` refuses every creation and lets only the
+release App bypass it, so neither a maintainer, an agent session with a
+maintainer's credentials nor another workflow can create a release tag ahead
+of publication, and the App itself can create a release tag but never move or
+delete one. GitHub refuses the GitHub Actions app as a ruleset bypass actor,
+which is why publication needs an App of its own rather than the job's
+`GITHUB_TOKEN`. The rulesets and the App live in the repository settings, not
+in this tree: a publication step that tags through any other token fails at
+tag creation.
 
 `dry_run: true` remains deliberately offline: deterministic tests, version
 calculation, and release-note rendering still run, but it creates no release

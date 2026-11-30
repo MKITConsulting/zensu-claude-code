@@ -139,9 +139,9 @@ runs in the `release` environment, which only `main` can deploy to, and pushes t
 publishes the release with the installation token of the organization's release App, which
 the pinned `actions/create-github-app-token` step mints after the Immutable Releases check,
 narrowed to `contents: write`, from `vars.RELEASE_APP_CLIENT_ID` and the environment secret
-`RELEASE_APP_PRIVATE_KEY`. The tag ruleset `release-tags` admits only that App to create a
-`session-hub--v*` or `v*` tag and nobody to move or delete one, which also closes the window
-between the push and the immutable lock; GitHub refuses the GitHub Actions app as a bypass
+`RELEASE_APP_PRIVATE_KEY`. The tag ruleset `release-tag-creation` admits only that App to
+create a `session-hub--v*` or `v*` tag, and `release-tags` admits nobody, the App included, to
+move or delete one, which also closes the window between the push and the immutable lock; GitHub refuses the GitHub Actions app as a bypass
 actor, so the job's `GITHUB_TOKEN` could never tag (`docs/session-control-release-gate.md`).
 Every checkout sets `persist-credentials: false`, and both pushes run with
 `-c core.hooksPath=/dev/null`.
@@ -288,7 +288,7 @@ validations and `claude plugin tag --dry-run` ran without a login. That package 
 which is why these jobs set it up while the suites elsewhere run on Node 20.
 
 **Repository settings the release depends on.** The release App, its `release` environment and
-the `release-tags` ruleset live outside this tree. A publication cannot mint its token while
+the `release-tag-creation` and `release-tags` rulesets live outside this tree. A publication cannot mint its token while
 `vars.RELEASE_APP_CLIENT_ID` or the `RELEASE_APP_PRIVATE_KEY` secret is missing from that
 environment, and it cannot tag through any other token.
 

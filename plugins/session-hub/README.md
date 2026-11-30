@@ -239,7 +239,7 @@ Tags are
 created only by this workflow. The `publish` job runs in the repository's
 `release` environment, which only `main` can use, keeps its own token
 read-only, and pushes the tag and publishes the release with the token of the
-organization's release App. The repository's tag ruleset lets only that App
+organization's release App. The repository's tag rulesets let only that App
 create a `session-hub--v*` or `v*` tag and nobody move or delete one.
 
 ## License
