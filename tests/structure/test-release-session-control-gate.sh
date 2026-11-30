@@ -223,7 +223,7 @@ graph_is "A prepare shard runs the suite only on the bundled release commit, che
 graph_is "A publish shard runs the suite only at the exact main SHA, checked before and after its slice" .publish_suite_on_main_sha true
 graph_is "The publish plan verifies the release target with the checks publication repeats before it decides the gate" .plan_verifies_target_first true
 graph_is "Publication re-verifies the release target before it tags" .publish_reverifies_target_before_tagging true
-graph_is "Only the branch push and the publication jobs may write contents" .writers '["prepare","publish"]'
+graph_is "Only the branch push job may write contents with its GITHUB_TOKEN; publication writes through the release App" .writers '["prepare"]'
 graph_is "The prepare suite follows the release commit and honours dry_run and skip_test_gate" .prepare_suite_wired true
 graph_is "The branch push waits for every prepare shard or a requested skip" .prepare_waits_for_suite true
 graph_is "The publish suite runs only when the plan decided to run the gate" .publish_suite_wired true

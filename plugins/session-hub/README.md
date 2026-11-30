@@ -236,9 +236,11 @@ that version has no tag and every companion tag is older; it marks the
 version's changelog section as superseded and never published, and cuts the
 next version, whose section lists every companion commit since the last tag.
 Tags are
-created only by this workflow; a tag ruleset that admits only the release
-workflows to `refs/tags/session-hub--v*` and `refs/tags/v*` is a maintainer
-setting of the repository.
+created only by this workflow. The `publish` job runs in the repository's
+`release` environment, which only `main` can use, keeps its own token
+read-only, and pushes the tag and publishes the release with the token of the
+organization's release App. The repository's tag ruleset lets only that App
+create a `session-hub--v*` or `v*` tag and nobody move or delete one.
 
 ## License
 

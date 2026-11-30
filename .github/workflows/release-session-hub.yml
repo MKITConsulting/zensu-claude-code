@@ -376,8 +376,9 @@ jobs:
     needs: publish-gate
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    environment: release
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
@@ -427,10 +428,18 @@ jobs:
           GH_TOKEN: ${{ secrets.IMMUTABLE_RELEASES_ADMIN_TOKEN }}
         run: bash .github/scripts/session-hub-require-immutable-releases.sh "GitHub Immutable Releases must be enabled before a companion tag goes out; no tag was pushed"
 
+      - name: Mint the release App token
+        id: release-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+
       - name: Push the tag
         if: needs.publish-gate.outputs.tagged == 'false'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.release-token.outputs.token }}
           TAG: ${{ needs.publish-gate.outputs.tag }}
           TARGET: ${{ needs.publish-gate.outputs.target }}
         run: |
@@ -441,7 +450,7 @@ jobs:
 
       - name: Publish the GitHub Release and verify it is immutable
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.release-token.outputs.token }}
           TAG: ${{ needs.publish-gate.outputs.tag }}
           TARGET: ${{ needs.publish-gate.outputs.target }}
         run: |

@@ -299,8 +299,13 @@ evals"). The `Release` workflow has two deterministic exact-SHA gates:
    `publish` repeats the version, ref and tag checks,
    recomputes the runtime digest, and uploads a second deterministic evidence
    artifact.
-4. Immediately before publication it rechecks Immutable Releases. Publication
-   uses only the job's contents-write token: create or validate an exact-SHA
+4. Immediately before publication it rechecks Immutable Releases. `publish`
+   runs in the `release` environment, which only `main` can deploy to, and
+   its own `GITHUB_TOKEN` is read-only. Publication uses only the installation
+   token of the organization's release App, which the pinned
+   `actions/create-github-app-token` step mints from `vars.RELEASE_APP_CLIENT_ID`
+   and the environment secret `RELEASE_APP_PRIVATE_KEY`, narrowed to
+   `contents: write`: create or validate an exact-SHA
    draft, attach exactly one named asset, verify its uploaded state and SHA-256
    digest, then publish the draft. A retry accepts a published release only
    when GitHub reports `immutable:true`, the tag resolves to the exact main SHA,
@@ -308,6 +313,16 @@ evals"). The `Release` workflow has two deterministic exact-SHA gates:
 5. Publishing the draft creates `v<plugin version>` at `${{ github.sha }}`.
    Tag creation makes the production marketplace source resolvable and is the
    go-live event.
+
+The repository's tag ruleset `release-tags` covers `refs/tags/v*` and
+`refs/tags/session-hub--v*`. It refuses every update and deletion of such a
+tag, and every creation by any identity except the release App, so neither a
+maintainer, an agent session with a maintainer's credentials nor another
+workflow can create a release tag ahead of publication. GitHub refuses the
+GitHub Actions app as a ruleset bypass actor, which is why publication needs
+an App of its own rather than the job's `GITHUB_TOKEN`. The ruleset and the
+App live in the repository settings, not in this tree: a publication step
+that tags through any other token fails at tag creation.
 
 `dry_run: true` remains deliberately offline: deterministic tests, version
 calculation, and release-note rendering still run, but it creates no release
