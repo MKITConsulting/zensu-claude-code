@@ -550,9 +550,10 @@ from `, and anchor work that spans several turns` through `counter beside them.`
 sentence, by the same parameter expansion and with no process. A literal that loses either anchor
 emits the full clause with `none`, the safe direction. `Z30` in
 `tests/structure/test-zen-mode.sh` measures the armed variant (the static literal with the
-LONGEST producible token substituted: 5676 characters, ceiling 5726) and `Z30b` fires the hook
-with no chain armed and measures the none variant (4346, ceiling 4396). Both variants carry the
-result-first rule of rules (1) to (3) and the closing session block, the neutral lead, the
+LONGEST producible token substituted: 5729 characters, ceiling 5779) and `Z30b` fires the hook
+with no chain armed and measures the none variant (4399, ceiling 4449). Both variants carry the
+result-first rule of rules (1) to (3) and the closing session block, including the sentence that
+a turn which only answered writes no recap line at all, the neutral lead, the
 precedence and question-set clauses of rules (4) and (5), the safety-warning wording of the
 carve-out's last sentence, which `Z110` pins across the skill, `docs/precedence.md`, this
 directive and its short body (`Z119` holds the deadline fallback to the same sentence), and the
