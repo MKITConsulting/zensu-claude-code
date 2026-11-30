@@ -684,7 +684,7 @@ session end can now perform is the one every hook-side bind performs under the s
   `zensu-log.sh --project-root` and run their commands there, and `--evidence-run` follows it.
 - **The feature engages only for a session that STARTED inside `.claude/worktrees/<name>`.** The
   record root and the SessionStart `cwd` are what the three verbs key on, so a session that starts
-  in the origin checkout and creates its worktree by hand — this repository's own mandated flow —
+  in the origin checkout and creates its worktree by hand with `git worktree add`
   is never anchored, marked or drift-checked; whether the pool would touch such a hand-created
   worktree at all is unverified.
 - **The per-prompt cost is counted, not timed under load.** Past the payload pre-filter every

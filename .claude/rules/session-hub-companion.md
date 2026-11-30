@@ -272,8 +272,11 @@ earlier in a `node:22-bookworm` container with no credentials and no `~/.claude`
 validations and `claude plugin tag --dry-run` ran without a login. That package requires Node 22,
 which is why these jobs set it up while the suites elsewhere run on Node 20.
 
-**Open owner action:** a tag ruleset for `refs/tags/session-hub--v*` and `refs/tags/v*` that
-admits only the release workflows.
+**Tag rulesets, read from the rulesets API on 2026-11-30.** `release-tags` is active for
+`refs/tags/v*` and `refs/tags/session-hub--v*` and refuses every update and deletion, with no
+bypass. Creation is not locked yet: `release-tag-creation` admits only the release App
+(integration 5992879) and stays disabled until the release workflows create their tags with
+that App's token. **Open owner action:** enable `release-tag-creation` once they do.
 
 **Order of releases.** While both plugins ship the usage feed, both copies write
 `<session id>.json` under one rule, so PLM releases no later than the companion: an installed
