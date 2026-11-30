@@ -40,7 +40,7 @@ marketplace version, AND the marketplace source `ref` in the same commit.** The 
 - `.claude-plugin/marketplace.json` — catalog read by `claude plugin marketplace update <name>`. Its Zensu entry uses the official GitHub source object for `MKITConsulting/zensu-claude-code` and an immutable `v<plugin version>` ref. The `version` and `source.ref` of the entry named `zensu` must both match `plugin.json`. `release.yml`, `test-version-sync.sh`, `test-immutable-marketplace-release.sh` and the runtime install fixture select that entry by name, and the release bump (`.github/scripts/bump-marketplace-entry.js`) rewrites that entry alone, so another plugin's entry keeps its own version and ref. Every other reader of the real catalog selects the `zensu` entry by name too, so the order of the entries carries no meaning. A mutable branch source is forbidden.
 - `plugins/session-hub/.claude-plugin/plugin.json` — the manifest of the second plugin, `session-hub@zensu`. Its `version` and the `version` and `source.ref` (`session-hub--v<version>`) of the `git-subdir` entry named `session-hub` move together, and only `.github/workflows/release-session-hub.yml` moves them: `.claude/rules/session-hub-companion.md`.
 
-A marketplace entry that lags `plugin.json` keeps the new release from users: `claude plugin marketplace update zensu` does not deliver it.
+A marketplace entry that lags `plugin.json` keeps the new release from users: `claude plugin marketplace update zensu` does not deliver it. When a field lags (a hand bump forgot one), fix it in the release PR before any tag is created or any user-side `claude plugin install <name>@<name>` attempt.
 
 **Releasing — automated via the `Release` workflow** (`.github/workflows/release.yml`):
 
@@ -53,8 +53,6 @@ A marketplace entry that lags `plugin.json` keeps the new release from users: `c
 3. The release commit landing on `main` is **not** plugin go-live: the updated catalog points to an as-yet unavailable tag. `publish-plan` verifies the GitHub repo/ref/version invariant and rejects a pre-existing tag at any other commit before it decides the gate, so a doomed publication fails before any shard starts. `publish-suite` re-runs the sharded suite and `publish-gitlab-live` the pinned live GitLab matrix against the exact clean `${{ github.sha }}`, and `publish` repeats both checks, revalidates the runtime digest, and uploads a second deterministic SHA-bound evidence artifact. Only then does it create `vX.Y.Z` at that SHA and a **published** GitHub Release (notes = the new CHANGELOG section, source zip attached). Successful tag creation makes the source resolvable and is go-live. An exact existing tag with a missing release can be repaired idempotently after repeating the deterministic gate. Users pull it via `claude plugin marketplace update zensu`. The release notes were already reviewed in the bump PR body, so there is no separate draft-publish step.
 
 The version/ref invariant above is machine-enforced: the gate runs `tests/run-all.sh --ci` in shards (including the version-sync and immutable-marketplace tests) before the branch is pushed. For a manual hotfix bump, follow the invariant by hand — `plugin.json` version + marketplace version + marketplace `ref: vX.Y.Z` + README badge (same version) + a new `## [X.Y.Z] - YYYY-MM-DD` CHANGELOG section + commit subject `chore(release): bump version to X.Y.Z`.
-
-If marketplace version or source `ref` ever lags `plugin.json` (for example, a hand bump forgot one field), fix both in the release PR before any tag is created or any user-side `claude plugin install <name>@<name>` attempt.
 
 ## Runtime Lineage and `version_type`
 
@@ -96,16 +94,7 @@ The bare `pattern)` form closes the substitution early on bash 3.2, and `bash -n
 gh pr view <num> --json state,mergedAt
 ```
 
-If `state` is `MERGED` or `CLOSED`, **abort the push**:
-
-1. `git fetch origin main`
-2. Create a new branch off `origin/main`
-3. Cherry-pick or re-author the change onto the new branch
-4. Push the new branch and open a new PR
-
-A `gh pr list --head <branch>` check is not sufficient — it does not distinguish OPEN from MERGED/CLOSED. Read the `state` field explicitly.
-
-The `/create-pr` slash command's "PR already exists for this branch" guard does not cover the merged-branch case.
+If `state` is `MERGED` or `CLOSED`, **abort the push**: `git fetch origin main`, create a new branch off `origin/main`, cherry-pick or re-author the change onto it, then push that branch and open a new PR. A `gh pr list --head <branch>` check is not sufficient, because it does not distinguish OPEN from MERGED/CLOSED, and the `/create-pr` slash command's "PR already exists for this branch" guard does not cover the merged-branch case either: read the `state` field explicitly.
 
 **Every plugin-opened PR body carries an Acceptance Criteria table.** The shared, repo-overridable template is `templates/pr-body.md` (resolution, `skills/autopilot/rules/conventions.md` §4: `.zensu/templates/pr-body.md` at the working-tree toplevel replaces everything; else the target repository's own PR template is the skeleton and Zensu appends its `## Acceptance criteria` section; else `${CLAUDE_PLUGIN_ROOT}/templates/pr-body.md`). Its `## Acceptance criteria` table takes one row per stable `AC-###`/`FR-###` id read from the feature's Zensu plan `## Requirements` table via `hooks/lib/zensu-plan-requirements.sh` (exit 0 = usable); when no usable table exists the template's single stub row stays in place — never ship an empty table. Both PR openers honor this: `/zensu:pilot` renders `pr-body.md`, and `/zensu:autopilot` uses its richer `autopilot-pr-body.md` variant (the same table plus the build-time bypass-ledger audit line).
 
@@ -132,6 +121,7 @@ Each entry names the section title, what it covers, and its rule file.
 - **Owner-Scoped Active-Run Read (`autopilot_read_active_strict`)** — which callers read the owner-scoped question strictly, the read-only look on a held lease, the same separation in the Stop reconcile and the public workspace read, and the lease checks: `.claude/rules/autopilot-active-read.md`
 - **CLI Command Classification (`hooks/lib/zensu-mcp-tools.sh` + `hooks/lib/zensu-cli-map.sh`)** — which `zensu` CLI verbs the write-gate treats as mutations: `.claude/rules/cli-command-classification.md`
 - **zensu-cli Version Floor (`hooks/lib/zensu-cli-version-v1.js`)** — the oldest supported zensu-cli, its install commands, a probe that never runs a working-directory binary, and the prose copies pinned to it: `.claude/rules/zensu-cli-floor.md`
+- **Typed AI Work Capture Messages (`hooks/lib/ai-work-outcome-v1.js`)** — the one owner of every capture message, what the helper reads from a failed CLI call, the facts that vary a message, the Stop channel and the byte-identical port copies: `.claude/rules/ai-work-typed-capture.md`
 - **Foreign-Chain Row (`zensu-doctor.sh` + `zensu-doctor-report.js`)** — the `/zensu:doctor` rows about chains and their record anchor: `.claude/rules/foreign-chain-row.md`
 - **Autopilot Lease Row (`leaseRow` in `hooks/lib/zensu-doctor-report.js`)** — the read-only `/zensu:doctor` rows for the Autopilot project lease and its recovery sentinel, rendered from the core's `inspectExternalProcessLock`: `.claude/rules/autopilot-lease-row.md`
 - **Implementing-Phase Turn Counter (`hooks/stop-chain-enforcer.sh` + `zensu-tdd-phase.sh`)** — the `implStopCount` nudge and the shared watchdog ladder: `.claude/rules/implementing-phase-turn-counter.md`

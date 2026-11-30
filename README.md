@@ -111,8 +111,9 @@ already rely on:
   title (at most 160 characters), its key, a criteria version or digest and the
   commit SHA, never transcripts, prompts, diffs or file lists. Neither hook has
   a key. Without a CLI that provides `ai-work` and a personal login, capture is
-  reported as unavailable and the work continues.
-  [Automatic work capture](docs/ai-work-capture.md).
+  reported as unavailable and the work continues. A failed capture shows you one
+  fixed message that names its cause and the fix, never the server's or the
+  CLI's own text. [Automatic work capture](docs/ai-work-capture.md).
 - **The Stop hook can hold the turn.** While a Zensu workflow chain is open and
   its implementation is marked complete, Claude cannot end its turn until the
   review chain closes. That hold is bounded (`hooks.autoFixMaxRounds` plus
