@@ -122,7 +122,10 @@ against Windows executables.
   `candidates`, `.claude/rules/cli-command-classification.md`): a narrower copy lets a call
   spelled `ZENSU`, `zen""su` or across a line continuation through with no check at all. The
   unit file holds all three, and it compares `zensuNamed` over a generated corpus with the early
-  exit it reads out of the body by its `joinLines` and `candidates` lines.
+  exit it reads out of the body by its `joinLines` and `candidates` lines. `binderPayloadValid`
+  re-spells the payload checks of the binder's `readPayload` before the in-process bind, and its
+  `BINDER_EVENTS` is held equal to the binder's `ALLOWED_EVENTS` by
+  `tests/structure/test-session-control-claude.sh` (`.claude/rules/relaxable-bind-failures.md`).
 - **Entry points stay.** Each old `hooks/<name>.sh` is a wrapper that runs
   `hook-dispatch-v1.js <pre|post> --only <check>` through `hooks/lib/zensu-hook-dispatch.sh`,
   which runs the named check whatever its matcher and reproduces the old hook's output and exit
@@ -178,7 +181,19 @@ no candidate file of `cfg()` names the key. Parsed JSON can carry the key only i
 that is not a readable regular file, or reads empty while non-empty, goes to node. `C1` in the
 budget suite holds the answers equal to the node reader over every config state it builds, a
 unicode-escaped key among them, and `C2` holds that the decided states start no `node`.
-`zensu_hook_enabled_strict` and the bounded getters take no such pre-check.
+`_zensu_config_bounded_int` takes the same pre-check and answers its default, so every bounded
+getter on a hook path starts no `node` while no file names its key: the worktree-keep hooks read
+`worktreeKeepIdleHours` on every run (the process-budget paragraph of
+`.claude/rules/worktree-keep.md`). A file
+that names the key still goes to node, which applies the range and the integer test. `K29` in
+`tests/structure/test-worktree-keep.sh` holds the idle-hours getter equal to the node reader over
+an absent file, other keys, a global and a project value, an escaped key and an out-of-range value,
+and `K30` requires every getter the file defines to answer its default without `node`, and the
+same default from the forced node reader. `zensu_zen_mode_default_on` takes the same pre-check for
+`zenModeDefault`, under the root it is handed, because zen-mode reads that default on every prompt
+of a session that recorded no choice; `C2z` holds it equal to the node reader and node-free when no
+file names the key. `zensu_hook_enabled_strict` takes no such pre-check: a present file it cannot
+parse must withdraw its grant, and the pre-check would read such a file as naming no key.
 
 - **The read is bounded.** Bash reads a file one byte per system call here, so the pre-check
   reads at most `_ZENSU_CONFIG_PRECHECK_BYTES` (16384) bytes and sends a longer file to node.

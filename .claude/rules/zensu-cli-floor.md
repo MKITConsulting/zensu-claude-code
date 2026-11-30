@@ -6,6 +6,7 @@ paths:
   - "tests/structure/fixtures/record-zensu-cli-floor-help.js"
   - "hooks/lib/ai-work-preflight-v1.js"
   - "hooks/lib/ai-work-capture-v1.js"
+  - "hooks/lib/ai-work-outcome-v1.js"
   - "hooks/lib/ai-work-feature-search-v1.js"
   - "tests/structure/ai-work-capture.test.js"
   - "hooks/lib/context-auto-load-v1.js"
@@ -23,6 +24,7 @@ paths:
   - "skills/pulse/SKILL.md"
   - "tests/structure/test-pulse-skill.sh"
   - "docs/work-order-mode.md"
+  - "docs/ai-work-capture.md"
   - "docs/operations.md"
   - "docs/cli-install-update.md"
   - "tests/structure/test-setup-skill.sh"
@@ -72,8 +74,10 @@ install commands, because it must print even when the module did not load.
 
 Every prose copy — README Install and Requirements, the `docs/operations.md` troubleshooting row,
 the §Update block of `docs/cli-install-update.md`, the seven skill prerequisites, `/zensu:setup`, the
-banner's missing-CLI line and `docs/work-order-mode.md` — is pinned to the module by `P10a`-`P10e`
-in `tests/structure/test-setup-skill.sh`. `P10a` and `P10e` also fail when the banner copies the
+banner's missing-CLI line, `docs/work-order-mode.md` and the three floor copies in §Typed failure
+messages of `docs/ai-work-capture.md` — is pinned to the module by `P10a`-`P10e`
+in `tests/structure/test-setup-skill.sh`. The capture messages read the floor from the module through
+`settings.minimum` of `hooks/lib/ai-work-preflight-v1.js`, so only those doc copies need the pin. `P10a` and `P10e` also fail when the banner copies the
 upgrade command or the reason again, or stops naming `INSTALL.homebrewUpgrade` or `FLOOR_REASON`;
 `B16a` in `tests/structure/test-session-start-banner.sh` compares the warning the banner prints with
 the module. **Raising the floor is more than the constant.** The edits that move with it: the
