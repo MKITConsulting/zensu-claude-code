@@ -45,8 +45,8 @@ ship this module byte-identically and have no floor module. Two thresholds use i
 0.20.0, the first whose review-file decoder accepts `artifactUrl`; that decoder rejects unknown
 fields. `reviewSupport` refuses an `artifactUrl` review file on an older CLI before a submission is
 frozen or sent. It is the one version comparison that refuses, because that CLI would reject the
-file: a capability fact, not the floor, which still only warns. The same unit case pins both
-thresholds in the doc; `P10b` pins the doc's floor copies (`.claude/rules/zensu-cli-floor.md`).
+file: a capability fact, not the floor, which still only warns. The unit case `the capture doc lists every
+typed code and names the version thresholds the module uses` pins both thresholds in the doc; `P10b` pins the doc's floor copies (`.claude/rules/zensu-cli-floor.md`).
 
 **Facts vary a message, never foreign text.** The helper passes `session`, `apiUrl`, `cliVersion`,
 `productId`, `phase` (`checkpoint` for a checkpoint and the Stop hook), `pending` (the receipt held a
@@ -67,9 +67,11 @@ uses` requires every `ENDING` text in the doc. `existing` adds the PATH check be
 channel, and
 `tokenSession` turns `cli_refused`, `login_required` and `account_mismatch` into
 `work_order_session`, because capture accepts only a personal CLI OAuth login and the work-order gate
-denies `zensu auth`. Installer commands appear only for the SaaS default `https://api.zensu.dev`; a
-self-hosted host is sent to its distribution or administrator, in the message and in `guidance`, and
-a host the helper does not know yet gets both.
+denies `zensu auth`. Installer commands are left out only for a host the helper knows to be self-hosted, which is
+sent to its distribution or administrator, in the message and in `guidance`; the SaaS default
+`https://api.zensu.dev` gets them, and a host the helper does not know yet gets both. `sessionFacts`
+carries no `apiUrl`, and the CLI checks of preflight and of a first `begin` run before a receipt or a
+context answer names the host, so their refusals name both.
 
 **The Stop channel.** Claude Code 2.1.330 shows a Stop hook's `{"systemMessage"}` line to the user as
 `Stop says: …` and gives the model nothing; plain Stop stdout reaches only the transcript (measured).
