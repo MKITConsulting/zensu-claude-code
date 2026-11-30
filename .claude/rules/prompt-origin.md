@@ -68,7 +68,7 @@ sent a message:` followed by an `<agent-message from="…">` block, with `origin
    fails toward firing.
 
 A `<cross-session-message>` block, bare or after the peer line, is what a session receives from
-another one; transcripts store the second shape with `origin.kind: peer`, so the tag arm now
+another one; transcripts store the second shape with `origin.kind: peer`, so the tag arm
 agrees with the structured one. `session-brief` exists for the zen-mode gate. The reminder and the
 router keep treating a side-session brief as typed: neither lists it among the kinds it skips, and
 the reminder's linked-session brief note (`.claude/rules/session-delivery-route.md`) names it
@@ -107,7 +107,9 @@ reminders the desktop adds. A fresh brief opens with the app's Background line a
 the session's lineage instead: on the prompt that first resolves the
 lineage as linked, its directive opens with one sentence saying the prompt is another session's
 brief, so a route preference in it decides nothing (`.claude/rules/session-delivery-route.md`
-§"Linked sessions inherit `build`"). No other hook reads the lineage.
+§"Linked sessions inherit `build`"). A fork the user starts or continues in the desktop app is
+linked too, but its first prompt is the user's own, so the reminder tells it apart through its
+desktop record and adds no sentence there. No other hook reads the lineage.
 
 `.claude/rules/prompt-ledger.md` owns the once-per-generation mechanism. Zen-mode and best-solution-first stay on every kind on purpose: the reply to a notification or a
 CI event is user-visible, so its shape and its option set still matter. The reminder's CI note, its decided
@@ -142,22 +144,22 @@ newest transcripts of this project on 2026-10-30: 202 of 268 sessions with typed
 leading reminders on some or all of them, the most frequent being the linked-sessions status and
 the worktree path, and side-session report notes arrive the same way. A worktree or a linked
 session whose name holds a phrase would otherwise end the mode, and the editor phrase could never
-match behind a reminder, so typing that escape did nothing. The largest reminder block in that
+match behind a reminder, so typing that escape would do nothing. The largest reminder block in that
 census was 1,615 characters, well inside the window.
 
-The same census shows the class of the defect: a deactivation phrase appeared in 17 of 2,090 task
-notifications, 1 of 166 subagent or peer hand-backs and 2 of 38 side-session briefs, and in none of
-1,514 typed prompts. One of those briefs ended the mode of the session it started on 2026-10-30.
+The same census shows why only the user's own text counts: a deactivation phrase appeared in 17
+of 2,090 task notifications, 1 of 166 subagent or peer hand-backs and 2 of 38 side-session briefs,
+and in none of 1,514 typed prompts.
 
 **The lost-prompt last resort honours the same gate.** Both call sites scan what
 `zen_payload_own_text` hands them: one `awk` pass reads the `prompt` string out of the raw payload
 up to its first unescaped closing quote, decodes the `\n`, `\t` and `\r` escapes so the classifier
 and the phrase boundaries see real whitespace, keeps an escaped backslash a backslash so `\\n` is
-never read as a newline, and the gate and the own-text helper run on the result. That also removes
-three false readings of the raw scan: a phrase in another field, such as `scratchpad_dir`, no
-longer fires whether it is serialized before or after the prompt, an empty `prompt` string scans
-nothing instead of the whole payload, and a phrase right after a newline escape, where the `n` of
-`\n` defeated the word boundary, is now seen. The healthy-path call site runs only when the
+never read as a newline, and the gate and the own-text helper run on the result. Scanning that
+result rather than the raw payload avoids three false readings: a phrase in another field, such as
+`scratchpad_dir`, never fires whether it is serialized before or after the prompt, an empty
+`prompt` string scans nothing instead of the whole payload, and a phrase right after a newline
+escape, where the `n` of `\n` defeats the word boundary of a raw scan, is seen. The healthy-path call site runs only when the
 lost-prompt arm did not already scan, so no turn pays for the scan twice; `Z115` drives that call
 site through a live child.
 
@@ -188,6 +190,43 @@ the router to treating a side-session brief as typed and to silence on a cross-s
 suite replaces that command with a fixed placeholder before it measures; without that, the same
 tree measured 5,699 and 5,775 characters at two install depths.
 
+## Process budget
+
+Under a fan-out burst every `node` start costs seconds: at a load average of 90 to 120 on 16 cores
+one took 1.6 to 2.9 s and a `git` start 0.25 to 0.4 s (`.claude/rules/session-delivery-route.md`
+§"The reminder's time budget"). Measured with a classifying `node` shim, macOS bash 3.2, with no
+config file naming a key the hook reads, on a linked session's first prompt for the first three
+rows and in a bound managed-worktree session for worktree-keep:
+
+| Hook | `node` children | Root verifications | Bound | Pin |
+|---|---|---|---|---|
+| `user-prompt-tdd-reminder.sh` | at most 9 | 1 | prompt deadline 20 s, registration 30 s | `L59` in `tests/structure/test-linked-session-route.sh` |
+| `user-prompt-zen-mode.sh` | 4: the principal check, the session bind, the root verification and the merged child | 1 | prompt deadline 20 s, registration 30 s | `Z118` and `Z119` in `tests/structure/test-zen-mode.sh` |
+| `user-prompt-intent-router.sh` | 1, the principal check that also reads the prompt; a keyword prompt adds the child that derives the session key | 0 | the host default, 30 s | `C26` in `tests/structure/test-intent-router-hook.sh` |
+| `user-prompt-worktree-keep.sh` | 4: the principal check, the session bind, the root verification and the module, which starts 2 `git` children | 1 | registration 20 s, no deadline | `K26` and `K26b` in `tests/structure/test-worktree-keep.sh` |
+
+Before these cuts zen-mode started 5, the fifth being the default rung's config read
+(`zensu_zen_mode_default_on` now takes the shell pre-check, `.claude/rules/hook-process-budget.md`),
+the router 2, or 4 on a keyword prompt: separate prompt and `session_id` reads and a
+`session-key` child, and worktree-keep 5, the fifth being the idle-hours read, which
+`_zensu_config_bounded_int` now answers in shell (`.claude/rules/hook-process-budget.md`
+§"Config pre-check"). In the transcripts last written during the 2026-11-20 burst the host cancelled
+zen-mode 7 times at its then 20 s limit, recording 20.5 to 34.0 s, the reminder 15 times at 30 s,
+worktree-keep 23 times at 10 s, and the router never. Across every record since 2026-09-28 in the
+1,942 transcripts last written on 2026-11-20, the host cancelled the worktree-keep prompt half 119
+times at that 10 s registration, recording 10.1 to 17.4 s.
+
+- Zen-mode verifies the root once and does not memoize it: no second verification follows, so the
+  memo of `.claude/rules/stop-latency.md` would save nothing.
+- Zen-mode runs under `hooks/lib/zensu-prompt-deadline.sh` with `zen_deadline_fallback`, whose
+  outputs `.claude/rules/zen-mode-chain-anchor.md` states. The router has no deadline: two `node`
+  children stay far below its host limit, and a router the host kills loses only advisory text.
+- The router binds no session: its ledger key needs only the payload's `session_id`
+  (`.claude/rules/prompt-ledger.md`).
+- Worktree-keep verifies the root once without the memo and takes no prompt deadline. Why, why
+  its registrations now carry 20 s, and what its two lifecycle halves count, is the process-budget
+  paragraph of `.claude/rules/worktree-keep.md` and the one after it.
+
 ## Version
 
 `patch`, walked against `.claude/rules/runtime-lineage.md`: no schema field, no strict key set,
@@ -203,11 +242,19 @@ function that only hooks of the same installation read, and the reminder names i
 for its brief note, so that note's behaviour does not move. The reminder and the router going
 silent on a cross-session message changes advisory `additionalContext` only.
 
+The zen-mode registration's `timeout` moved from 20 to 30 s, which is not a hook added, removed or
+renamed and not a matcher change; no schema field, strict key set, config key or attestation moves,
+and every changed hook still emits only `additionalContext`, so that move is a `patch` too.
+
+The worktree-keep process budget is a `patch` as well; `.claude/rules/worktree-keep.md` walks it in
+its version paragraph.
+
 ## Known gaps
 
 - A session forked from another one opens with a fork reminder and no app line, so its brief stays
   `typed` and can deactivate. A fork the user started has the same shape, so the two cannot be told
-  apart.
+  apart by the prompt. The reminder's brief note tells them apart through the desktop record
+  (`.claude/rules/session-delivery-route.md`); zen-mode does not consult it.
 - `<side-sessions-event>`, `<create-pr-command>` and the app's other generated prompts stay `typed`.
   Their bodies are fixed app text and side-session notes ride in leading reminders, so none of them
   carried a deactivation phrase in its own text in the census above; a future app text that quotes

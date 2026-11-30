@@ -23,8 +23,9 @@ it, which is why the branch-drift detector below exists as the safety net.
 ## What the plugin does
 
 Every hook anchors on the bound session record's project root. The SessionStart and SessionEnd
-halves fall back to the session's `cwd` while the record is not readable yet, which is the
-ordinary state of a fresh start; the UserPromptSubmit half does NOT — an unbound session gets no
+halves fall back to the session's `cwd` when the record cannot be bound, which is the ordinary
+state of a fresh start whose record is not written yet, or when the recorded root fails
+verification; the UserPromptSubmit half does NOT — an unbound session gets no
 drift disclosure at all, which is listed under Limits below. A payload that names no
 `.claude/worktrees` component is declined before any helper runs.
 
@@ -245,6 +246,27 @@ plugin version is live there.
 
 - The marker name is an undocumented desktop-app constant. If a later build stops honouring it,
   the marker protects nothing; the drift notice and the doctor row still report a takeover.
+- Each hook starts at most four `node` processes per run while the
+  [shell pre-check](configuration.md#config-resolution-order) answers `worktreeKeep` and
+  `worktreeKeepIdleHours`, plus two `git` processes on a prompt and three or four on a
+  SessionStart. A config file the
+  pre-check cannot clear adds one `node` process for each of those keys it cannot rule out, and
+  a SessionStart or SessionEnd whose session record exists but whose root fails verification adds
+  one more for the payload read. On a
+  machine running many sessions at once a `node` start can take seconds, so the three hooks are
+  registered with a 20 s timeout; a run the host cuts off at that limit gives no notice.
+- When the session record cannot be bound — a session Session Control never registered, or a
+  record the bind refuses — the SessionEnd half anchors on the payload `cwd` instead. A `cwd` inside the
+  worktree reaches the same anchor unless it lies inside a `.claude/worktrees/<name>` directory
+  nested in it: in a nested app-managed worktree it reaches that worktree's anchor instead, and in
+  any other such directory, as outside every app-managed worktree, it ages nothing.
+  Either way the session's own anchor keeps the worktree out of the pool until its idle
+  window elapses. A bound SessionEnd anchors on the recorded root in both cases.
+- A SessionStart whose session record cannot be bound anchors on its `cwd` too. When that `cwd`
+  lies in another app-managed worktree than the one the session is later bound to — for example
+  after `/zensu:adopt-session --restore-root` re-created a recycled worktree as an empty
+  directory — the SessionEnd half leaves that anchor alone, and it keeps its worktree out of the
+  pool until its idle window elapses.
 - Whether the desktop app delivers `SessionEnd` when it stops a session's process is unverified.
   A session that ends without it keeps its worktree out of the pool until the idle window
   elapses; the sibling sweep at every later SessionStart in the same repository clears it. Two
@@ -287,7 +309,11 @@ plugin version is live there.
   `.claude/worktrees` component silently skips the hook for the rest of the session even
   though the recorded root is a managed worktree. It is kept because the alternative puts a
   session bind and a node child on every prompt of every plain-checkout session; the trigger
-  needs the host to stop reporting the session's own directory.
+  needs the host to stop reporting the session's own directory. The SessionEnd half has the same
+  filter, so a session re-anchored from the origin checkout into an app-managed worktree, whose
+  SessionEnd still reports the origin checkout, ends without ageing its anchor, which keeps the
+  worktree out of the pool until its idle window; whether SessionEnd still reports the old
+  directory after a re-anchor was not measured.
 - A takeover onto a branch whose name git accepts but this plugin does not render is disclosed
   with the name withheld. Two DIFFERENT such branches read alike, so a move between them is
   not detected — the head moves, but the head alone changes on every commit and cannot carry
