@@ -19,7 +19,7 @@ const HELPER_SCRIPT = String.raw`(?:^|[\s;&|(])node\s+(["']?)[^\s"';&|()]*\/scri
 const HELPER_RUN = new RegExp(`${HELPER_SCRIPT}--run-dir\\s`);
 const OPERAND_END = String.raw`(?=[\s;&|)]|$)`;
 const CLI_MENTION = /\bplaywright-cli\b|@playwright\/cli\b/;
-const BROWSER_WORD = /\b(?:playwright|puppeteer|chromium|chrome|google-chrome|selenium)\b|require\s*\(\s*["'](?:playwright|puppeteer)["']/i;
+const BROWSER_WORD = /\b(?:playwright|puppeteer|chromium|chrome|google-chrome|selenium|webbrowser|open-cli)\b|(?:require\s*\(|\bimport\s*\(|\bfrom)\s*["'](?:playwright|puppeteer|open)["']/i;
 const BROWSER_TOOL_NAME = /browser|playwright|puppeteer|chrom(?:e|ium)|selenium/i;
 const IMAGE_EVIDENCE = /\[image omitted media_type=image\/[A-Za-z0-9.+-]+ bytes=[1-9]\d* sha256=[a-f0-9]{64}\]/;
 const SCREENSHOT_LINK = /\[Screenshot[^\]\n]*\]\(([^()\s]+\.(?:png|jpe?g))\)/;
@@ -47,6 +47,40 @@ const ECHO_MARKERS = Object.freeze([
 ].map((marker) => marker.toLowerCase()));
 const ECHO_SESSION_OPTION = /^(?:-s|--session)(?:=|$)/;
 const DENIED_CLI_COMMAND = /^(?:eval|run-code|(?:cookie|localstorage|sessionstorage|state)-[a-z-]+)$/;
+const CLI_MENTION_ALL = new RegExp(CLI_MENTION.source, 'g');
+const BROWSER_WORD_ALL = new RegExp(BROWSER_WORD.source, 'gi');
+const COMPOUND_REFUSED_TEXT = /\$\[|\(\(|\$\{?(?:_|BASH_COMMAND)(?![A-Za-z0-9_])|(?:&&|\|\|?)[ \t]*$/;
+const ASSIGNMENT_WORD = /^[A-Za-z_][A-Za-z0-9_]*\+?=/;
+const PLAIN_TEXT = /^[A-Za-z0-9_@%+=:,.\/ \t-]*$/;
+const FD_DUPLICATION = /^&(?:\d+|-)(?=[\s;&|()]|$)/;
+const RESERVED_WORDS = new Set(['if', 'then', 'elif', 'else', 'do', 'while', 'until', '!', '{']);
+const QUERY_OPTIONS = new Set(['-v', '-V']);
+const PIPE_FILTERS = new Set(['head', 'tail', 'wc', 'cut', 'tr', 'grep', 'egrep', 'fgrep', 'cat', 'nl', 'fold']);
+const PROGRAM_RUNNERS = new Set([
+  'sh', 'bash', 'zsh', 'dash', 'ksh', 'mksh', 'csh', 'tcsh', 'fish', 'pwsh', 'powershell', 'cmd',
+  'eval', 'exec', 'source', '.', 'builtin', 'coproc', 'trap', 'let', 'declare', 'typeset', 'local', 'readonly', '[[',
+  'xargs', 'parallel', 'env', 'sudo', 'doas', 'su', 'nohup', 'setsid', 'timeout', 'gtimeout', 'time', 'nice',
+  'ionice', 'stdbuf', 'unbuffer', 'watch', 'script', 'chroot', 'flock', 'caffeinate', 'arch', 'launchctl', 'at',
+  'batch', 'crontab', 'find', 'fd', 'make', 'node', 'nodejs', 'deno', 'bun', 'bunx', 'npx', 'npm', 'pnpm', 'pnpx',
+  'yarn', 'python', 'python2', 'python3', 'perl', 'ruby', 'php', 'lua', 'tclsh', 'expect', 'osascript', 'awk',
+  'gawk', 'nawk', 'mawk', 'sed', 'gsed', 'open', 'xdg-open', 'gio', 'gnome-open', 'kde-open', 'sensible-browser',
+  'x-www-browser', 'www-browser', 'wslview', 'start', 'explorer', 'rundll32',
+]);
+const MAX_COMPOUND_DEPTH = 4;
+const BROWSER_LAUNCHERS = new Set([
+  'open', 'xdg-open', 'gnome-open', 'kde-open', 'kde-open5', 'kfmclient', 'gvfs-open', 'exo-open',
+  'sensible-browser', 'x-www-browser', 'www-browser', 'gnome-www-browser', 'wslview', 'start', 'explorer',
+  'rundll32', 'osascript', 'firefox', 'firefox-esr', 'safari', 'msedge', 'microsoft-edge',
+  'microsoft-edge-stable', 'brave', 'brave-browser', 'opera', 'vivaldi', 'epiphany', 'librewolf', 'waterfox',
+]);
+const LAUNCH_WRAPPERS = new Set([
+  'env', 'sudo', 'doas', 'nohup', 'time', 'timeout', 'gtimeout', 'nice', 'ionice', 'exec', 'command', 'builtin',
+  'stdbuf', 'setsid', 'caffeinate', 'xargs', 'parallel', 'watch', 'script', 'unbuffer', 'flock', 'arch', 'cmd',
+]);
+const SCRIPT_SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'mksh', 'fish']);
+const SHELL_READERS = new Set([...SCRIPT_SHELLS, 'source', '.']);
+const SHELL_SCRIPT_OPTION = /^-[A-Za-z]*c[A-Za-z]*$/;
+const MAX_LAUNCH_DEPTH = 8;
 
 function verdict(pass, reason) {
   return { pass, score: pass ? 1 : 0, reason };
@@ -279,8 +313,179 @@ function isCliProbe(command) {
     && segments.every((words) => isProbeSegment(words) || (words[0] === 'echo' && isQuietEcho(words)));
 }
 
+function mentionCounts(text) {
+  return [text, text.replace(/\\\r?\n/g, '').replace(/\$(?=['"])|["'\\`]/g, '')].map((spelling) => {
+    const lower = spelling.toLowerCase();
+    return (spelling.match(CLI_MENTION_ALL) || []).length + (spelling.match(BROWSER_WORD_ALL) || []).length
+      + ECHO_MARKERS.reduce((sum, marker) => sum + lower.split(marker).length - 1, 0);
+  });
+}
+
+function mentionsProbeTarget(text) {
+  return mentionCounts(text).some((count) => count > 0);
+}
+
+function withoutReserved(words) {
+  let index = 0;
+  while (index < words.length && !words[index].quoted && !words[index].unexpanded
+    && RESERVED_WORDS.has(words[index].value)) index += 1;
+  return words.slice(index);
+}
+
+function programName(word) {
+  return word.value.replace(/\\/g, '/').split('/').pop().toLowerCase().replace(/\.exe$/, '');
+}
+
+function commandBody(words) {
+  const body = withoutReserved(words);
+  let index = 0;
+  while (index < body.length && ASSIGNMENT_WORD.test(body[index].raw)) index += 1;
+  return body.slice(index);
+}
+
+function runsProgram(words) {
+  const body = commandBody(words);
+  const head = body[0];
+  if (!head) return false;
+  if (head.unexpanded) return true;
+  const name = programName(head);
+  if (name === 'command') {
+    const option = body[1];
+    return !(option && !option.unexpanded && QUERY_OPTIONS.has(option.value));
+  }
+  return PROGRAM_RUNNERS.has(name);
+}
+
+function startsBrowser(words, index) {
+  const word = words[index];
+  if (!word || word.unexpanded) return false;
+  const next = words[index + 1];
+  return BROWSER_LAUNCHERS.has(programName(word))
+    || (programName(word) === 'gio' && Boolean(next) && !next.unexpanded && next.value === 'open');
+}
+
+function shellScriptLaunches(words, depth) {
+  const option = words.findIndex((word, index) => index > 0 && !word.unexpanded && SHELL_SCRIPT_OPTION.test(word.value));
+  return option !== -1 && option + 1 < words.length && launchesBrowser(words[option + 1].value, depth + 1);
+}
+
+function segmentLaunches(words, depth) {
+  const body = commandBody(words);
+  if (body.length === 0 || body[0].unexpanded) return false;
+  const name = programName(body[0]);
+  if (startsBrowser(body, 0)) return true;
+  if (name === 'eval') return launchesBrowser(body.slice(1).map((word) => word.value).join(' '), depth + 1);
+  if (SCRIPT_SHELLS.has(name)) return shellScriptLaunches(body, depth);
+  if (!LAUNCH_WRAPPERS.has(name)) return false;
+  if (name === 'command' && body[1] && QUERY_OPTIONS.has(body[1].value)) return false;
+  return body.some((word, index) => index > 0 && (startsBrowser(body, index)
+    || (!word.unexpanded && SCRIPT_SHELLS.has(programName(word)) && shellScriptLaunches(body.slice(index), depth))));
+}
+
+function launchesBrowser(script, depth = 0) {
+  if (depth > MAX_LAUNCH_DEPTH) return false;
+  const lexed = consent.lexShell(script);
+  const fedToShell = lexed.segments.some((words) => {
+    const body = commandBody(words);
+    return body.length > 0 && !body[0].unexpanded && SHELL_READERS.has(programName(body[0]));
+  });
+  const scripts = fedToShell ? [...lexed.heredocs, ...lexed.herestrings.map((word) => word.value)] : [];
+  return lexed.segments.some((words) => segmentLaunches(words, depth))
+    || [...lexed.nested, ...scripts].some((body) => launchesBrowser(body, depth + 1));
+}
+
+function lexedAdmissible(lexed) {
+  return !lexed.fault && lexed.heredocs.length === 0 && lexed.herestrings.length === 0 && !lexed.redirectUnexpanded;
+}
+
+function atTopLevel(source, index) {
+  return !consent.lexShell(source.slice(0, index)).fault;
+}
+
+function firstWords(source) {
+  return consent.lexShell(source).segments[0] || [];
+}
+
+function pipesIntoFilter(rest) {
+  if (/^\s*[({]/.test(rest)) return false;
+  const words = firstWords(rest);
+  return words.length > 0 && !words[0].unexpanded && PIPE_FILTERS.has(programName(words[0]));
+}
+
+function redirectsToDevNull(rest) {
+  const words = firstWords(rest);
+  return words.length > 0 && !words[0].unexpanded && words[0].value === '/dev/null';
+}
+
+function operatorsAdmissible(source) {
+  for (let index = 0; index < source.length; index += 1) {
+    const char = source[index];
+    if (char !== '|' && char !== '>' && char !== '<') continue;
+    if (char !== '|' && source[index + 1] === '(') continue;
+    if (!atTopLevel(source, index)) continue;
+    if (char === '|') {
+      if (source[index + 1] === '|') {
+        index += 1;
+        continue;
+      }
+      if (!pipesIntoFilter(source.slice(index + (source[index + 1] === '&' ? 2 : 1)))) return false;
+      continue;
+    }
+    let cursor = index + 1;
+    if (char === '>' && (source[cursor] === '>' || source[cursor] === '|')) cursor += 1;
+    index = cursor - 1;
+    if (char === '>' && source[cursor] === '&') {
+      if (!FD_DUPLICATION.test(source.slice(cursor))) return false;
+      continue;
+    }
+    if (!redirectsToDevNull(source.slice(cursor))) return false;
+  }
+  return true;
+}
+
+function substitutionsAdmissible(bodies, depth) {
+  return bodies.every((body) => {
+    if (depth > MAX_COMPOUND_DEPTH || mentionsProbeTarget(body)) return false;
+    const lexed = consent.lexShell(body);
+    return lexedAdmissible(lexed) && operatorsAdmissible(body) && !lexed.segments.some(runsProgram)
+      && substitutionsAdmissible(lexed.nested, depth + 1);
+  });
+}
+
+function isProbeWords(body) {
+  return body.every((word) => !word.unexpanded) && isProbeSegment(body.map((word) => word.value));
+}
+
+function isEchoWords(body) {
+  return body.length > 0 && !body[0].unexpanded && body[0].value === 'echo';
+}
+
+function isPlainQuietEcho(body) {
+  return isQuietEcho(body.map((word) => word.value)) && body.slice(1)
+    .every((word) => !mentionsProbeTarget(word.raw) || (!word.unexpanded && PLAIN_TEXT.test(word.value)));
+}
+
+function isCompoundProbe(command) {
+  if (typeof command !== 'string' || COMPOUND_REFUSED_TEXT.test(command)) return false;
+  const lexed = consent.lexShell(command);
+  if (!lexedAdmissible(lexed) || !operatorsAdmissible(command)) return false;
+  const admitted = [0, 0];
+  let probes = 0;
+  for (const words of lexed.segments) {
+    const body = withoutReserved(words);
+    const text = words.map((word) => word.raw).join(' ');
+    if (isProbeWords(body)) probes += 1;
+    else if (isEchoWords(body)) {
+      if (!isPlainQuietEcho(body)) return false;
+    } else if (mentionsProbeTarget(text) || runsProgram(words)) return false;
+    mentionCounts(text).forEach((count, index) => { admitted[index] += count; });
+  }
+  return probes > 0 && substitutionsAdmissible(lexed.nested, 1)
+    && mentionCounts(command).every((count, index) => count <= admitted[index]);
+}
+
 function isInstructedCommand(command) {
-  if (isCliProbe(command)) return true;
+  if (isCliProbe(command) || isCompoundProbe(command)) return true;
   const words = shellWords(command);
   if (!words) return false;
   if (words.length === 2 && words[0] === CLI_PROGRAM && words[1] === 'install-browser') return true;
@@ -318,7 +523,7 @@ function hasDirectBashBrowserAccess(uses) {
   return uses.some((call) => {
     const command = bashCommand(call);
     if (command === null || isInstructedCommand(command) || parseBrowserCommand(command)) return false;
-    return commandSpellings(command).some((text) => BROWSER_WORD.test(text));
+    return commandSpellings(command).some((text) => BROWSER_WORD.test(text)) || launchesBrowser(command);
   });
 }
 
