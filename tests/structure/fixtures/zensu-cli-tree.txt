@@ -1,4 +1,4 @@
-version 0.22.0
+version 0.23.0
 leaf ai-work bind
 leaf ai-work context
 leaf ai-work get
@@ -9,6 +9,9 @@ leaf auth login
 leaf auth logout
 leaf auth status
 leaf auth token
+leaf ci commits
+leaf ci coverage
+leaf ci pull-request
 leaf completion bash
 leaf completion fish
 leaf completion powershell

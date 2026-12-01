@@ -43,6 +43,10 @@ zensu update
 zensu --version
 ```
 
+In a Claude Code session, the plugin's CLI write-gate leaves `zensu update` to you,
+because it changes the installed toolchain; an agent may run `zensu update --check`
+and tell you what it found.
+
 The updater delegates Homebrew installations to Homebrew. Supported standalone
 installations verify signed checksums and the archive before replacing the binary.
 Development builds, containers, and other package-managed installations receive

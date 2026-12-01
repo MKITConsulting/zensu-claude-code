@@ -58,7 +58,7 @@ test('the search returns at most three plain words, in input order, for any inpu
 test('a noun is canonical or empty, and every alias names a canonical noun', () => {
   assert.deepEqual([...words.NOUNS], [
     'products', 'features', 'subfeatures', 'roadmap', 'tiers', 'security', 'journeys', 'mocks', 'design', 'link',
-    'ghost', 'wiki', 'doc', 'knowledge', 'pulse', 'ai-work', 'work', 'plan', 'meta', 'org', 'auth',
+    'ci', 'ghost', 'wiki', 'doc', 'knowledge', 'pulse', 'ai-work', 'work', 'plan', 'meta', 'org', 'auth',
   ]);
   assert.deepEqual({ ...words.NOUN_ALIASES }, {
     product: 'products',
@@ -111,10 +111,98 @@ test('a group is a verb whose third word picks the command, under either spellin
   }
 });
 
+test('update is the one top-level leaf the gates read, under its own name, and no noun or alias is a leaf', () => {
+  assert.deepEqual({ ...words.LEAVES }, { update: '--check' });
+  assert.equal(words.isLeaf('update'), true);
+  assert.equal(words.commandNoun('update'), 'update');
+  assert.ok(!words.NOUNS.includes('update'));
+  for (const word of [...words.NOUNS, ...Object.keys(words.NOUN_ALIASES), 'Update', 'upgrade', '', 'constructor', '__proto__', 'toString', 'hasOwnProperty', undefined, null]) {
+    assert.equal(words.isLeaf(word), false, String(word));
+  }
+});
+
+test('a leaf call reads as its read flag only when pflag is certain to set that flag to true', () => {
+  const cases = [
+    [['update'], ''],
+    [['update', '--check'], '--check'],
+    [['update', '--check', '--json'], '--check'],
+    [['--api-url', 'https://h', 'update', '--check'], '--check'],
+    [['--api-url=https://h', 'update', '--check'], '--check'],
+    [['--check=1', 'update'], '--check'],
+    [['update', '--check=false', '--check'], ''],
+    [['update', '--check=true', '--check'], '--check'],
+    [['update', '--check', '--api-url', '--', '--check=false'], ''],
+    [['update', '--check', '--api-url', '--', '--check'], '--check'],
+    [['update', '--api-url', '--', '--check'], ''],
+    [['update', '--check', '--', '--check=false'], ''],
+    [['update', '--json', '--check'], ''],
+    [['update', '--api-url', '--check'], ''],
+    [['update', '-p', '--check'], ''],
+    [['update', '--check', '--check=false'], ''],
+    [['update', '--', '--check'], ''],
+    [['update', '-c'], ''],
+    [['update', '--checks'], ''],
+    [['update', '--check='], ''],
+    [['update', '-check'], ''],
+    [[], ''],
+  ];
+  for (const value of ['1', 't', 'T', 'TRUE', 'true', 'True']) cases.push([['update', `--check=${value}`], '--check']);
+  for (const value of ['0', 'f', 'F', 'FALSE', 'false', 'False', 'yes', 'on', 'TRUE ', ' true', 'tRUE']) cases.push([['update', `--check=${value}`], '']);
+  for (const [args, expected] of cases) {
+    const before = args.slice();
+    assert.equal(words.leafVerb('update', args), expected, JSON.stringify(args));
+    assert.deepEqual(args, before, JSON.stringify(args));
+  }
+  for (const noun of ['features', 'auth', '', 'Update', undefined]) {
+    assert.equal(words.leafVerb(noun, ['update', '--check']), '', String(noun));
+  }
+});
+
+test('a help word counts as help only where cobra is certain to read it as one: before --, not where a flag may take it as its value, and not when another help word or a shorthand cluster that holds h switches help off', () => {
+  const cases = [
+    [['auth', 'token', '--help'], true],
+    [['auth', 'token', '-h'], true],
+    [['--help', 'auth', 'token'], true],
+    [['auth', '--help', 'token'], true],
+    [['auth', 'token', '--api-url=https://h', '--help'], true],
+    [['auth', 'token', '--api-url', 'https://h', '--help'], true],
+    [['auth', 'token', '--api-url', '--help'], false],
+    [['update', '--api-url', '-h'], false],
+    [['update', '-p', '--help'], false],
+    [['update', '--json', '--help'], false],
+    [['auth', 'token', '--', '--help'], false],
+    [['auth', 'token', '--api-url', '--', '--help'], false],
+    [['auth', 'token', '--help=false'], false],
+    [['auth', 'token', '--help', '--help=false'], false],
+    [['update', '-h', '-h=0'], false],
+    [['update', '-h', '--help=f'], false],
+    [['update', '--help', '--', '--help=false'], false],
+    [['auth', 'token', '--help', '--help=true'], true],
+    [['auth', 'token', '-h=1'], true],
+    [['auth', 'token', '--help', '--help='], false],
+    [['auth', 'token', '--help', '-hh=false'], false],
+    [['update', '-h', '-hh=0'], false],
+    [['auth', 'token', '--help', '-hh'], false],
+    [['update', '--help', '-xh=1'], false],
+    [['ai-work', 'recover', '-h', '--', '-hh=false'], false],
+    [['auth', 'token', '--help', '-p', 'x'], true],
+    [['auth', 'token', '--helps'], false],
+    [['auth', 'token'], false],
+    [[], false],
+  ];
+  for (const [args, expected] of cases) {
+    const before = args.slice();
+    assert.equal(words.helpRequested(args), expected, JSON.stringify(args));
+    assert.deepEqual(args, before, JSON.stringify(args));
+  }
+});
+
 test('the tables are frozen, so no caller can widen or narrow the rule', () => {
-  for (const table of [words.NOUNS, words.NOUN_ALIASES, words.VERB_ALIASES, words.VERB_ALIASES.work, words.GROUPS, words.GROUPS.work, words.GROUPS.plan, words.GROUPS.wiki]) {
+  for (const table of [words.NOUNS, words.LEAVES, words.NOUN_ALIASES, words.VERB_ALIASES, words.VERB_ALIASES.work, words.GROUPS, words.GROUPS.work, words.GROUPS.plan, words.GROUPS.wiki]) {
     assert.ok(Object.isFrozen(table));
   }
   assert.throws(() => { words.NOUN_ALIASES.wo = 'work'; }, TypeError);
   assert.equal(words.commandNoun('wo'), '');
+  assert.throws(() => { words.LEAVES.upgrade = '--dry-run'; }, TypeError);
+  assert.equal(words.isLeaf('upgrade'), false);
 });

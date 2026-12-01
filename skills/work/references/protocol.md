@@ -217,9 +217,10 @@ slot sandbox of the worker, not this gate, is the boundary.
 
 The Zensu CLI write-gate of every session, `pre-bash-zensu-gate.sh`, leaves `zensu work ask` and
 `zensu work followup` to `pre-work-order-gate.sh` in a bound work-order session. Every other
-`zensu` mutation follows its ordinary rules there: a person's decision and a work-order protocol
-verb are denied even inside a skill window, and the deny of a person's decision points to a
-work-order question. This skill opens no workflow window.
+`zensu` mutation follows its ordinary rules there: a person's decision, a work-order protocol verb
+and a CI upload are denied even inside a skill window, `zensu auth token` is denied before any of
+those rules applies, and the deny of a person's decision points to a work-order question. This
+skill opens no workflow window.
 
 The worker starts the session through `harness/launcher.js` (`<absolute-plugin-root>/docs/work-order-mode.md`). The
 launcher renews the lease when no renewal succeeded for a third of the lease time, terminates the

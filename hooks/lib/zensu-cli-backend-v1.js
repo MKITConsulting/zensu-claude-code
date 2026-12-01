@@ -73,16 +73,20 @@ function spellsVariable(command) {
   }
 }
 
+function commandTrusted({ command, plain, tool, modeled, zensuName, platform }) {
+  return !/[$`{*?[\r]/.test(command)
+    && !/(?:^|[^A-Za-z0-9_.-])(?:xargs|watch)(?![A-Za-z0-9_-])/iu.test(plain)
+    && !(platform === 'win32' && command.indexOf('\\') !== -1)
+    && (tool === 'PowerShell' || modeled === (plain.match(new RegExp(zensuName.source, 'giu')) || []).length);
+}
+
 function backendReading({ command, plain, tool, invocations, apiUrl, modeled, zensuName, platform }) {
   const ps = tool === 'PowerShell';
   const psHidden = ps && (/(?:^|\s)--%(?!\S)/.test(command)
     || apiNames(command.replace(/`/g, '')) > invocations.filter((c) => !c.derived).reduce((n, c) => n + apiNames(c.rest.join(' ')), 0));
   const envNamed = /ZENSU_API_URL/i.test(plain.replace(/`/g, '')) || (ps && spellsVariable(command));
   const envAppended = /(?:^|[^A-Za-z0-9_])ZENSU_API_URL\+=/.test(command);
-  const oneWordTrusted = !/[$`{*?[\r]/.test(command)
-    && !/(?:^|[^A-Za-z0-9_.-])(?:xargs|watch)(?![A-Za-z0-9_-])/iu.test(plain)
-    && !(platform === 'win32' && command.indexOf('\\') !== -1)
-    && (ps || modeled === (plain.match(new RegExp(zensuName.source, 'giu')) || []).length);
+  const oneWordTrusted = commandTrusted({ command, plain, tool, modeled, zensuName, platform });
   return function backendLocal(invocation) {
     const rest = ps ? invocation.rest.map((w) => w.toLowerCase()) : invocation.rest;
     const exact = ps || invocation.exact === true;
@@ -106,4 +110,4 @@ function backendReading({ command, plain, tool, invocations, apiUrl, modeled, ze
   };
 }
 
-module.exports = { backendReading, isDynamic, isLocalUrl, runTime, shellWords, unquoted };
+module.exports = { backendReading, commandTrusted, isDynamic, isLocalUrl, runTime, shellWords, unquoted };
