@@ -638,7 +638,7 @@ function shellToolRow(manifest) {
   }
 }
 
-var CLI_GATE_EXPORTS = ['backendReading', 'isDynamic', 'unquoted'];
+var CLI_GATE_EXPORTS = ['backendReading', 'commandTrusted', 'isDynamic', 'shellWords', 'unquoted'];
 
 function cliGateRow() {
   var mod = null;

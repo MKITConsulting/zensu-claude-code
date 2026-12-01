@@ -82,7 +82,7 @@ INVOCATIONS="$(if cd -P -- "${CLAUDE_PLUGIN_ROOT}/hooks/lib" 2>/dev/null; then Z
   let reader = null;
   try {
     const loaded = require(process.env.ZCW || "");
-    if ([loaded.commandWords, loaded.commandNoun, loaded.commandVerb, loaded.isGroup].every((f) => typeof f === "function")) reader = loaded;
+    if ([loaded.commandWords, loaded.commandNoun, loaded.commandVerb, loaded.isGroup, loaded.isLeaf, loaded.leafVerb, loaded.helpRequested].every((f) => typeof f === "function")) reader = loaded;
   } catch (_) {}
   let backend = null;
   function lib() {
@@ -96,12 +96,13 @@ INVOCATIONS="$(if cd -P -- "${CLAUDE_PLUGIN_ROOT}/hooks/lib" 2>/dev/null; then Z
     if (w.indexOf(OPQ) !== -1) return true;
     return w !== "" && w[0] !== "-" && !/^[0-9]*[<>]/.test(w) && /[^0-9]/.test(w) && w.indexOf("/") === -1;
   }
-  const NO_REQUEST = new Set(["ai-work\trecover"]);
-  const NO_REQUEST_VERBS = new Set(Array.from(NO_REQUEST, (form) => form.split("\t")[1]));
+  const NO_REQUEST = new Set(["ai-work\trecover", "auth\ttoken", "update"]);
+  const NO_REQUEST_VERBS = new Set(Array.from(NO_REQUEST, (form) => form.split("\t").pop()));
   function sendsNoRequest(rest) {
     if (!reader) return rest.some((word) => NO_REQUEST_VERBS.has(lib().unquoted(word)));
     const words = reader.commandWords(rest), noun = reader.commandNoun(words[0] || "");
-    return noun !== "" && NO_REQUEST.has(noun + "\t" + reader.commandVerb(noun, (words[1] || "").split(/[\t\r\n]/)[0]));
+    if (noun === "") return false;
+    return NO_REQUEST.has(reader.isLeaf(noun) ? noun : noun + "\t" + reader.commandVerb(noun, (words[1] || "").split(/[\t\r\n]/)[0]));
   }
   function dynamicReadings(c) {
     if (!c.rest.some(lib().isDynamic)) return [];
@@ -110,7 +111,7 @@ INVOCATIONS="$(if cd -P -- "${CLAUDE_PLUGIN_ROOT}/hooks/lib" 2>/dev/null; then Z
       if (lib().isDynamic(c.rest[i])) { i++; continue; }
       consumed.push(c.rest[i]);
     }
-    return [{ envp: c.envp, rest: skipped, derived: true }, { envp: c.envp, rest: consumed, derived: true }];
+    return [{ envp: c.envp, rest: skipped, derived: true, exact: c.exact === true }, { envp: c.envp, rest: consumed, derived: true, exact: c.exact === true }];
   }
   function tokenInvocations() {
     const found = [];
@@ -156,19 +157,27 @@ INVOCATIONS="$(if cd -P -- "${CLAUDE_PLUGIN_ROOT}/hooks/lib" 2>/dev/null; then Z
   } catch (_) {}
   const backendLocal = invocations.length === 0 ? null : lib().backendReading({ command: cmd, plain, tool: ps ? "PowerShell" : "Bash", invocations, apiUrl: process.env.ZAPI, modeled, zensuName: NAMED, platform: process.platform });
   invocations = invocations.concat(invocations.flatMap(dynamicReadings));
+  let trusted;
+  const plainCall = (rest) => !rest.some((word) => lib().isDynamic(word) || word.indexOf(OPQ) !== -1)
+    && (trusted === undefined ? (trusted = lib().commandTrusted({ command: cmd, plain, tool: ps ? "PowerShell" : "Bash", modeled, zensuName: NAMED, platform: process.platform })) : trusted);
   for (const invocation of invocations) {
-    const envp = invocation.envp, rest = ps ? invocation.rest.map((w) => w.toLowerCase()) : invocation.rest;
+    const envp = invocation.envp, raw = ps ? invocation.rest.map((w) => w.toLowerCase()) : invocation.rest;
+    const rest = ps || invocation.exact === true ? raw : lib().shellWords(raw).map(lib().unquoted);
     if (envp.ZENSU_MCP_GATE === "off" && !sub) {                                   // explicit per-command bypass (deliberate one-off) — reported as a ledger marker
       out.add("__bypass__\tZENSU_MCP_GATE");
       continue;
     }
-    if (rest.indexOf("--help") !== -1 || rest.indexOf("-h") !== -1) continue;      // --help/-h is a read, never a mutation
+    if ((rest.indexOf("--help") !== -1 || rest.indexOf("-h") !== -1) && (!sendsNoRequest(rest) || (reader && plainCall(rest) && reader.helpRequested(rest)))) continue;      // --help/-h is a read, never a mutation
     if (backendLocal(invocation) && !sendsNoRequest(rest)) continue;   // localhost/dev backend → conventions moot, not the tracked product
     if (!reader) { if (rest.some(couldNameSubcommand)) out.add(UNR + "the word reader hooks/lib/zensu-cli-words-v1.js could not be loaded"); continue; }
     const found = reader.commandWords(rest), first = found[0] || "";
     if (ps && first.indexOf(OPQ) !== -1) { out.add(UNJ + "the noun of a zensu call is built at run time"); continue; }
     const noun = reader.commandNoun(first);
     if (!noun) continue;
+    if (reader.isLeaf(noun)) {
+      out.add(noun + "\t" + (plainCall(rest) ? reader.leafVerb(noun, rest) : "") + "\t");
+      continue;
+    }
     const verb = (found[1] || "").split(/[\t\r\n]/)[0], third = (found[2] || "").split(/[\t\r\n]/)[0];
     if (ps && verb.indexOf(OPQ) !== -1) { out.add(UNJ + "the verb of a zensu call is built at run time"); continue; }
     if (ps && third.indexOf(OPQ) !== -1 && reader.isGroup(noun, verb)) { out.add(UNJ + "the subcommand of a zensu call is built at run time"); continue; }
@@ -306,19 +315,24 @@ DENY_TOOL=""
 while IFS="$(printf '\t')" read -r noun verb third; do
   [ -z "$noun" ] && continue
   TOOL="$(zensu_cli_to_tool "$noun" "$verb" "$third")"
-  [ -z "$TOOL" ] && continue                          # unknown/neutral (auth, version) → allow
+  [ -z "$TOOL" ] && continue                          # unknown/neutral (auth login|logout|status, version) → allow
+  if zensu_is_credential_tool "$TOOL"; then
+    DENY_TOOL="$TOOL"; break
+  fi
   zensu_is_read_tool "$TOOL" && continue              # read → allow
   zensu_is_mutation_tool "$TOOL" || continue          # not a known mutation → allow (safety)
   if [ "$IS_SUBAGENT" != true ]; then
     zensu_tool_in_list "$TOOL" "$ZENSU_AI_WORK_CAPTURE_TOOL_NAMES" && continue
     work_order_session_owns "$TOOL" && continue
-    if ! zensu_is_human_decision_tool "$TOOL" && ! zensu_is_work_order_tool "$TOOL"; then
+    if ! zensu_is_human_decision_tool "$TOOL" && ! zensu_is_work_order_tool "$TOOL" && ! zensu_is_ci_upload_tool "$TOOL"; then
       tool_allowed_by_workflow "$TOOL" && continue    # workflow-driven → allow
     fi
   fi
   if zensu_is_human_decision_tool "$TOOL"; then
-    DENY_TOOL="$TOOL"; break
+    zensu_is_human_decision_tool "$DENY_TOOL" || DENY_TOOL="$TOOL"
+    continue
   fi
+  zensu_is_human_decision_tool "$DENY_TOOL" && continue
   if [ -z "$DENY_TOOL" ] || { zensu_is_work_order_tool "$TOOL" && ! zensu_is_work_order_tool "$DENY_TOOL"; }; then
     DENY_TOOL="$TOOL"
   fi
@@ -382,8 +396,19 @@ else
   REASON="Zensu state-mutating command (maps to '${DENY_TOOL}') was blocked. A direct command without an active main-thread skill window bypasses the Zensu workflow conventions (dedup, user journeys, baseline revisions, security classification, release-readiness gates). Run the matching skill — ${ROUTE_TEXT} — in the interactive main thread. --help is never gated, and neither is a write the gate can read as going to a localhost backend: put a literal two-word --api-url http://localhost:<port> right after zensu, or give no --api-url and set ZENSU_API_URL to a literal localhost URL, as an inline prefix of the call or in the session environment."
 fi
 
-if zensu_is_human_decision_tool "$DENY_TOOL"; then
-  REASON="Zensu command (maps to '${DENY_TOOL}') was blocked. It records a decision that the person makes, so the person runs it, not an agent and not a skill. Do not run it, with or without a prefix."
+if zensu_is_credential_tool "$DENY_TOOL"; then
+  REASON="Zensu command zensu auth token (maps to '${DENY_TOOL}') was blocked. It prints the stored Zensu credential, so its output would put the credential into the transcript and into whatever reads that output. Do not run it, with or without a prefix, and do not read the credential another way. Every zensu command sends the stored login by itself, and a CI pipeline step hands zensu ci its own API key through --api-key-stdin, so no call needs the token."
+  if [ "$IS_SUBAGENT" = true ]; then
+    REASON="$REASON Report the operation you need to the main thread."
+  else
+    REASON="$REASON Run the zensu command for the operation you need; if none covers it, tell the user."
+  fi
+elif zensu_is_human_decision_tool "$DENY_TOOL"; then
+  if [ "$DENY_TOOL" = update_cli ]; then
+    REASON="Zensu command zensu update (maps to '${DENY_TOOL}') was blocked. It replaces the installed zensu CLI, through Homebrew or by swapping its binary, which changes the toolchain of every session on this machine, so the person decides when it runs and runs it, not an agent and not a skill. Do not run it, with or without a prefix. zensu update --check only reports whether a newer release exists, and it is not blocked when it runs as a command of its own, with --check right after update and no word the shell builds at run time."
+  else
+    REASON="Zensu command (maps to '${DENY_TOOL}') was blocked. It records a decision that the person makes, so the person runs it, not an agent and not a skill. Do not run it, with or without a prefix."
+  fi
   if [ "$IS_SUBAGENT" = true ]; then
     REASON="$REASON Report the command and what it decides to the main thread, which puts the decision to the user."
   elif work_order_session_bound; then
@@ -395,6 +420,13 @@ elif zensu_is_work_order_tool "$DENY_TOOL"; then
   REASON="Zensu command (maps to '${DENY_TOOL}') was blocked. It belongs to the Zensu work-order protocol: the worker sends claim, confirm, release and usage, and only a bound work-order session sends heartbeat, event, ask and followup, the first two through the /zensu:work helper alone. Do not run it here, with or without a prefix."
   if [ "$IS_SUBAGENT" = true ]; then
     REASON="$REASON A subagent never sends it: report what you need to the main thread instead."
+  fi
+elif zensu_is_ci_upload_tool "$DENY_TOOL"; then
+  REASON="Zensu CI upload command (maps to '${DENY_TOOL}') was blocked. zensu ci commits, zensu ci coverage and zensu ci pull-request upload what a CI run knows to Zensu and link it to features, and zensu ci coverage replaces each feature's previous coverage, so they belong in a CI pipeline step that authenticates with its own API key through --api-key-stdin, not in an agent session that would send them with the person's login. Do not run it here, with or without a prefix."
+  if [ "$IS_SUBAGENT" = true ]; then
+    REASON="$REASON A subagent never runs it: report what you need to the main thread instead."
+  else
+    REASON="$REASON To upload from CI, add the step to the repository's CI pipeline and let the pipeline run it."
   fi
 fi
 

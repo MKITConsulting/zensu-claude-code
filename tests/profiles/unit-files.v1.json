@@ -398,9 +398,9 @@
       "summary": "The zen-mode chain anchor: the shape-to-line mapping, the failed mark and the closed chain."
     },
     {
-      "path": "tests/structure/zensu-cli-backend-v1.test.js", "registered": 15,
+      "path": "tests/structure/zensu-cli-backend-v1.test.js", "registered": 16,
       "runs": [{ "driver": "tests/structure/test-bash-zensu-gate.sh" }],
-      "summary": "The CLI write-gate's backend reading: the local URL test, the shell words of the token scan, the run-time word tests, the --api-url occurrence rules, the one-word trust, the ZENSU_API_URL fallback, the PowerShell flag rules and the module's fail-closed analyzer load, with the gate suite's B53, B54 and B40o11 to B40o15 cases."
+      "summary": "The CLI write-gate's backend reading: the local URL test, the shell words of the token scan, the run-time word tests, the --api-url occurrence rules, the one-word trust and its exported whole-command test, the ZENSU_API_URL fallback, the PowerShell flag rules and the module's fail-closed analyzer load, with the gate suite's B53, B54 and B40o11 to B40o15 cases."
     },
     {
       "path": "tests/structure/zensu-cli-version-v1.test.js", "registered": 15, "skips": {"win32": 8},
@@ -408,9 +408,9 @@
       "summary": "The zensu-cli version floor: the version line, the floor comparison, a probe that never runs a binary PATH reaches through a relative entry and walks PATH as the playwright-cli probe does, and the floor release's recorded ai-work help passing the capture preflight."
     },
     {
-      "path": "tests/structure/zensu-cli-words-v1.test.js", "registered": 6,
+      "path": "tests/structure/zensu-cli-words-v1.test.js", "registered": 9,
       "runs": [{ "driver": "tests/structure/test-bash-zensu-gate.sh" }],
-      "summary": "The zensu-cli word reader both gates share: cobra's subcommand search over value flags, empty words and --, the noun table with its aliases, the work verb alias, the group verbs and the frozen tables."
+      "summary": "The zensu-cli word reader both gates share: cobra's subcommand search over value flags, empty words and --, the noun table with its aliases, the work verb alias, the group verbs, the update leaf and the certain reading of its --check flag, the help word cobra reads as help, and the frozen tables."
     },
     {
       "path": "tests/structure/zensu-doctor-invocation.test.js", "registered": 27,

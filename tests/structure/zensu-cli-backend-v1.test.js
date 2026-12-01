@@ -184,6 +184,40 @@ test('the one-word spelling is local only in a call the gate reads in full', () 
   assert.equal(local(command, exact(['--api-url=http://localhost:8090', 'security', 'classify', 'f1']), { tool: 'PowerShell', modeled: -1 }), true);
 });
 
+test('commandTrusted is the whole-command test of the one-word reading, which the gate also applies to a leaf read flag', () => {
+  const trusted = (command, options = {}) => {
+    const plain = plainOf(command);
+    return backend.commandTrusted({
+      command,
+      plain,
+      tool: options.tool || 'Bash',
+      modeled: options.modeled === undefined ? (plain.match(new RegExp(NAMED.source, 'giu')) || []).length : options.modeled,
+      zensuName: NAMED,
+      platform: options.platform || 'linux',
+    });
+  };
+  assert.equal(trusted('zensu update --check'), true);
+  assert.equal(trusted('zensu update --check --json | jq .'), true);
+  assert.equal(trusted('zensu update --check 2>&1 | head -5'), true);
+  for (const mark of ['$', '`', '{', '*', '?', '[', '\r']) {
+    assert.equal(trusted(`echo x${mark}; zensu update --check`), false, JSON.stringify(mark));
+  }
+  for (const word of ['xargs', 'watch', 'XARGS']) {
+    assert.equal(trusted(`printf x | ${word} zensu update --check`), false, word);
+  }
+  assert.equal(trusted('echo myxargs; zensu update --check'), true);
+  assert.equal(trusted('zensu update --check', { modeled: 0 }), false);
+  assert.equal(trusted('zensu update --check', { modeled: -1 }), false);
+  assert.equal(trusted('zensu update --check', { tool: 'PowerShell', modeled: -1 }), true);
+  assert.equal(trusted('echo a\\b; zensu update --check', { platform: 'win32' }), false);
+  assert.equal(trusted('echo a\\b; zensu update --check', { platform: 'linux' }), true);
+  const oneWord = 'zensu --api-url=http://localhost:8090 security classify f1';
+  const call = exact(['--api-url=http://localhost:8090', 'security', 'classify', 'f1']);
+  for (const command of [oneWord, `echo $X; ${oneWord}`, `xargs echo; ${oneWord}`, `echo {a,b}; ${oneWord}`]) {
+    assert.equal(local(command, call, { modeled: 1 }), trusted(command, { modeled: 1 }), command);
+  }
+});
+
 test('ZENSU_API_URL decides when no occurrence is certain: its inline value, else the hook value the command never names', () => {
   const command = 'zensu security classify f1';
   const call = (envp) => exact(['security', 'classify', 'f1'], envp);

@@ -259,6 +259,20 @@ if [ "$(printf '%s' "$OUT" | classify)" = "DENY" ] && printf '%s' "$OUT" | grep 
 else
   check "B48i long command (got '$(printf '%s' "$OUT" | cut -c1-200)')" FAIL
 fi
+LONG_LEAVES="$PROJECT/long-leaves.json"
+node -e '
+  const name = "zen" + "su";
+  const command = name + " auth token; exit 0; " + (name + " update;" + name + " auth token --help;").repeat(24000);
+  require("fs").writeFileSync(process.argv[1], JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command }, session_id: "gate-test", cwd: "/tmp" }));
+' "$LONG_LEAVES"
+LONG_START="$(node -e 'process.stdout.write(String(Date.now()))')"
+OUT="$(CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR" ZENSU_CONFIG="$CFG_ON" bash "$HOOK" < "$LONG_LEAVES" 2>/dev/null)"
+LONG_MS="$(( $(node -e 'process.stdout.write(String(Date.now()))') - LONG_START ))"
+if [ "$(printf '%s' "$OUT" | classify)" = "DENY" ] && printf '%s' "$OUT" | grep -qF "maps to 'print_auth_token'" && [ "$LONG_MS" -lt 20000 ]; then
+  check "B48j a command under the payload limit with 24000 update calls and 24000 auth token --help calls is read in linear time, and its credential print is denied within 20 s" PASS
+else
+  check "B48j long leaf and help command (ms=$LONG_MS got '$(printf '%s' "$OUT" | cut -c1-200)')" FAIL
+fi
 SIZED_PS_MUTATION="$PROJECT/sized-ps-mutation.json"
 SIZED_PS_PLAIN="$PROJECT/sized-ps-plain.json"
 sized_payload "$SIZED_PS_MUTATION" "$((LIMIT + 150000))" "zensu security classify f1" "" PowerShell
@@ -857,28 +871,62 @@ else
   check "B64j verb alias normalization (planted='$LINES_POL' real='$LINES_POL_REAL' repos='$LINES_REPOS')" FAIL
 fi
 PARTIAL_GOT=""
-for missing in commandWords commandNoun commandVerb isGroup; do
+for missing in commandWords commandNoun commandVerb isGroup isLeaf leafVerb helpRequested; do
   PARTIAL_WORDS="$PROJECT/partial-words-$missing.js"
   printf 'const real = { ...require(%s) };\ndelete real.%s;\nmodule.exports = real;\n' "$(node -e 'process.stdout.write(JSON.stringify(process.argv[1]))' "$WORDS_LIB")" "$missing" > "$PARTIAL_WORDS"
   LINES_PARTIAL="$(printf '%s' 'zensu work policy set p1' | parser_lines "" "" "$PARTIAL_WORDS")"
   [ "$LINES_PARTIAL" = "__unreadable__${TAB}the word reader hooks/lib/zensu-cli-words-v1.js could not be loaded" ] || PARTIAL_GOT="$PARTIAL_GOT $missing='$LINES_PARTIAL'"
 done
 if [ -z "$PARTIAL_GOT" ]; then
-  check "B64k a word reader without commandWords, commandNoun, commandVerb or isGroup counts as not loaded, so its call is unreadable" PASS
+  check "B64k a word reader without commandWords, commandNoun, commandVerb, isGroup, isLeaf, leafVerb or helpRequested counts as not loaded, so its call is unreadable" PASS
 else
   check "B64k partial word reader ($PARTIAL_GOT)" FAIL
 fi
 NO_WORDS="$PROJECT/no-words-module.js"
-NOUN_LIST="$(node -e 'const m = require(process.argv[1]); process.stdout.write([...m.NOUNS, ...Object.keys(m.NOUN_ALIASES)].join(" "))' "$WORDS_LIB")"
+NOUN_LIST="$(node -e 'const m = require(process.argv[1]); process.stdout.write([...m.NOUNS, ...Object.keys(m.NOUN_ALIASES), ...Object.keys(m.LEAVES)].join(" "))' "$WORDS_LIB")"
 NOUN_GOT=""
 for noun in $NOUN_LIST; do
   LINES_NOUN="$(printf 'zensu %s x' "$noun" | parser_lines "" "" "$NO_WORDS")"
   [ "$LINES_NOUN" = "__unreadable__${TAB}the word reader hooks/lib/zensu-cli-words-v1.js could not be loaded" ] || NOUN_GOT="$NOUN_GOT $noun='$LINES_NOUN'"
 done
 if [ -n "$NOUN_LIST" ] && [ -z "$NOUN_GOT" ]; then
-  check "B64m without the word reader a call that names any noun or alias of the module is unreadable, so the gate denies at least what it denies with the module" PASS
+  check "B64m without the word reader a call that names any noun, alias or top-level leaf of the module is unreadable, so the gate denies at least what it denies with the module" PASS
 else
   check "B64m reader-less noun coverage (nouns='$NOUN_LIST'$NOUN_GOT)" FAIL
+fi
+LEAF_CHECK="$(printf '%s' 'zensu update --check' | parser_lines)"
+LEAF_BARE="$(printf '%s' 'zensu update' | parser_lines)"
+LEAF_FALSE="$(printf '%s' 'zensu update --check=false' | parser_lines)"
+LEAF_DYNAMIC="$(printf '%s' 'zensu update --check $FLAGS' | parser_lines)"
+LEAF_QUOTED="$(printf '%s' 'zensu update "--check"' | parser_lines)"
+LEAF_TOKEN="$(printf '%s' 'zensu auth token' | parser_lines)"
+if [ "$LEAF_CHECK" = "update${TAB}--check${TAB}" ] && [ "$LEAF_BARE" = "update${TAB}${TAB}" ] && [ "$LEAF_FALSE" = "update${TAB}${TAB}" ] \
+   && printf '%s\n' "$LEAF_DYNAMIC" | grep -qxF "update${TAB}${TAB}" \
+   && [ "$LEAF_QUOTED" = "update${TAB}--check${TAB}" ] && [ "$LEAF_TOKEN" = "auth${TAB}token${TAB}" ]; then
+  check "B69 the gate hands the map the update leaf as its certain --check form or as the bare leaf, a word built at run time adds the bare reading, a quoted --check reads as the flag in both readings, and auth token as its noun and verb" PASS
+else
+  check "B69 leaf forms (check='$LEAF_CHECK' bare='$LEAF_BARE' false='$LEAF_FALSE' dynamic='$LEAF_DYNAMIC' quoted='$LEAF_QUOTED' token='$LEAF_TOKEN')" FAIL
+fi
+LEAF_NESTED="$(printf '%s' "zensu update '\"--check\"'" | parser_lines)"
+LEAF_COMMENT="$(printf '%s' 'zensu update # --check' | parser_lines)"
+LEAF_XARGS="$(printf '%s' 'printf x | xargs zensu update --check' | parser_lines)"
+LEAF_WATCH="$(printf '%s' 'watch zensu update --check' | parser_lines)"
+LEAF_FUNCTION="$(printf '%s' 'zensu() { command zensu "$@" --check=false; }; zensu update --check' | parser_lines)"
+LEAF_DASH_VALUE="$(printf '%s' 'zensu update --check --api-url -- --check=false' | parser_lines)"
+LEAF_PIPE="$(printf '%s' 'zensu update --check --json | jq .' | parser_lines)"
+SSH_TOKEN="$(printf '%s' 'ssh deploy@host "cd /srv && zensu auth token"' | parser_lines)"
+SSH_UPDATE="$(printf '%s' "ssh h 'cd /srv && zensu update'" | parser_lines)"
+LEAF_BAD=""
+[ "$LEAF_COMMENT" = "update${TAB}${TAB}" ] || LEAF_BAD="$LEAF_BAD comment='$LEAF_COMMENT'"
+for leaf_pair in "nested=$LEAF_NESTED" "xargs=$LEAF_XARGS" "watch=$LEAF_WATCH" "function=$LEAF_FUNCTION" "dash-value=$LEAF_DASH_VALUE" "ssh-update=$SSH_UPDATE"; do
+  printf '%s\n' "${leaf_pair#*=}" | grep -qxF "update${TAB}${TAB}" || LEAF_BAD="$LEAF_BAD ${leaf_pair%%=*}='${leaf_pair#*=}'"
+done
+printf '%s\n' "$SSH_TOKEN" | grep -qxF "auth${TAB}token${TAB}" || LEAF_BAD="$LEAF_BAD ssh-token='$SSH_TOKEN'"
+[ "$LEAF_PIPE" = "update${TAB}--check${TAB}" ] || LEAF_BAD="$LEAF_BAD pipe='$LEAF_PIPE'"
+if [ -z "$LEAF_BAD" ]; then
+  check "B69b the update leaf keeps the bare reading when the words the CLI gets can differ from the literal ones (a nested quote, a comment the token scan reads, xargs, watch, a function that forwards its arguments, a -- that a flag takes), a quoted remote string reads the closing word without its quote, and a plain pipe still reads --check" PASS
+else
+  check "B69b leaf forms the CLI may read differently ($LEAF_BAD)" FAIL
 fi
 WIN32_PRELOAD="$PROJECT/win32-platform.js"
 printf '%s\n' 'Object.defineProperty(process, "platform", { value: "win32" });' > "$WIN32_PRELOAD"
@@ -942,8 +990,9 @@ else
 fi
 LINES_LINUX_DECOY="$(printf '%s' "x\\\\
 ZENSU features get f1; ssh h \"cd /x && zensu --api-url=http://localhost:8090 security classify f1\"" | parser_lines "$PLUGIN_DIR/hooks/lib/subagent-shell-guard-v1.js" "$LINUX_PRELOAD")"
-if printf '%s\n' "$LINES_LINUX_DECOY" | grep -qx "security${TAB}classify${TAB}f1\""; then
-  check "B56e on linux a line that ends in an escaped backslash cannot make an uppercase call offset a local call only the token scan sees" PASS
+if [ "$LINES_LINUX_DECOY" = "features${TAB}get${TAB}f1
+security${TAB}classify${TAB}f1" ]; then
+  check "B56e on linux a line that ends in an escaped backslash cannot make an uppercase call offset a local call only the token scan sees, whose words reach the reader with their quotes removed" PASS
 else
   check "B56e linux escaped-backslash decoy (got '$LINES_LINUX_DECOY')" FAIL
 fi
@@ -956,9 +1005,11 @@ while IFS='|' read -r m_noun m_verb m_third m_tool m_class; do
   m_got="$(zensu_cli_to_tool "$m_noun" "$m_verb" "$m_third")"
   m_cls=none
   if [ -n "$m_got" ]; then
-    if zensu_is_read_tool "$m_got"; then m_cls=read
+    if zensu_is_credential_tool "$m_got"; then m_cls=credential
+    elif zensu_is_read_tool "$m_got"; then m_cls=read
     elif zensu_is_human_decision_tool "$m_got"; then m_cls=human
     elif zensu_is_work_order_tool "$m_got"; then m_cls=workorder
+    elif zensu_is_ci_upload_tool "$m_got"; then m_cls=ciupload
     elif zensu_is_mutation_tool "$m_got"; then m_cls=mutation
     else m_cls=unclassified
     fi
@@ -1015,12 +1066,22 @@ plan|followup|||none
 security|analyze||analyze_feature_security|read
 security|threat-model||generate_threat_model|read
 doc|claude-md||generate_claude_md|read
-meta|scaffold-agent|||none
+meta|scaffold-agent||scaffold_agent|read
 wiki|images|upload|upload_wiki_image|mutation
 wiki|images|policy|get_wiki_image_policy|read
 wiki|images|||none
+ci|commits||upload_ci_commits|ciupload
+ci|coverage||upload_ci_coverage|ciupload
+ci|pull-request||upload_ci_pull_request|ciupload
+auth|token||print_auth_token|credential
+auth|login|||none
+auth|logout|||none
+auth|status|||none
+update|||update_cli|human
+update|--check||check_cli_update|read
+update|channel|||none
 MAP
-[ "$MAP_FAIL" -eq 0 ] && check "B41 every v0.10.0 mocks, design, journeys-step, work and plan verb and the wiki images verbs map to their tool and class, with the third word for work policy, work repositories|repos, plan followup and wiki images" PASS \
+[ "$MAP_FAIL" -eq 0 ] && check "B41 every v0.10.0 mocks, design, journeys-step, work and plan verb, the wiki images verbs, the zensu-cli 0.23.0 ci verbs, the auth verbs, update with its --check form and the meta scaffold-agent stub map to their tool and class, with the third word for work policy, work repositories|repos, plan followup and wiki images" PASS \
   || check "B41 map and class coverage ($MAP_FAIL)" FAIL
 
 unset ZENSU_SESSION_TOKEN
@@ -1033,7 +1094,7 @@ run "B42f work repos remove (alias, third word)"   "zensu work repos remove r1 -
 run "B42g plan followup accept (third word)"       "zensu plan followup accept p1 f1"                        '' DENY
 run "B42h plan push creates features and revisions" "zensu plan push plan.md"                                '' DENY
 run "B42i work create dispatches a work order"     "zensu work create --product p --feature f"               '' DENY
-run "B42j reads, reclassified reads and the unmapped stub" "zensu mocks list f1 && zensu mocks get f1 m1 --raw && zensu design context p1 && zensu work list && zensu work get o1 && zensu work events o1 && zensu work questions && zensu work policy get --product p && zensu work repositories list --product p && zensu work repos list --product p && zensu plan status p1 --watch && zensu plan list && zensu plan followups p1 && zensu security analyze f1 && zensu security threat-model f1 && zensu doc claude-md --product p && zensu meta scaffold-agent" '' ALLOW
+run "B42j reads, reclassified reads and the scaffold-agent stub, a read" "zensu mocks list f1 && zensu mocks get f1 m1 --raw && zensu design context p1 && zensu work list && zensu work get o1 && zensu work events o1 && zensu work questions && zensu work policy get --product p && zensu work repositories list --product p && zensu work repos list --product p && zensu plan status p1 --watch && zensu plan list && zensu plan followups p1 && zensu security analyze f1 && zensu security threat-model f1 && zensu doc claude-md --product p && zensu meta scaffold-agent" '' ALLOW
 run "B60a wiki images upload is a mutation the gate denies outside a window" "zensu wiki images upload --product p1 --file shot.png" '' DENY
 run "B60b wiki images policy is a read"                       "zensu wiki images policy --product p1"                        '' ALLOW
 run "B60c the wiki-pages alias reaches wiki images upload"     "zensu wiki-pages images upload --product p1 --file shot.png"  '' DENY
@@ -1114,6 +1175,8 @@ run "B45m an expansion before the leaf"              'zensu work policy "$X" set
 run "B45n an expansion that ends in a value flag"    'zensu features $F p1 create'                                '' DENY
 run "B45o a command substitution before the verb"    'zensu features $(true) create'                              '' DENY
 run "B45p an expansion before a read stays a read"   'zensu features $FLAGS list'                                 '' ALLOW
+run "B45q an apostrophe in a title does not hide the verb from the readings without the expansion" "timeout 60 zensu features \$F --title \"Bob's idea\" create --product p1" '' DENY
+run "B45r a title that starts with # does not hide the verb from the readings without the expansion" "timeout 60 zensu features \$F --title \"#42 fix\" create --product p1" '' DENY
 
 WO_ORDER="99999999-9999-4999-8999-999999999999"
 WO_OUT="$(
@@ -1353,6 +1416,128 @@ psrun "B60g PowerShell wiki images upload outside a window"  "zensu wiki images 
 psrun "B60h PowerShell wiki images policy is a read"         "zensu wiki images policy --product p1"                      '' ALLOW
 psrun "B60i PowerShell wiki images subcommand built at run time" "zensu wiki images \$sub --product p1"                   '' DENY
 
+run "B66a ci coverage is a CI upload the gate denies on the main thread" "zensu ci coverage --product p1 --file coverage/coverage-summary.json" '' DENY
+run "B66b ci commits is a CI upload the gate denies on the main thread" "zensu ci commits --product p1 --range main..HEAD" '' DENY
+run "B66c ci pull-request is a CI upload the gate denies on the main thread" "zensu ci pull-request --product p1 --number 7 --title T" '' DENY
+run "B66d a subagent's CI upload is denied" "zensu ci commits --product p1" general-purpose DENY
+tdd_workflow_begin skill-sess "upload_ci_coverage,create_mock" "$(( $(date +%s) + 3600 ))" 2>/dev/null
+WINDOW_CI="$(payload 'zensu ci coverage --product p1 --file c.json' '' skill-sess | env CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR" ZENSU_CONFIG="$CFG_ON" bash "$HOOK" 2>/dev/null | classify)"
+WINDOW_MOCK="$(payload 'zensu mocks create f1 m.png' '' skill-sess | env CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR" ZENSU_CONFIG="$CFG_ON" bash "$HOOK" 2>/dev/null | classify)"
+WINDOW_TOKEN="$(payload 'zensu auth token' '' skill-sess | env CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR" ZENSU_CONFIG="$CFG_ON" bash "$HOOK" 2>/dev/null | classify)"
+tdd_set_flag skill-sess workflowActive false >/dev/null 2>&1
+if [ "$WINDOW_CI" = DENY ] && [ "$WINDOW_MOCK" = ALLOW ] && [ "$WINDOW_TOKEN" = DENY ]; then
+  check "B66e a window that declares a CI upload does not let it through, the same window still passes a declared ordinary mutation, and no window passes auth token" PASS
+else
+  check "B66e window decisions (ci='$WINDOW_CI' want DENY, mock='$WINDOW_MOCK' want ALLOW, token='$WINDOW_TOKEN' want DENY)" FAIL
+fi
+run "B66f the inline escape still passes a CI upload on the main thread" "ZENSU_MCP_GATE=off zensu ci coverage --product p1 --file c.json" '' ALLOW
+run "B66g a literal localhost --api-url still passes a CI upload, which sends a request" "zensu --api-url http://localhost:8090 ci coverage --product p1 --file c.json" '' ALLOW
+psrun "B66h PowerShell ci coverage is denied" "zensu ci coverage --product p1 --file c.json" '' DENY
+CI_MAIN="$(gate_out 'zensu ci coverage --product p1 --file c.json')"
+CI_SUB="$(gate_out 'zensu ci pull-request --product p1 --number 7 --title T' general-purpose)"
+if printf '%s' "$CI_MAIN" | grep -qF "maps to 'upload_ci_coverage'" \
+   && printf '%s' "$CI_MAIN" | grep -qF 'so they belong in a CI pipeline step that authenticates with its own API key through --api-key-stdin' \
+   && printf '%s' "$CI_MAIN" | grep -qF 'add the step to the repository' \
+   && printf '%s' "$CI_SUB" | grep -qF "maps to 'upload_ci_pull_request'" \
+   && printf '%s' "$CI_SUB" | grep -qF 'A subagent never runs it: report what you need to the main thread' \
+   && ! printf '%s%s' "$CI_MAIN" "$CI_SUB" | grep -qF '/zensu:' \
+   && ! printf '%s%s' "$CI_MAIN" "$CI_SUB" | grep -qF 'ZENSU_MCP_GATE'; then
+  check "B66i the CI-upload deny says the command belongs in a CI pipeline step, names no skill route and no escape, and a subagent's reports to the main thread" PASS
+else
+  check "B66i CI-upload deny reason (main='$(printf '%s' "$CI_MAIN" | cut -c1-200)' sub='$(printf '%s' "$CI_SUB" | cut -c1-200)')" FAIL
+fi
+
+run "B67a update without --check is a person decision the gate denies" "zensu update" '' DENY
+run "B67b update --check only reports and passes" "zensu update --check" '' ALLOW
+run "B67c update --check with --json after it passes" "zensu update --check --json" '' ALLOW
+run "B67d update --check=true passes" "zensu update --check=true" '' ALLOW
+run "B67e a global flag with its value before update --check passes" "zensu --api-url https://h update --check" '' ALLOW
+run "B67f --check after a dash word that may take it as a value is not certain" "zensu update --json --check" '' DENY
+run "B67g --check=false updates" "zensu update --check=false" '' DENY
+run "B67h a later --check=0 wins" "zensu update --check --check=0" '' DENY
+run "B67i --check after -- is no flag" "zensu update -- --check" '' DENY
+run "B67j --check as the value of --api-url is no flag" "zensu update --api-url --check" '' DENY
+run "B67k a word built at run time beside --check" 'zensu update --check $FLAGS' '' DENY
+run "B67l a localhost --api-url never relaxes update" "zensu --api-url http://localhost:8090 update" '' DENY
+run "B67m an inline localhost ZENSU_API_URL never relaxes update" "ZENSU_API_URL=http://localhost:8090 zensu update" '' DENY
+run "B67n update --help is never gated" "zensu update --help" '' ALLOW
+run "B67o a subagent's update is denied" "zensu update" general-purpose DENY
+run "B67p a subagent's update --check is a read" "zensu update --check" general-purpose ALLOW
+run "B67q the inline escape still passes update on the main thread" "ZENSU_MCP_GATE=off zensu update" '' ALLOW
+psrun "B67r PowerShell update --check passes" "zensu update --check" '' ALLOW
+psrun "B67s PowerShell update is denied" "zensu update" '' DENY
+psrun "B67t PowerShell update --check beside a run-time word is denied" "zensu update --check \$flags" '' DENY
+run "B67v xargs can append words to update --check" "printf '%s\n' --check=false | xargs zensu update --check" '' DENY
+run "B67w watch re-reads the words of update --check through a shell" "watch zensu update --check '\\--check=false'" '' DENY
+run "B67x a function named zensu can forward update --check with more words" 'zensu() { command zensu "$@" --check=false; }; zensu update --check' '' DENY
+run "B67y a -- that --api-url takes as its value does not end the flags" "zensu update --check --api-url -- --check=false" '' DENY
+run "B67z a quoted --check inside quotes reaches the CLI as a word, not the flag" "zensu update '\"--check\"'" '' DENY
+psrun "B67z2 PowerShell quoted --check inside quotes is denied" "zensu update \"'--check'\"" '' DENY
+run "B67z3 -h as the value of --api-url is no help request" "zensu update --api-url -h" '' DENY
+run "B67z4 update inside a quoted remote command string is denied" "ssh h 'cd /srv && zensu update'" '' DENY
+run "B67z5 update --check piped into another program still passes" "zensu update --check --json | jq ." '' ALLOW
+run "B67z6 a variable anywhere in the command leaves update --check a decision" 'zensu update --check --json > "$OUT"' '' DENY
+run "B67z7 a later help word that switches help off is no help request for update" "zensu update -h --help=false" '' DENY
+run "B67z8 -h=0 after -h is no help request for update" "zensu update -h -h=0" '' DENY
+run "B67z9 a word built at run time after --help can switch help off, so update stays a decision" 'zensu update --help $X' '' DENY
+run "B67z10 a function that forwards its arguments can add a help word, so update --help stays a decision" 'zensu() { command zensu "$@" --help=false; }; zensu update --help' '' DENY
+run "B67z11 a shorthand cluster whose last h is false switches help off, so update -h stays a decision" "zensu update -h -hh=0" '' DENY
+UPDATE_MAIN="$(gate_out 'zensu update')"
+UPDATE_SUB="$(gate_out 'zensu update' general-purpose)"
+if printf '%s' "$UPDATE_MAIN" | grep -qF "maps to 'update_cli'" \
+   && printf '%s' "$UPDATE_MAIN" | grep -qF 'It replaces the installed zensu CLI' \
+   && printf '%s' "$UPDATE_MAIN" | grep -qF 'so the person decides when it runs and runs it, not an agent and not a skill' \
+   && printf '%s' "$UPDATE_MAIN" | grep -qF 'zensu update --check only reports whether a newer release exists' \
+   && printf '%s' "$UPDATE_MAIN" | grep -qF 'let them run it' \
+   && printf '%s' "$UPDATE_SUB" | grep -qF 'to the main thread' \
+   && ! printf '%s%s' "$UPDATE_MAIN" "$UPDATE_SUB" | grep -qF 'It records a decision' \
+   && ! printf '%s%s' "$UPDATE_MAIN" "$UPDATE_SUB" | grep -qF '/zensu:' \
+   && ! printf '%s%s' "$UPDATE_MAIN" "$UPDATE_SUB" | grep -qF 'ZENSU_MCP_GATE'; then
+  check "B67u the update deny says the person decides and runs it, points to update --check, names no skill and no escape, and a subagent's sends it to the main thread" PASS
+else
+  check "B67u update deny reason (main='$(printf '%s' "$UPDATE_MAIN" | cut -c1-200)' sub='$(printf '%s' "$UPDATE_SUB" | cut -c1-200)')" FAIL
+fi
+
+run "B68a auth token is denied on the main thread" "zensu auth token" '' DENY
+run "B68b a subagent's auth token is denied" "zensu auth token" general-purpose DENY
+run "B68c auth token inside a command substitution is denied" 'curl -sS -H "Authorization: Bearer $(zensu auth token)" https://api.zensu.dev/api/products' '' DENY
+run "B68d a localhost --api-url never relaxes auth token" "zensu --api-url http://localhost:8090 auth token" '' DENY
+run "B68e an inline localhost ZENSU_API_URL never relaxes auth token" "ZENSU_API_URL=http://localhost:8090 zensu auth token" '' DENY
+TOKEN_ENV_OUT="$(payload 'zensu auth token' '' gate-test | env CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR" ZENSU_CONFIG="$CFG_ON" ZENSU_API_URL=http://localhost:8090 bash "$HOOK" 2>/dev/null | classify)"
+[ "$TOKEN_ENV_OUT" = DENY ] && check "B68f the hook's localhost ZENSU_API_URL never relaxes auth token -> DENY" PASS || check "B68f auth token under the hook's localhost ZENSU_API_URL (got '$TOKEN_ENV_OUT' want 'DENY')" FAIL
+run "B68g auth token --help, auth login, auth status and auth logout pass" "zensu auth token --help && zensu auth login && zensu auth status && zensu auth logout" '' ALLOW
+run "B68h an uppercase CLI name does not hide auth token" "ZENSU auth token" '' DENY
+psrun "B68i PowerShell auth token is denied" "zensu auth token" '' DENY
+run "B68k the inline escape still passes auth token on the main thread" "ZENSU_MCP_GATE=off zensu auth token" '' ALLOW
+run "B68m --help as the value of --api-url is no help request for auth token" "zensu auth token --api-url --help" '' DENY
+run "B68n --help after -- is no help request for auth token" "zensu auth token -- --help" '' DENY
+run "B68o auth token inside a quoted remote command string is denied" 'ssh deploy@host "cd /srv && zensu auth token"' '' DENY
+run "B68p a quoted --help reaches the CLI as --help and passes" 'zensu auth token "--help"' '' ALLOW
+run "B68q a later help word that switches help off is no help request for auth token" "zensu auth token --help --help=false" '' DENY
+run "B68r xargs can append a help word that switches help off, so auth token behind xargs is no help request" "printf '%s\n' --help=false | xargs zensu auth token --help" '' DENY
+run "B68s a true help value after --help is still a help request for auth token" "zensu auth token --help --help=true" '' ALLOW
+run "B68t a shorthand cluster that switches help off is no help request for auth token" "zensu auth token --help -hh=false" '' DENY
+TOKEN_MAIN="$(gate_out 'zensu auth token')"
+TOKEN_SUB="$(gate_out 'zensu auth token' general-purpose)"
+TOKEN_FIRST="$(gate_out 'zensu plan approve p1 && zensu security classify f1 && zensu auth token')"
+TOKEN_LAST="$(gate_out 'zensu auth token && zensu plan approve p1')"
+HUMAN_STILL="$(gate_out 'zensu plan approve p1 && zensu work heartbeat o1 && zensu features create --title T')"
+if printf '%s' "$TOKEN_MAIN" | grep -qF "maps to 'print_auth_token'" \
+   && printf '%s' "$TOKEN_MAIN" | grep -qF 'It prints the stored Zensu credential, so its output would put the credential into the transcript' \
+   && printf '%s' "$TOKEN_MAIN" | grep -qF 'Every zensu command sends the stored login by itself' \
+   && printf '%s' "$TOKEN_MAIN" | grep -qF -- '--api-key-stdin' \
+   && printf '%s' "$TOKEN_MAIN" | grep -qF 'if none covers it, tell the user' \
+   && printf '%s' "$TOKEN_SUB" | grep -qF 'Report the operation you need to the main thread' \
+   && ! printf '%s%s' "$TOKEN_MAIN" "$TOKEN_SUB" | grep -qF '/zensu:' \
+   && ! printf '%s%s' "$TOKEN_MAIN" "$TOKEN_SUB" | grep -qF 'ZENSU_MCP_GATE' \
+   && printf '%s' "$TOKEN_FIRST" | grep -qF "maps to 'print_auth_token'" \
+   && printf '%s' "$TOKEN_LAST" | grep -qF "maps to 'print_auth_token'" \
+   && printf '%s' "$HUMAN_STILL" | grep -qF "maps to 'approve_work_plan'"; then
+  check "B68l the auth token deny names the stored login, --api-key-stdin and the transcript, names no skill and no escape, outranks a human decision before or after it, and a human decision still outranks a later work-order verb and mutation" PASS
+else
+  check "B68l auth token deny reason and ranking (main='$(printf '%s' "$TOKEN_MAIN" | cut -c1-160)' first='$(printf '%s' "$TOKEN_FIRST" | cut -c1-80)' last='$(printf '%s' "$TOKEN_LAST" | cut -c1-80)' human='$(printf '%s' "$HUMAN_STILL" | cut -c1-80)')" FAIL
+fi
+
 WR_BASE="$(mktemp -d -t bashgate-wordreader-XXXXXX)"
 WR_ROOT="$WR_BASE/plugin"
 mkdir -p "$WR_ROOT" "$WR_BASE/project"
@@ -1372,7 +1557,9 @@ WR_OUT="$(
     '|Bash|zensu --version 2>/dev/null' '|Bash|zensu --version >/dev/null 2>&1' '|Bash|zensu --version 2>&1' \
     "|Bash|zensu '' --json" '|Bash|command -v zensu >/dev/null 2>&1' '|Bash|zensu 2>/dev/null features get f1' \
     '|PowerShell|zensu $x' 'general-purpose|Bash|zensu --api-url http://localhost:8090 ai-work recover --session scv1_key' \
-    "|Bash|ZENSU_API_URL=http://localhost:8090 zensu ai-work 'recover' --session scv1_key --archive digest --confirm"; do
+    "|Bash|ZENSU_API_URL=http://localhost:8090 zensu ai-work 'recover' --session scv1_key --archive digest --confirm" \
+    '|Bash|zensu --api-url http://localhost:8090 auth token' 'general-purpose|Bash|ZENSU_API_URL=http://localhost:8090 zensu update' \
+    '|Bash|zensu --api-url http://localhost:8090 features update f1 --priority high' '|Bash|zensu auth token --api-url --help'; do
     wr_agent="${spec%%|*}"; wr_rest="${spec#*|}"
     payload "${wr_rest#*|}" "$wr_agent" word-reader-gate "${wr_rest%%|*}" | env CLAUDE_PLUGIN_ROOT="$WR_ROOT" ZENSU_CONFIG="$CFG_ON" bash "$WR_ROOT/hooks/pre-bash-zensu-gate.sh" 2>/dev/null | tr -d '\n'
     printf '\n<<%s>>\n' "$spec"
@@ -1385,6 +1572,8 @@ WR_PROBE="$(WR_LINE 20)"; WR_BARE="$(WR_LINE 22)"; WR_VERSION="$(WR_LINE 24)"
 WR_QUIET="$(WR_LINE 26)"; WR_SILENT="$(WR_LINE 28)"; WR_MERGED="$(WR_LINE 30)"; WR_EMPTY="$(WR_LINE 32)"; WR_QUIET_PROBE="$(WR_LINE 34)"
 WR_QUIET_READ="$(WR_LINE 36)"; WR_PS_OPAQUE="$(WR_LINE 38)"
 WR_LOCAL_RECOVER_CHILD="$(WR_LINE 40)"; WR_LOCAL_RECOVER="$(WR_LINE 42)"
+WR_LOCAL_TOKEN="$(WR_LINE 44)"; WR_LOCAL_UPDATE_CHILD="$(WR_LINE 46)"; WR_LOCAL_UPDATE_VERB="$(WR_LINE 48)"
+WR_HELP_TOKEN="$(WR_LINE 50)"
 if [ "$(WR_LINE 1)" = "BOUND" ] && [ ! -e "$WR_ROOT/hooks/lib/zensu-cli-words-v1.js" ] \
    && printf '%s' "$WR_MUTATION" | grep -qF '"permissionDecision":"deny"' \
    && printf '%s' "$WR_MUTATION" | grep -qF 'the word reader hooks/lib/zensu-cli-words-v1.js could not be loaded' \
@@ -1403,7 +1592,7 @@ fi
 [ "$(WR_LINE 1)" = "BOUND" ] && [ -z "$WR_HELP" ] && [ -z "$WR_ECHO" ] && [ -z "$WR_LOCAL" ] && [ -z "$WR_ESCAPE" ] \
   && [ -z "$WR_PROBE" ] && [ -z "$WR_BARE" ] && [ -z "$WR_VERSION" ] \
   && [ -z "$WR_QUIET" ] && [ -z "$WR_SILENT" ] && [ -z "$WR_MERGED" ] && [ -z "$WR_EMPTY" ] && [ -z "$WR_QUIET_PROBE" ] \
-  && check "B64f without the word reader --help, a command that runs no zensu call, a call with no word that can name a subcommand (command -v zensu, a bare zensu, zensu --version, the same probes with their output redirected, an empty word), a localhost call to a verb that sends a request and the main thread's inline escape still pass" PASS \
+  && check "B64f without the word reader --help on a call whose words hold none of recover, token and update, a command that runs no zensu call, a call with no word that can name a subcommand (command -v zensu, a bare zensu, zensu --version, the same probes with their output redirected, an empty word), a localhost call whose words hold none of recover, token and update, and the main thread's inline escape still pass" PASS \
   || check "B64f reader-less passes (help='$WR_HELP' echo='$WR_ECHO' localhost='$WR_LOCAL' escape='$WR_ESCAPE' probe='$WR_PROBE' bare='$WR_BARE' version='$WR_VERSION' quiet='$WR_QUIET' silent='$WR_SILENT' merged='$WR_MERGED' empty='$WR_EMPTY' quiet-probe='$WR_QUIET_PROBE')" FAIL
 if printf '%s' "$WR_CHILD" | grep -qF 'the word reader hooks/lib/zensu-cli-words-v1.js could not be loaded' \
    && printf '%s' "$WR_CHILD" | grep -qF 'Report the operation you need to the main thread' \
@@ -1421,6 +1610,27 @@ if printf '%s' "$WR_LOCAL_RECOVER_CHILD" | grep -qF '"permissionDecision":"deny"
   check "B64o without the word reader a localhost backend does not pass ai-work recover, which sends no request, for a subagent or the main thread, also with a quoted verb" PASS
 else
   check "B64o reader-less localhost recover (child='$(printf '%s' "$WR_LOCAL_RECOVER_CHILD" | cut -c1-160)' main='$(printf '%s' "$WR_LOCAL_RECOVER" | cut -c1-160)')" FAIL
+fi
+if printf '%s' "$WR_LOCAL_TOKEN" | grep -qF '"permissionDecision":"deny"' \
+   && printf '%s' "$WR_LOCAL_TOKEN" | grep -qF 'the word reader hooks/lib/zensu-cli-words-v1.js could not be loaded' \
+   && printf '%s' "$WR_LOCAL_UPDATE_CHILD" | grep -qF '"permissionDecision":"deny"' \
+   && printf '%s' "$WR_LOCAL_UPDATE_CHILD" | grep -qF 'the word reader hooks/lib/zensu-cli-words-v1.js could not be loaded' \
+   && printf '%s' "$WR_LOCAL_UPDATE_CHILD" | grep -qF 'Report the operation you need to the main thread'; then
+  check "B64p without the word reader a localhost backend passes neither auth token nor update, which send no request to it" PASS
+else
+  check "B64p reader-less localhost auth token or update (token='$(printf '%s' "$WR_LOCAL_TOKEN" | cut -c1-160)' update='$(printf '%s' "$WR_LOCAL_UPDATE_CHILD" | cut -c1-160)')" FAIL
+fi
+if printf '%s' "$WR_LOCAL_UPDATE_VERB" | grep -qF '"permissionDecision":"deny"' \
+   && printf '%s' "$WR_LOCAL_UPDATE_VERB" | grep -qF 'the word reader hooks/lib/zensu-cli-words-v1.js could not be loaded'; then
+  check "B64q without the word reader a localhost call holding the word update is denied as unreadable, also an ordinary verb such as features update, because the word alone cannot tell it from zensu update" PASS
+else
+  check "B64q reader-less localhost features update (got '$(printf '%s' "$WR_LOCAL_UPDATE_VERB" | cut -c1-160)')" FAIL
+fi
+if printf '%s' "$WR_HELP_TOKEN" | grep -qF '"permissionDecision":"deny"' \
+   && printf '%s' "$WR_HELP_TOKEN" | grep -qF 'the word reader hooks/lib/zensu-cli-words-v1.js could not be loaded'; then
+  check "B64r without the word reader a help word on a call holding recover, token or update is no help request, because only the reader can tell whether cobra reads it as one" PASS
+else
+  check "B64r reader-less auth token --api-url --help (got '$(printf '%s' "$WR_HELP_TOKEN" | cut -c1-160)')" FAIL
 fi
 if printf '%s' "$WR_PS" | grep -qF 'the word reader hooks/lib/zensu-cli-words-v1.js could not be loaded' \
    && ! printf '%s' "$WR_PS" | grep -qF 'Run the zensu call through the Bash tool'; then

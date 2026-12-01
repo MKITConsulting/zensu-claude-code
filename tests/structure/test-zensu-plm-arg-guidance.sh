@@ -46,6 +46,10 @@ plm_marked() {
       end = index(span, "`")
       if (end == 0) next
       span = substr(span, 1, end - 1)
+      if (word == "") {
+        if (span == substr(prefix, 1, length(prefix) - 1) && index($0, mark) > 0) found = 1
+        next
+      }
       if (index(span, prefix) != 1) next
       n = split(substr(span, length(prefix) + 1), parts, /[ |]/)
       for (i = 1; i <= n; i++) if (parts[i] == word && index($0, mark) > 0) found = 1
@@ -78,7 +82,11 @@ work|usage|
 work|heartbeat|
 work|event|
 work|ask|
-work|followup|"
+work|followup|
+update||
+ci|commits|
+ci|coverage|
+ci|pull-request|"
 M_FAIL=0; M_SEEN=" "
 while IFS='|' read -r noun verb third; do
   [ -n "$noun" ] || continue
@@ -89,19 +97,21 @@ while IFS='|' read -r noun verb third; do
     plm_marked "$prefix" "$word" "**person**" || { M_FAIL=$((M_FAIL+1)); echo "      no catalog line for '$prefix' names '$word' and marks it **person** ($tool)"; }
   elif zensu_is_work_order_tool "$tool"; then
     plm_marked "$prefix" "$word" "**worker**" || plm_marked "$prefix" "$word" "**session**" || { M_FAIL=$((M_FAIL+1)); echo "      no catalog line for '$prefix' names '$word' and marks it **worker** or **session** ($tool)"; }
+  elif zensu_is_ci_upload_tool "$tool"; then
+    plm_marked "$prefix" "$word" "**pipeline**" || { M_FAIL=$((M_FAIL+1)); echo "      no catalog line for '$prefix' names '$word' and marks it **pipeline** ($tool)"; }
   else
-    M_FAIL=$((M_FAIL+1)); echo "      '$prefix $word' maps to '$tool', which is neither a human decision nor a work-order verb"
+    M_FAIL=$((M_FAIL+1)); echo "      '$prefix $word' maps to '$tool', which is neither a human decision, a work-order verb nor a CI upload"
   fi
 done <<EOF
 $MARK_ROWS
 EOF
-for t in $ZENSU_HUMAN_DECISION_TOOL_NAMES $ZENSU_WORK_ORDER_TOOL_NAMES; do
+for t in $ZENSU_HUMAN_DECISION_TOOL_NAMES $ZENSU_WORK_ORDER_TOOL_NAMES $ZENSU_CI_UPLOAD_TOOL_NAMES; do
   case "$M_SEEN" in
     (*" $t "*) ;;
     (*) M_FAIL=$((M_FAIL+1)); echo "      '$t' has no row in MARK_ROWS, so its catalog mark goes unchecked" ;;
   esac
 done
-[ "$M_FAIL" -eq 0 ] && check "C3 every human-decision verb is marked **person** and every work-order verb **worker** or **session** in the catalog" PASS || check "C3 catalog marks drift from the classification lists ($M_FAIL)" FAIL
+[ "$M_FAIL" -eq 0 ] && check "C3 every human-decision verb is marked **person**, every work-order verb **worker** or **session** and every CI upload **pipeline** in the catalog" PASS || check "C3 catalog marks drift from the classification lists ($M_FAIL)" FAIL
 
 MAP_FORMS="$(awk '
   /^[[:space:]]*"[a-z][a-z -]*"(\|"[a-z][a-z -]*")*\)/ {
@@ -136,6 +146,10 @@ catalog_spans() {
 CATALOG_SPANS="$(catalog_spans "$AGENT")"
 catalog_names() {
   printf '%s\n' "$1" | awk -v prefix="zensu ${2% *} " -v word="${2##* }" '
+    word == "" {
+      if ($0 == substr(prefix, 1, length(prefix) - 1)) found = 1
+      next
+    }
     index($0, prefix) == 1 {
       verb = substr($0, length(prefix) + 1)
       sub(/ .*/, "", verb)
@@ -160,10 +174,14 @@ else
 fi
 if catalog_names 'zensu work list|get <id>' 'work get' \
   && ! catalog_names 'zensu work order list' 'work list' \
-  && ! catalog_names 'zensu work events <id> --kind get' 'work get'; then
-  check "C4b the catalog match reads only the word right after the noun, split on |" PASS
+  && ! catalog_names 'zensu work events <id> --kind get' 'work get' \
+  && catalog_names 'zensu update' 'update ' \
+  && catalog_names 'zensu update --check' 'update --check' \
+  && ! catalog_names 'zensu update --check' 'update ' \
+  && ! catalog_names 'zensu update <version>' 'update '; then
+  check "C4b the catalog match reads only the word right after the noun, split on |, and a top-level leaf only from a span that is exactly its command" PASS
 else
-  check "C4b the catalog match accepts a verb that does not follow the noun" FAIL
+  check "C4b the catalog match accepts a verb that does not follow the noun, or a leaf from a longer span" FAIL
 fi
 C4C_FIXTURE="$(mktemp)" || exit 1
 trap 'rm -f "$C4C_FIXTURE"' EXIT

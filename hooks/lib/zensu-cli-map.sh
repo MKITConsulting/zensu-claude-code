@@ -6,8 +6,8 @@
 # exact semantics the MCP gate had — reads pass, mutations gate to the active
 # workflow. One entry per CLI verb across the 20 command groups of zensu-cli
 # v0.10.0; the mutation entries stay a subset of ZENSU_MUTATION_TOOL_NAMES (the
-# build-time guard pins this). Unknown noun/verb (auth, version, help,
-# completion, typos) → empty, which the gate treats as ungated.
+# build-time guard pins this). Unknown noun/verb (auth login|logout|status,
+# version, help, completion, typos) → empty, which the gate treats as ungated.
 
 zensu_cli_to_tool() {
   case "${1:-} ${2:-}" in
@@ -82,6 +82,9 @@ zensu_cli_to_tool() {
     # folds bulk into repeated --file); bulk_link_source_files stays in the SoT
     # ZENSU_MUTATION_TOOL_NAMES as a harmless superset entry with no separate verb.
     "link source")              echo "link_source_files" ;;
+    "ci commits")               echo "upload_ci_commits" ;;
+    "ci coverage")              echo "upload_ci_coverage" ;;
+    "ci pull-request")          echo "upload_ci_pull_request" ;;
     # ghost
     "ghost scan")               echo "ghost_scan" ;;
     "ghost candidates")         echo "ghost_get_candidates" ;;
@@ -170,8 +173,12 @@ zensu_cli_to_tool() {
     # meta (CLI stubs — server-side compute, gated by classification only)
     "meta workflow-guide")      echo "get_workflow_guide" ;;
     "meta suggest-workflow")    echo "suggest_workflow" ;;
+    "meta scaffold-agent")      echo "scaffold_agent" ;;
     # org
     "org users")                echo "search_org_users" ;;
+    "auth token")               echo "print_auth_token" ;;
+    "update ")                  echo "update_cli" ;;
+    "update --check")           echo "check_cli_update" ;;
     *)                          echo "" ;;
   esac
 }

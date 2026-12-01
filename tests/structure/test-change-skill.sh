@@ -60,6 +60,7 @@ for t in $(grep -oE 'echo "[a-z_]+"' "$CLI_MAP" | sed -E 's/echo "([a-z_]+)"/\1/
   zensu_is_human_decision_tool "$t" && continue
   zensu_is_work_order_tool "$t" && continue
   zensu_tool_in_list "$t" "$ZENSU_AI_WORK_CAPTURE_TOOL_NAMES" && continue
+  zensu_is_ci_upload_tool "$t" && continue
   zensu_tool_in_list "$t" "$ONBOARDING_TOOLS" && continue
   EXPECTED="$EXPECTED$t
 "
