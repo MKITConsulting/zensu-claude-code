@@ -606,6 +606,7 @@ function reviewModelsLine(record) {
   const ignored = models.ignored === '' ? '' : `; ignored: ${models.ignored}`;
   return `Reviewer models this round: ${roles} (from hooks.reviewModel${ignored}). `
     + "Set each reviewer's Agent-tool model parameter to its role's value and leave it out for inherit. "
+    + "If the Agent tool refuses a role's model, spawn that role's reviewers without the parameter for the rest of the round and name the refusal in your report. "
     + 'Roles: panel is every zensu:review-aspect spawn, judge the zensu:review-judge run, judge-second its judge_run: second run, consume the zensu:code-reviewer spawn.';
 }
 

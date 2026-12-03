@@ -634,7 +634,7 @@ zensu_review_model_resolve() {
     printf '%s\tdefault\t\n' "$_ZENSU_REVIEW_MODEL_DEFAULT"
     return 0
   fi
-  raw=$(CLAUDE_PROJECT_DIR="$root" _zensu_config_node -e "$_ZENSU_CFG_JS"' var j=cfg();var s=j.hooks&&j.hooks.reviewModel;process.stdout.write(typeof s==="string"&&/^[a-z=, -]{1,160}$/.test(s)?s:"")' 2>/dev/null) || { printf '%s\tdefault\t\n' "$_ZENSU_REVIEW_MODEL_DEFAULT"; return 3; }
+  raw=$(CLAUDE_PROJECT_DIR="$root" _zensu_config_node -e "$_ZENSU_CFG_JS"' var j=cfg();var s=j.hooks&&j.hooks.reviewModel;process.stdout.write(typeof s!=="string"||s===""||s.length>320||[...s].length>160?"":/^[a-z=, -]+$/.test(s)?s:"value-rejected")' 2>/dev/null) || { printf '%s\tdefault\t\n' "$_ZENSU_REVIEW_MODEL_DEFAULT"; return 3; }
   [ -n "$raw" ] || { printf '%s\tdefault\t\n' "$_ZENSU_REVIEW_MODEL_DEFAULT"; return 0; }
   for token in ${raw//,/ }; do
     case "$token" in

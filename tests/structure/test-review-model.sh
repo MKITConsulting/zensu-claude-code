@@ -123,7 +123,7 @@ chmod +x "$WORK/bin/node" "$WORK/shimbin/bash" "$WORK/faultbin/bash" "$WORK/junk
 
 DEFAULT_ROLES="panel=inherit judge=inherit judge-second=inherit consume=inherit"
 DEFAULT_LINE="$(printf '%s\tdefault\t' "$DEFAULT_ROLES")"
-MODELS_TAIL="Set each reviewer's Agent-tool model parameter to its role's value and leave it out for inherit. Roles: panel is every zensu:review-aspect spawn, judge the zensu:review-judge run, judge-second its judge_run: second run, consume the zensu:code-reviewer spawn."
+MODELS_TAIL="Set each reviewer's Agent-tool model parameter to its role's value and leave it out for inherit. If the Agent tool refuses a role's model, spawn that role's reviewers without the parameter for the rest of the round and name the refusal in your report. Roles: panel is every zensu:review-aspect spawn, judge the zensu:review-judge run, judge-second its judge_run: second run, consume the zensu:code-reviewer spawn."
 SENT_PLAIN="(with run_in_background: false where the Agent tool offers that parameter; a background run is routed when its report arrives)"
 CLAUSE=", and with model: 'opus' where it offers that one"
 SENT_OPUS="(with run_in_background: false where the Agent tool offers that parameter${CLAUSE}; a background run is routed when its report arrives)"
@@ -474,26 +474,53 @@ ROWS
 "judge=opus, all=inherit"@panel=inherit judge=opus judge-second=opus consume=inherit@config@all=inherit
 "all=opus, panel=haiku"@panel=haiku judge=inherit judge-second=inherit consume=inherit@config@all=opus
 ROWS
-  grammar_rows "RVM2e a value that is no string, or holds a character outside lower-case letters and separators, reads as unset" <<'ROWS'
+  grammar_rows "RVM2e a value that is no string, or is empty, reads as unset" <<'ROWS'
 true@panel=inherit judge=inherit judge-second=inherit consume=inherit@default@
 5@panel=inherit judge=inherit judge-second=inherit consume=inherit@default@
 null@panel=inherit judge=inherit judge-second=inherit consume=inherit@default@
 ["sonnet"]@panel=inherit judge=inherit judge-second=inherit consume=inherit@default@
 {"panel":"sonnet"}@panel=inherit judge=inherit judge-second=inherit consume=inherit@default@
 ""@panel=inherit judge=inherit judge-second=inherit consume=inherit@default@
-"Sonnet"@panel=inherit judge=inherit judge-second=inherit consume=inherit@default@
-"panel=Sonnet"@panel=inherit judge=inherit judge-second=inherit consume=inherit@default@
-"panel=sonnet;"@panel=inherit judge=inherit judge-second=inherit consume=inherit@default@
-"claude-opus-5-5"@panel=inherit judge=inherit judge-second=inherit consume=inherit@default@
+ROWS
+  grammar_rows "RVM2i a string that holds any character outside a to z, =, comma, - and space, a glob, a shell metacharacter, a newline and a non-ASCII letter included, is ignored whole as value-rejected" <<'ROWS'
+"Sonnet"@panel=inherit judge=inherit judge-second=inherit consume=inherit@config@value-rejected
+"panel=Sonnet"@panel=inherit judge=inherit judge-second=inherit consume=inherit@config@value-rejected
+"panel=sonnet;"@panel=inherit judge=inherit judge-second=inherit consume=inherit@config@value-rejected
+"claude-opus-5-5"@panel=inherit judge=inherit judge-second=inherit consume=inherit@config@value-rejected
+"panel=claude-sonnet-5-5"@panel=inherit judge=inherit judge-second=inherit consume=inherit@config@value-rejected
+"panel=sonnet; judge=opus"@panel=inherit judge=inherit judge-second=inherit consume=inherit@config@value-rejected
+"*"@panel=inherit judge=inherit judge-second=inherit consume=inherit@config@value-rejected
+"panel=*"@panel=inherit judge=inherit judge-second=inherit consume=inherit@config@value-rejected
+"panel=?"@panel=inherit judge=inherit judge-second=inherit consume=inherit@config@value-rejected
+"panel=[a]"@panel=inherit judge=inherit judge-second=inherit consume=inherit@config@value-rejected
+"panel=$(id)"@panel=inherit judge=inherit judge-second=inherit consume=inherit@config@value-rejected
+"panel=`id`"@panel=inherit judge=inherit judge-second=inherit consume=inherit@config@value-rejected
+"panel=sonnet\njudge=opus"@panel=inherit judge=inherit judge-second=inherit consume=inherit@config@value-rejected
+"panel=ü"@panel=inherit judge=inherit judge-second=inherit consume=inherit@config@value-rejected
 ROWS
   printf '{"hooks":{"reviewModel":"%s"}}\n' "$(printf 'sonnet%154s' '')" > "$P3/.zensu/config.json"
   LINE_FITS="$(resolve_in "$H3" "" "$P3")"
   printf '{"hooks":{"reviewModel":"%s"}}\n' "$(printf 'sonnet%155s' '')" > "$P3/.zensu/config.json"
   LINE_OVER="$(resolve_in "$H3" "" "$P3")"
-  if [ "$LINE_FITS" = "$(printf 'panel=sonnet judge=sonnet judge-second=sonnet consume=sonnet\tconfig\t')" ] && [ "$LINE_OVER" = "$DEFAULT_LINE" ]; then
-    check "RVM2f a value of 160 characters is read and one of 161 reads as unset" PASS
+  printf '{"hooks":{"reviewModel":"%s"}}\n' "$(printf 'Sonnet%154s' '')" > "$P3/.zensu/config.json"
+  LINE_FITS_REJECTED="$(resolve_in "$H3" "" "$P3")"
+  printf '{"hooks":{"reviewModel":"%s"}}\n' "$(printf 'Sonnet%155s' '')" > "$P3/.zensu/config.json"
+  LINE_OVER_REJECTED="$(resolve_in "$H3" "" "$P3")"
+  emoji_value() {
+    local left="$1" out=""
+    while [ "$left" -gt 0 ]; do out="$out\\ud83d\\ude00"; left=$((left-1)); done
+    printf '%s' "$out"
+  }
+  printf '{"hooks":{"reviewModel":"%s"}}\n' "$(emoji_value 81)" > "$P3/.zensu/config.json"
+  LINE_EMOJI_FITS="$(resolve_in "$H3" "" "$P3")"
+  printf '{"hooks":{"reviewModel":"%s"}}\n' "$(emoji_value 161)" > "$P3/.zensu/config.json"
+  LINE_EMOJI_OVER="$(resolve_in "$H3" "" "$P3")"
+  if [ "$LINE_FITS" = "$(printf 'panel=sonnet judge=sonnet judge-second=sonnet consume=sonnet\tconfig\t')" ] && [ "$LINE_OVER" = "$DEFAULT_LINE" ] \
+    && [ "$LINE_FITS_REJECTED" = "$(printf '%s\tconfig\tvalue-rejected' "$DEFAULT_ROLES")" ] && [ "$LINE_OVER_REJECTED" = "$DEFAULT_LINE" ] \
+    && [ "$LINE_EMOJI_FITS" = "$(printf '%s\tconfig\tvalue-rejected' "$DEFAULT_ROLES")" ] && [ "$LINE_EMOJI_OVER" = "$DEFAULT_LINE" ]; then
+    check "RVM2f a value of 160 characters is read, a rejected one of 160 is announced as value-rejected, either of 161 reads as unset, and the bound counts characters (81 emoji are rejected, 161 read as unset)" PASS
   else
-    check "RVM2f length bound (160='$(flat "$LINE_FITS")' 161='$(flat "$LINE_OVER")')" FAIL
+    check "RVM2f length bound (160='$(flat "$LINE_FITS")' 161='$(flat "$LINE_OVER")' rejected 160='$(flat "$LINE_FITS_REJECTED")' rejected 161='$(flat "$LINE_OVER_REJECTED")' emoji 81='$(flat "$LINE_EMOJI_FITS")' emoji 161='$(flat "$LINE_EMOJI_OVER")')" FAIL
   fi
 
   printf '{"hooks":{"reviewModel":"opus"}}\n' > "$H3/.zensu/config.json"
@@ -527,6 +554,18 @@ ROWS
     check "RVM2h zensu_review_model_role reads each role of a resolver line, and the alias predicate accepts the four aliases only" PASS
   else
     check "RVM2h role reader and alias predicate (roles='$ROLES_READ'$ALIAS_BAD)" FAIL
+  fi
+fi
+
+if wants AC-003; then
+  echo "== AC-003: the step 2c copy of the refused-model sentence =="
+  REFUSAL_SENTENCE="${MODELS_TAIL#*If }"
+  REFUSAL_SENTENCE="${REFUSAL_SENTENCE%%. Roles:*}"
+  if [ "$REFUSAL_SENTENCE" != "$MODELS_TAIL" ] && [ "${#REFUSAL_SENTENCE}" -gt 60 ] \
+    && grep -qF -- "$REFUSAL_SENTENCE" "$ROOT/skills/build/references/review-chain.md"; then
+    check "RVM3j step 2c of the build skill's review chain carries the refused-model sentence the packet line prints" PASS
+  else
+    check "RVM3j step 2c refused-model sentence ('$REFUSAL_SENTENCE')" FAIL
   fi
 fi
 
@@ -595,6 +634,15 @@ if wants AC-003 AC-004 AC-005 AC-006 AC-007; then
       ac_check AC-003 "RVM3e an ignored token alone is announced too, with every role on inherit" PASS
     else
       ac_check AC-003 "RVM3e ignored token (rc=$RC3 line3='$(sed -n '3p' "$WORK/c3")')" FAIL
+    fi
+
+    set_config '"reviewModel":"panel=Sonnet"'
+    create_packet "$WORK/c3b"; RC3B=$?
+    if [ "$RC3B" -eq 0 ] && [ "$(models_lines "$WORK/c3b")" = "1" ] \
+      && [ "$(sed -n '3p' "$WORK/c3b")" = "Reviewer models this round: $DEFAULT_ROLES (from hooks.reviewModel; ignored: value-rejected). $MODELS_TAIL" ]; then
+      ac_check AC-003 "RVM3e2 a rejected value is announced as the ignored token value-rejected, with every role on inherit" PASS
+    else
+      ac_check AC-003 "RVM3e2 rejected value (rc=$RC3B line3='$(sed -n '3p' "$WORK/c3b")')" FAIL
     fi
 
     set_config '"reviewModel":"inherit"'

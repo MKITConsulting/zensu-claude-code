@@ -13,7 +13,7 @@ const MAX_RECORD_BYTES = 64 * 1024;
 const MAX_RECORDS = 400;
 const PLUGIN_SCOPE = 'zensu:';
 const REVIEWER_ROLES = new Map([['review-aspect', 'aspect'], ['review-judge', 'judge']]);
-const RECORD_NAME_RE = /^record-r(\d+)-(\d+)-(\d+)-([0-9a-f]{12})\.json$/;
+const RECORD_NAME_RE = storeNamePattern('record');
 const PACKET_NAME_RE = /^packet-r(\d+)\.json$/;
 const DELIVERY_STUB_RE = /^This agent's report was delivered to you as a message from /;
 const UNDELIVERED_STUB_RE = /^The subagent ended without delivering a report through SubagentHandback\b/;
@@ -26,7 +26,7 @@ const PERSONA_RE = background.PERSONA_TYPE_RE;
 const EVENTS = Object.freeze(['PostToolUse', 'UserPromptSubmit']);
 const CONSUME_AGAIN = 'spawn zensu:code-reviewer again with the same two header lines';
 const MODEL_SCHEMA = 'zensu-review-model-observation-v1';
-const MODEL_NAME_RE = /^model-r(\d+)-(\d+)-(\d+)-([0-9a-f]{12})\.json$/;
+const MODEL_NAME_RE = storeNamePattern('model');
 const MODEL_TOKEN_RE = /^[A-Za-z0-9._:[\]-]{1,80}$/;
 const MODEL_ROLES = new Map([['aspect', 'panel'], ['judge-primary', 'judge'], ['judge-second', 'judge-second'], ['consume', 'consume']]);
 const MAX_MODEL_OBSERVATIONS = 400;
@@ -107,9 +107,21 @@ function judgeFailure(report, status) {
   return null;
 }
 
+function storeNamePattern(kind) {
+  return new RegExp(`^${kind}-r(\\d+)-(\\d+)-(\\d+)-([0-9a-f]{12})\\.json$`);
+}
+
+function storeFileName(kind, round, at) {
+  return `${kind}-r${round}-${at}-${process.pid}-${crypto.randomBytes(6).toString('hex')}.json`;
+}
+
+function pruneOldest(store, names, pattern, limit) {
+  const ordered = names.map((name) => ({ name, at: Number(pattern.exec(name)[2]) })).sort((left, right) => left.at - right.at);
+  for (const entry of ordered.slice(0, Math.max(0, ordered.length - limit))) fs.rmSync(path.join(store, entry.name), { force: true });
+}
+
 function writeRecord(store, record) {
-  const name = `record-r${record.round}-${record.at}-${process.pid}-${crypto.randomBytes(6).toString('hex')}.json`;
-  packets.writeAtomic(path.join(store, name), JSON.stringify(record));
+  packets.writeAtomic(path.join(store, storeFileName('record', record.round, record.at)), JSON.stringify(record));
 }
 
 function readRecord(file) {
@@ -160,10 +172,7 @@ function listStore(store) {
 }
 
 function prune(store) {
-  const { files } = listStore(store);
-  if (files.length <= MAX_RECORDS) return;
-  const ordered = files.map((name) => ({ name, at: Number(RECORD_NAME_RE.exec(name)[2]) })).sort((left, right) => left.at - right.at);
-  for (const entry of ordered.slice(0, ordered.length - MAX_RECORDS)) fs.rmSync(path.join(store, entry.name), { force: true });
+  pruneOldest(store, listStore(store).files, RECORD_NAME_RE, MAX_RECORDS);
 }
 
 function describe(record) {
@@ -265,17 +274,15 @@ function noteModel(resolveStore, observation) {
   if (!observation) return null;
   try {
     const store = resolveStore();
-    const name = `model-r${observation.round}-${observation.at}-${process.pid}-${crypto.randomBytes(6).toString('hex')}.json`;
-    packets.writeAtomic(path.join(store, name), JSON.stringify(observation));
-    const files = modelFiles(store).map((entry) => ({ name: entry, at: Number(MODEL_NAME_RE.exec(entry)[2]) })).sort((left, right) => left.at - right.at);
-    for (const entry of files.slice(0, Math.max(0, files.length - MAX_MODEL_OBSERVATIONS))) fs.rmSync(path.join(store, entry.name), { force: true });
+    packets.writeAtomic(path.join(store, storeFileName('model', observation.round, observation.at)), JSON.stringify(observation));
+    pruneOldest(store, modelFiles(store), MODEL_NAME_RE, MAX_MODEL_OBSERVATIONS);
   } catch { }
   return observation;
 }
 
 function offAnnouncement(observation) {
-  if (observation.unresolved === true) return false;
-  return (observation.requested || packets.REVIEW_MODEL_INHERIT) !== (observation.announced || packets.REVIEW_MODEL_INHERIT);
+  if (observation.unresolved === true || observation.announced === null) return false;
+  return (observation.requested || packets.REVIEW_MODEL_INHERIT) !== observation.announced;
 }
 
 function modelLabel(observation) {
@@ -306,9 +313,6 @@ function modelSummary(observations) {
 function modelNote(observation, who, show, counted = true) {
   const carried = observation.requested ? `the model parameter ${observation.requested}` : 'no model parameter';
   const advice = (text) => (counted ? `Its result still counts; ${text}` : `${text[0].toUpperCase()}${text.slice(1)}`);
-  if (observation.announced === null) {
-    return `REVIEW MODEL NOTE — the ${who} spawn carried ${carried}, but review round ${observation.round} announces no reviewer models. ${advice("leave the model parameter out of this round's remaining reviewer spawns.")}`;
-  }
   const expected = observation.announced === packets.REVIEW_MODEL_INHERIT ? 'no model parameter' : `the model parameter ${observation.announced}`;
   return `REVIEW MODEL NOTE — the ${who} spawn carried ${carried}, but review round ${observation.round} announces ${expected} for the ${observation.role} role. ${advice(`set this round's remaining reviewer spawns as the "Reviewer models this round:" line of ${show} says.`)}`;
 }

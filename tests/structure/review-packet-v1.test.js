@@ -686,6 +686,7 @@ test('create checks a --work-tree no receipt binds and refuses one the edit-land
 
 const REVIEW_MODELS = { panel: 'sonnet', judge: 'inherit', 'judge-second': 'inherit', consume: 'opus', source: 'config', ignored: '' };
 const REVIEW_MODELS_TAIL = "Set each reviewer's Agent-tool model parameter to its role's value and leave it out for inherit. "
+  + "If the Agent tool refuses a role's model, spawn that role's reviewers without the parameter for the rest of the round and name the refusal in your report. "
   + 'Roles: panel is every zensu:review-aspect spawn, judge the zensu:review-judge run, judge-second its judge_run: second run, consume the zensu:code-reviewer spawn.';
 const resolvedModels = (models) => () => ({ models });
 

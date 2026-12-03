@@ -550,6 +550,11 @@ The value is a list of tokens separated by commas or spaces: `inherit`, a model 
 roles (`sonnet`, `opus`, `haiku` or `fable`, the values the Agent tool's `model` parameter
 takes), or `<role>=<alias or inherit>`. `judge=` covers both judge runs unless `judge-second=`
 is given, a later token wins, and a token the grammar does not know is ignored and disclosed.
+A string of at most 160 characters that holds anything but the ASCII letters `a` to `z`, `=`,
+`-`, commas and spaces is ignored whole and disclosed as the token `value-rejected`, with every
+role on `inherit`; a value that is not a string, is empty or is longer than 160 characters reads
+as unset. The bound counts Unicode code points: an emoji of one code point counts once, and a
+flag, a skin-tone emoji or a joined emoji counts once per code point it holds.
 `"panel=sonnet"` runs the panel on Sonnet and leaves the judge and the consume review on the
 session's model.
 
@@ -560,7 +565,9 @@ Plugin code resolves the key, and the main thread only copies what it is told:
   `Reviewer models this round: panel=sonnet judge=inherit judge-second=inherit consume=inherit (from hooks.reviewModel).`
   followed by what to do with it. Step 2c of the review chain applies the line to every
   reviewer spawn of the round: the Agent tool's `model` parameter carries the role's value and
-  is left out for `inherit`. The models are stored with the round's packet record, never inside
+  is left out for `inherit`. When the Agent tool refuses a role's model, that role's reviewers
+  are spawned without the parameter for the rest of the round and the report names the refusal.
+  The models are stored with the round's packet record, never inside
   the packet block, so the packet's digest and every reviewer's copy of it stay as they are.
 - **Consume directive.** The hook-rendered consume-spawn sentence, in the fix-round directive
   and in the Stop hook's resume directive, names `model: '<alias>'` when `consume` resolves to
@@ -569,13 +576,19 @@ Plugin code resolves the key, and the main thread only copies what it is told:
   `zensu:review-aspect` and `zensu:review-judge` spawn, and for every consume launch it passes,
   the role, the model the spawn asked for, the model the host reports it resolved
   (`tool_response.resolvedModel`, when present) and the announced model. It records nothing
-  while no model was passed and the round announced none, nothing for a spawn made before the
-  round's packet exists, and nothing for a repo persona.
+  while no model was passed and the round announced none, unless the packet step could not read
+  the key (see **Disclose**), nothing for a spawn made before the round's packet exists, and
+  nothing for a repo persona.
 - **Note.** A panel or judge spawn whose `model` parameter differs from the announcement gets
   a `REVIEW MODEL NOTE — …` in the hook's context. Its result still counts, and the consume
   verdict is the same with and without the note. When the same context already names a packet
   problem or a failed primary judge, that reviewer runs again, so the note keeps the model
-  advice and leaves out that its result counts.
+  advice and leaves out that its result counts. A round that prints no
+  `Reviewer models this round:` line has no announcement to differ from: a spawn that passes a
+  `model` there is recorded and named in the terminus line, and gets no note and no
+  `off announcement` count. A line that names only `inherit`, which a key whose every token was
+  ignored prints (`value-rejected` included), is an announcement: a spawn that passes a `model`
+  there gets the note and the count.
 - **Disclose.** `--chain-done` prints `REVIEW MODELS — <summary>` on stderr when the chain
   recorded observations, for example
   `REVIEW MODELS — panel: claude-sonnet-5-5 ×3 · judge: session model (claude-opus-5-5) ×2 · consume: session model (claude-opus-5-5) ×1`,
@@ -604,8 +617,14 @@ What it does not cover:
   problem or a failed judge run is counted once per run.
 - The observations live in the review gate's store, which every new chain generation and every
   review rearm resets, so the terminus line covers the current generation only.
-- A value with an upper-case letter, or any character other than `a` to `z`, `=`, `,`, `-` and
-  a space, reads as unset, without a disclosure.
+- A value with an upper-case letter, a digit or any other character outside `a` to `z`, `=`,
+  `,`, `-` and a space is disclosed only as `value-rejected`, without the value itself. A value
+  that is not a string, or a string longer than 160 characters, reads as unset without a
+  disclosure.
+- A panel or judge spawn that falls back after the Agent tool refused its role's model gets a
+  `REVIEW MODEL NOTE`, and every such spawn, a consume spawn included, is counted under
+  `off announcement`, like any spawn off the announcement; only the main thread's report names
+  the refusal.
 - An explicit `"inherit"` costs one config read where an unset key costs none.
 
 #### Custom review personas (repo-local)

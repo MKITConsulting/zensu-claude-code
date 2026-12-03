@@ -941,6 +941,31 @@ test('model observation: a round that announces nothing writes none unless a spa
   const carried = spawn('zensu:review-aspect', `perspective: security\n${packet.text}`, { model: 'haiku', resolved: 'x'.repeat(81), report: '## Aspect: security\n- (no findings)\n' });
   assert.deepEqual([carried.model.requested, carried.model.resolved, carried.model.announced], ['haiku', null, null]);
   assert.equal(gate.listModelObservations(store).length, 1);
+  assert.equal(gate.observationAdvice(carried), '');
+  assert.equal(gate.offAnnouncement(carried.model), false);
+  assert.equal(gate.modelSummary(gate.listModelObservations(store)), 'panel: haiku ×1');
+});
+
+test('model observation: the store keeps the newest MAX_MODEL_OBSERVATIONS files and removes the oldest', (t) => {
+  const c = chain(t);
+  const packet = announce(c, ANNOUNCED);
+  const store = packets.storeDirectory(c.root, c.session);
+  const name = (at) => `model-r0-${at}-1-${at.toString(16).padStart(12, '0')}.json`;
+  const planted = [];
+  for (let at = 1; at <= gate.MAX_MODEL_OBSERVATIONS; at += 1) {
+    planted.push(name(at));
+    fs.writeFileSync(path.join(store, name(at)), '{}');
+  }
+  const spawned = spawner(c).spawn('zensu:review-aspect', `perspective: correctness\n${packet.text}`, { model: 'sonnet' });
+  assert.equal(spawned.model.requested, 'sonnet');
+  const kept = fs.readdirSync(store).filter((entry) => entry.startsWith('model-'));
+  assert.equal(kept.length, gate.MAX_MODEL_OBSERVATIONS);
+  assert.equal(kept.includes(name(1)), false);
+  assert.deepEqual(planted.slice(1).filter((entry) => !kept.includes(entry)), []);
+  const added = kept.filter((entry) => !planted.includes(entry));
+  assert.equal(added.length, 1);
+  assert.deepEqual(gate.listModelObservations(store).map((entry) => entry.requested), ['sonnet']);
+  assert.equal(gate.listStore(store).records.length, 1);
 });
 
 test('model note: an aspect or judge spawn off the announced model gets a REVIEW MODEL NOTE, and the consume verdict is the same without one', (t) => {
@@ -985,7 +1010,9 @@ test('model note: an aspect or judge spawn off the announced model gets a REVIEW
   const bare = chain(t);
   const barePacket = announce(bare, null);
   const lone = spawner(bare).spawn('zensu:review-aspect', `perspective: correctness\n${barePacket.text.replace('policy: reviewer-readonly-v1', 'policy: none')}`, { model: 'haiku' });
-  assert.match(gate.observationAdvice(lone), / REVIEW MODEL NOTE — the zensu:review-aspect reviewer "correctness" spawn carried the model parameter haiku, but review round 0 announces no reviewer models\. Leave the model parameter out of this round's remaining reviewer spawns\.$/);
+  assert.match(gate.observationAdvice(lone), /^REVIEW PACKET (?:MISSING|MISMATCH) — .* copied unchanged\.$/);
+  assert.doesNotMatch(gate.observationAdvice(lone), /REVIEW MODEL NOTE/);
+  assert.deepEqual([lone.model.requested, lone.model.announced, gate.offAnnouncement(lone.model)], ['haiku', null, false]);
 });
 
 test('model observation: the models verb prints one summary line over the store, at most three labels per role, and nothing for an empty store', (t) => {

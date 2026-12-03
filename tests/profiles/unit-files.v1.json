@@ -201,7 +201,7 @@
       "summary": "The superseded review-lease sweep: the ownership selector, the canonicalized repair root and the ancestor probe."
     },
     {
-      "path": "tests/structure/review-gate-v1.test.js", "registered": 48,
+      "path": "tests/structure/review-gate-v1.test.js", "registered": 49,
       "runs": [{ "driver": "tests/structure/test-review-packet.sh" }],
       "summary": "The consume-review gate: reviewer records, background launches completed from hand-backs, name-framed hand-backs and completion notifications, canonical-packet equality, freshness, the primary-judge requirement, and the model observations and notes of reviewer spawns."
     },

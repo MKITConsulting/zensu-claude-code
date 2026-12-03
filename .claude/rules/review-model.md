@@ -16,8 +16,9 @@ paths:
 `panel` (every `zensu:review-aspect` spawn), `judge` (the `zensu:review-judge` run),
 `judge-second` (its `judge_run: second` run) and `consume` (the `zensu:code-reviewer` spawn).
 Every reviewer agent keeps `model: inherit` in its frontmatter, which is what a spawn without the
-parameter falls back to. With the key unset no output changes, no file is written and no process
-starts.
+parameter falls back to. With the key unset no announcement is printed, the packet record keeps
+its bytes and no process starts; a reviewer spawn that passes a `model` parameter anyway is still
+observed and named at the terminus, never noted.
 
 **Measured host facts.** Claude Code 2.1.326, 2026-11-20, a mock-driven probe of the real host
 that cost no model call:
@@ -36,8 +37,13 @@ for all four roles, or `<role>=<alias|inherit>`. `judge=` covers both judge runs
 `judge-second=` is given, in either order. A later token wins, and a bare alias resets every
 role. An unknown token is ignored and disclosed, never fatal. The resolver holds a bare alias
 under the role `@all`, which the value pattern cannot spell, so `all=<alias>` is an unknown role
-like any other (`RVM2d`). The raw value counts only as a
-string that matches `^[a-z=, -]{1,160}$`; any other value reads as unset. The project layer's
+like any other (`RVM2d`). A string of at most 160 characters is the raw value when it matches
+`^[a-z=, -]+$`; one that fails that screen is ignored whole and disclosed as the ignored token
+`value-rejected`, so every role stays `inherit` and no character outside the screen reaches the
+token loop (`RVM2i`, `RVM3e2`). A value that is not a string, is empty or is longer than 160
+characters reads as unset (`RVM2e`, `RVM2f`). The bound counts code points: an emoji of one code
+point counts once, a flag, a skin-tone emoji or a joined emoji once per code point, and a string
+over 320 UTF-16 code units is over it before any count. The project layer's
 value replaces the global one whole, as for every key.
 
 **Code resolves, the model only copies.** `zensu_review_model_resolve [<root>]` in
@@ -51,11 +57,17 @@ caller passes, as `zensu_default_delivery_route <root>` reads it: the packet ste
 `CLAUDE_PROJECT_DIR` before its call without an argument. An explicit empty root answers the
 default, so the global layer alone never picks a model for a project that did not resolve.
 
-**Advisory, never a refusal.** A spawn off the announcement gets a `REVIEW MODEL NOTE` and is
-counted at the terminus, and the consume verdict is the same with and without it. The note says
+**Advisory, never a refusal.** An aspect or judge spawn off the announcement gets a
+`REVIEW MODEL NOTE`, every spawn off it, a consume spawn included, is counted at the terminus,
+and the consume verdict is the same with and without the note. The note says
 that the result still counts only when it is the context's only note: behind a packet problem or
 a failed primary judge that reviewer runs again, so the note keeps the model advice and drops
-that clause (`modelNote`'s `counted` argument). Rewriting the
+that clause (`modelNote`'s `counted` argument). A round whose packet record stores no
+`reviewModels` and is not unresolved has no announcement to be off from: a spawn that passes a
+`model` there is observed and named in the terminus line, and `offAnnouncement` answers false
+for it, so it gets no note and no off count. A key whose every token was ignored
+(`value-rejected` included) stores an announcement of `inherit` for every role, so a spawn that
+passes a `model` there is counted off, and noted when it is an aspect or judge spawn. Rewriting the
 call from a hook (`updatedInput`) and denying it at PreToolUse were both rejected:
 `.claude/rules/review-packet-gate.md` says why the gate sits at PostToolUse, and either would be
 a hook that can return a `permissionDecision`.
@@ -86,7 +98,10 @@ that announces nothing keeps its eight keys and its bytes. `packetReport` prints
 `Reviewer models this round:` line for `create` and `show` outside the hashed block, so the block
 and its sha256 never depend on the config. An unchanged packet whose resolved models changed is
 rewritten with that field alone and keeps `createdAt` and `sha256`, because the round's reviewer
-records are judged against both. A resolver fault never fails `create` and prints
+records are judged against both. The line also tells the main thread that when the Agent tool
+refuses a role's model, that role's reviewers are spawned without the parameter for the rest of
+the round and the report names the refusal; step 10.2c says the same. A resolver fault never
+fails `create` and prints
 `REVIEW MODEL UNRESOLVED` on stderr in one of two wordings: a new packet stores no models and
 says that the round announces none, and an unchanged packet keeps what the round announced and
 says that instead, because its report still prints the stored line (`RVM3h`, `RVM3i`). `RVM1h`
@@ -117,7 +132,9 @@ arrival's `UserPromptSubmit` check (the unit case on a background launch and `RV
 drives the launch hook and the hand-back hook). The file holds the role, the agent type and the
 requested, resolved and announced model, and `MODEL_TOKEN_RE` screens every value before it is
 stored. The store keeps at most `MAX_MODEL_OBSERVATIONS` files, and every reset of the gate store
-removes them with the round's packets.
+removes them with the round's packets. The observation files and the reviewer records share one
+file-name builder (`storeFileName`) and one prune helper (`pruneOldest`), keyed by the name
+pattern and the cap, and a unit case writes past the cap and holds that the oldest files go.
 
 **Disclose.** `review-gate-v1.js models` prints one summary line over the store, at most three
 labels per role. `tdd_review_models_line` in `hooks/lib/zensu-tdd-phase.sh` prefixes it with
@@ -136,7 +153,8 @@ clause in the three severity arms of `hooks/post-review-tdd-delegate.sh` and in 
 `REASON` of `hooks/stop-chain-enforcer.sh`, which stay hand-parallel and directly behind the
 `run_in_background` guard phrase (`RVM4c`, `RVM4e`); step 10.2c of
 `skills/build/references/review-chain.md`, which applies the announced line to every reviewer
-spawn and passes the `panel` value as `model` in a Workflow review's `args`; the two terminus
+spawn, passes the `panel` value as `model` in a Workflow review's `args` and carries the
+refused-model sentence of the packet line, which `RVM3j` holds equal; the two terminus
 lines in `hooks/lib/zensu-log.sh`, which lie below every line `docs/multi-repo-chains-spec.md`
 cites; the `self-review` entry of `tests/structure/test-skill-text-budget.sh`, which equals that
 skill's body size; `config.example.json`, the `reviewModel` row of `docs/configuration.md`,
@@ -161,7 +179,14 @@ of the same lineage ignores the field and the files.
 - A re-spawn remedy says to reuse the round's block and does not restate the model; the `show`
   output it points to does.
 - A mistyped token is disclosed in the per-round line only, and a value with an upper-case
-  letter, a digit or any other character outside the pattern reads as unset without a word.
+  letter, a digit or any other character outside the pattern is disclosed there only as
+  `value-rejected`, without the value itself. A value that is not a string, or a string over the
+  bound, still reads as unset without a word: the grammar keeps it unset, and disclosing it would
+  change that contract.
+- A panel or judge spawn that falls back after the Agent tool refused its role's model gets a
+  `REVIEW MODEL NOTE`, and every such spawn, a consume spawn included, is counted under
+  `off announcement`; only the main thread's report names the refusal, and no run-log line
+  records it.
 - A consume spawn off the announcement is counted at the terminus but gets no note of its own.
 - The summary counts every observed spawn, so a reviewer that ran again after a packet problem
   or a failed judge run is counted once per run.
