@@ -118,6 +118,8 @@ zensu_cli_to_tool() {
     "ai-work bind")             echo "bind_ai_work_product" ;;
     "ai-work start")            echo "start_ai_work_capture" ;;
     "ai-work submit")           echo "submit_ai_work_result" ;;
+    "ai-work report")           echo "report_ai_work_progress" ;;
+    "ai-work status")           echo "get_ai_work_status" ;;
     "ai-work recover")          echo "recover_ai_work_capture" ;;
     # pulse
     "pulse start")              echo "pulse_start_session" ;;

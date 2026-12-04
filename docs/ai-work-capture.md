@@ -36,6 +36,19 @@ failed at the server; a lost response may already have been recorded. Check that
 original work's server history explicitly before any manual resubmission, and keep
 its original event ID for retries. Never delete or edit receipts to unblock capture.
 
+## Report progress facts
+
+`zensu ai-work report` sends closed-vocabulary progress facts for a piece of work, one
+fact from `--kind` and its flags or up to 100 facts as JSON lines on stdin with `--batch`,
+and keeps what it could not send in a queue in the worktree's Git directory. A fact is the
+session's statement: it confirms, accepts or decides nothing, and the capture helper never
+runs the command. Run it only in the main thread, in the affected worktree, with the exact
+capture key supplied by this session's plugin and, when you name a work id, only the work id
+of this session's goal; do not borrow another conversation's key or work id. Without a work
+id it reports for the goal of the capture receipt that key names, and it reports nothing
+while capture is paused or no goal is active. `zensu ai-work status` only reads the status
+the server derives for a piece of work.
+
 
 
 ## Feature scope per work objective
