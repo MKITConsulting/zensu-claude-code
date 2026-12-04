@@ -8,6 +8,12 @@ and this plugin adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-04
+
+### Added
+
+- **session-hub**: Name the Claude account in each usage-feed record (#713)
+
 ## [1.1.1] - 2026-11-30
 
 ### Changed
