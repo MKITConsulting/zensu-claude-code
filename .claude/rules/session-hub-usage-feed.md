@@ -29,12 +29,21 @@ companion's release workflow: it refuses while the newest `vX.Y.Z` tag carries a
 `hooks/usage-feed.ts` or `hooks/usage-feed-contract.json` than the companion's working tree
 (`.claude/rules/session-hub-companion.md`).
 
-**`hooks/usage-feed-contract.json` is the Hub's contract with this module.** The Hub byte-copies
-it to its own `tests/fixtures/usage-feed-contract.json` and pins it there, the way it mirrors
+**`hooks/usage-feed-contract.json` is the Hub's contract with this module.** The Hub byte-copies it
+to its own `tests/fixtures/usage-feed-contract.json` and pins it there, the way it mirrors
 `skills/session-trail/handover-contract.json`; `test-session-hub-usage-feed.sh` U1 pins it here.
-Changing the directory, the schema version or either key list is a contract change: raise
-`usage.schemaVersion`, and the `v1` path segment with it when the layout changes, and change the
-Hub in step. U3 and U5 hold the module's constants and its two object literals to the file.
+Changing the directory, the schema version, `record` or `rateLimit` is a contract change: raise
+`usage.schemaVersion`, and the `v1` path segment with it when the layout changes, and change the Hub
+in step. A key added to `usage.optionalRecord` is not: every Session Hub release that reads the feed
+requires the keys `record` names, ignores every key it does not read, and judges a contract by its
+schema versions, `directory`, `record` and `rateLimit` alone, so it keeps reading the records. A Hub
+that reads an optional key treats its absence as a module that predates it and refuses a record
+whose value of that key has another form than the one it reads, so once a released Hub reads an
+optional key, the form of its value is part of the contract: `accountUuid` is `null` or one
+lowercase hyphenated UUID, and changing that form raises `usage.schemaVersion`, because the Hub's
+plugin check reads no optional key and would keep judging the contract supported. U3 and U5 hold the
+module's constants and its two object literals to the file; the record literal lists the `record`
+keys and then the `optionalRecord` keys, in their order.
 
 **Opt-in is the Hub's directory.** The module writes only while
 `<config root>/zensu/session-hub/v1/usage` exists as a real directory and not as a link.
@@ -47,14 +56,29 @@ and Linux. The `exists` call is not needed for correctness, because `stat` rejec
 path and the rejection is caught; it keeps the common case, a machine without the Hub, free of
 rejected calls.
 
-**What a record holds.** `schemaVersion`, `sessionId` (`$.session.id()`, a lowercase hyphenated
-UUID or nothing is written), `observedAt` (integer milliseconds of `$.clock.now()` at the moment
-the module last proved the reading new, see When it writes) and
-`rateLimits`: at most eight unique `{kind, percentUsed, resetsAt}` entries, `kind` matching
-`^[a-z][a-z0-9_]{0,31}$`, `percentUsed` finite and not negative (an exceeded spend limit passes
-100), `resetsAt` an ISO 8601 timestamp or `null`. A reading left with no valid window writes
-nothing, so every record carries at least one. U6 holds the module to the six engine calls the
-feed needs and to the two environment names, so any new `$` call fails CI until it is reviewed.
+**What a record holds.** `schemaVersion`, `sessionId` (`$.session.id()`, a lowercase hyphenated UUID
+or nothing is written), `observedAt` (integer milliseconds of `$.clock.now()` at the moment the
+module last proved the reading new, see When it writes) and `rateLimits`: at most eight unique
+`{kind, percentUsed, resetsAt}` entries, `kind` matching `^[a-z][a-z0-9_]{0,31}$`, `percentUsed`
+finite and not negative (an exceeded spend limit passes 100), `resetsAt` an ISO 8601 timestamp or
+`null`. A reading left with no valid window writes nothing, so every record carries at least one.
+The optional `accountUuid` comes last: the Claude account `CLAUDE_CODE_ACCOUNT_UUID` names, trimmed
+and lowercased, when it is one lowercase hyphenated UUID, and `null` otherwise, a read of the
+variable that the engine refuses included, so the field never costs the reading. Claude Desktop set
+that variable for the engines it started on the release checked: on 2026-12-03, 54 of 54 live
+Desktop engines on one Mac carried it, each equal to the Claude account directory of its session's
+Claude Desktop record; older releases were not checked. The one terminal session there had none. A
+process started from an engine's shell inherits the variable, so it names the account whose Claude
+Desktop the writing engine descends from, not the login that wrote the reading. The module never
+reads `oauthAccount` of `~/.claude.json`, the fallback of a terminal engine, because that file can
+name another account than the credentials the engine uses, and it reads no credential. The Hub lets
+the field only confirm the Claude account of the session's Claude Desktop record: it joins a record
+that names an account through that Desktop record only while the Desktop record names the same
+account. A record that names none, or another Claude account than its Desktop record, joins only
+through an engine of that session the Hub has seen since it started, whatever the record names, for
+as long as the session's file exists, after the engine ended too. U6 holds the module to the six
+engine calls the feed needs and to the three environment names, so any new `$` call fails CI until
+it is reviewed.
 
 **When it writes.** The module writes a reading only once it has proven it new, because a measure
 says nothing about the age of its windows. Two events prove it. The `turn.complete` hook, after
@@ -120,7 +144,10 @@ printed. A module whose `register` throws leaves the classic hooks and skills ru
 ## Tests
 
 - `tests/mods/usage-feed.test.ts` runs under `claude plugin test .`: the record's exact fields and
-  its stamp, the end of the answered turn rather than the write; nothing written without a newer
+  its stamp, the end of the answered turn rather than the write; the account a trimmed, upper-case
+  `CLAUDE_CODE_ACCOUNT_UUID` names, lowercased, and `null` without the variable and for each of
+  seven values that are not one UUID, one test each, because `mock.env` copies the map it is
+  given, and for a read of the variable that the engine denies; nothing written without a newer
   proof, a status change with no response and the first measure after a load included; a moved,
   appeared or reset window proving a reading and a window that only left proving nothing; every
   answered turn, a subagent's too, writing again at steady windows; an interrupted, failed or
@@ -134,7 +161,8 @@ printed. A module whose `register` throws leaves the classic hooks and skills ru
   never runs this file.
 - `tests/structure/test-session-hub-usage-feed.sh`, in `ciStructureTests`, reads the module as
   text: U1 contract bytes, U2 the `modules` entry, U3 constants, U4 the sibling receipt directory,
-  U5 the literals, U6 the calls and environment names, U7 the two events, U8 type-only imports, U9
+  U5 the literals, the record's `record` keys followed by its `optionalRecord` keys, U6 the calls
+  and environment names, U7 the two events, U8 type-only imports, U9
   the module test's presence, U10 one documented Claude Code minimum.
 - `claude plugin validate .` reports the hooks, calls and environment reads the engine sees.
 
