@@ -26,6 +26,8 @@ const REVIEWER = 'zensu:review-aspect'
 const PERSPECTIVES = ['correctness', 'design', 'conventions', 'bugs', 'architecture', 'tests', 'security']
 const PACKET_FIELDS = ['changed_files', 'implementation_summary', 'requirements_baseline', 'diff_summary', 'test_evidence', 'build_evidence', 'coverage_evidence', 'edit_landing_evidence']
 const MAX_PACKET_CHARS = 400000
+const MODELS = ['sonnet', 'opus', 'haiku', 'fable']
+const INHERIT = 'inherit'
 
 const FINDINGS_SCHEMA = {
   type: 'object',
@@ -98,6 +100,11 @@ function integerArg(value, label, fallback, min, max) {
   return value
 }
 
+function modelArg(value) {
+  if (value === undefined || value === null || value === INHERIT) return { name: '', ignored: false }
+  return MODELS.includes(value) ? { name: value, ignored: false } : { name: '', ignored: true }
+}
+
 function readArgs(raw) {
   let value = raw
   if (typeof value === 'string') {
@@ -130,6 +137,7 @@ function readArgs(raw) {
   for (const changed of changedFiles) {
     if (!packet.includes(changed)) fail(`args.packet does not list the changed file ${changed}`)
   }
+  const model = modelArg(value.model)
   return {
     tree,
     lenses,
@@ -138,6 +146,8 @@ function readArgs(raw) {
     ceiling,
     perLensCap: integerArg(value.perLensCap, 'perLensCap', 8, 1, MAX_LENS_CAP),
     knownDeferred: listArg(value.knownDeferred, 'knownDeferred', MAX_DEFERRED, false),
+    model: model.name,
+    modelIgnored: model.ignored,
   }
 }
 
@@ -220,6 +230,8 @@ function normalizeFinding(raw, lens) {
 }
 
 const input = readArgs(args)
+const reviewerModel = input.model === '' ? {} : { model: input.model }
+if (input.modelIgnored) log('model-ignored: args.model names no reviewer model, so no reviewer gets a model of its own')
 const agents = { started: 0, finished: 0, failed: 0 }
 const dropped = []
 const shortfall = new Map()
@@ -259,6 +271,7 @@ const finderRuns = await parallel(input.lenses.map((lens) => () => run(finderPro
   phase: 'Find',
   schema: FINDINGS_SCHEMA,
   agentType: REVIEWER,
+  ...reviewerModel,
 })))
 
 const found = []
@@ -352,6 +365,7 @@ await parallel(Array.from({ length: budgeted ? Math.min(REFUTER_WINDOW, queue.le
         phase: 'Refute',
         schema: VERDICT_SCHEMA,
         agentType: REVIEWER,
+        ...reviewerModel,
       })
   }
 }))

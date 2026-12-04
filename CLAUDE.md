@@ -83,8 +83,7 @@ Full policy, exemptions and known gaps: `.claude/rules/runtime-lineage.md`.
 
 ## Shell Portability
 
-macOS ships bash 3.2 as `/bin/bash`. Inside a command substitution `$( ... )`, write every `case` pattern with the optional leading paren, `(pattern)`.
-The bare `pattern)` form closes the substitution early on bash 3.2, and `bash -n` does not catch it. Details: `.claude/rules/bash32-command-substitution.md`.
+macOS ships bash 3.2 as `/bin/bash`. Inside a command substitution `$( ... )`, write every `case` pattern with the optional leading paren, `(pattern)`. The bare `pattern)` form closes the substitution early on bash 3.2, and `bash -n` does not catch it. Details: `.claude/rules/bash32-command-substitution.md`.
 
 ## Pull Request Workflow
 
@@ -170,6 +169,7 @@ Each entry names the section title, what it covers, and its rule file.
 - **Fix-Round Bookkeeping (`round-prepare-v1.js` + `zensu-log.sh --round-prepare`)** — the one call that audits a fix round, attributes its claims against a round-start snapshot, writes the `fixed` ledger lines and prints the re-review lists: `.claude/rules/round-prepare.md`
 - **Review Convergence (`review-ledger-v1.js` + `hooks.reviewConvergence`)** — the findings ledger, the shared severity rubric and round-aware routing of the auto-fix loop: `.claude/rules/review-convergence.md`
 - **Review Packet Gate (`review-packet-v1.js create` + `review-gate-v1.js`)** — one canonical packet per review round, the reviewer records and the consume-time refusal that needs a substantive primary judge: `.claude/rules/review-packet-gate.md`
+- **Reviewer Models (`hooks.reviewModel` + `zensu_review_model_resolve`)** — the model each reviewer role runs on: the grammar, the announced line, the model clause of the consume directives, the per-spawn observations, the terminus line and the measured host facts: `.claude/rules/review-model.md`
 - **External Review Import (`external-review-v1.js` + `post-workflow-launch.sh`)** — importing a finished workflow review on the first review, the judge's gap list and the Stop guard's workflow wait: `.claude/rules/external-review-import.md`
 - **Background Review Completion (`hooks/lib/background-review-v1.js` + `user-prompt-review-handback.sh`)** — recording the review agents the host runs in the background, claiming the consume reviewer's ticket from its hand-back or completion notification, and the Stop wait and hold: `.claude/rules/background-review-completion.md`
 - **Stop Background Wait (`hooks/lib/stop-background-wait-v1.js`)** — the explicit `ZENSU-AWAIT:` release of an armed chain's Stop while a background task runs, its measured host vocabulary, the one-time hint and the per-task bound: `.claude/rules/stop-background-wait.md`

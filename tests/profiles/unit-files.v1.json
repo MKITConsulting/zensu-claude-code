@@ -77,9 +77,9 @@
       "summary": "The evidence runner: the record schema and store, the tree fingerprint, verdict states, retention and the run directory."
     },
     {
-      "path": "tests/structure/external-review-v1.test.js", "registered": 47, "skips": {"win32": 5},
+      "path": "tests/structure/external-review-v1.test.js", "registered": 48, "skips": {"win32": 5},
       "runs": [{ "driver": "tests/structure/test-external-review-hook.sh" }],
-      "summary": "External review import: the Workflow launch record, its bounds and retention, the template staged inside the working directory, the freshness check against changed files, and the review root bound to the session's work tree with every other layout named."
+      "summary": "External review import: the Workflow launch record, its bounds and retention, the template staged inside the working directory with its optional reviewer model, the freshness check against changed files, and the review root bound to the session's work tree with every other layout named."
     },
     {
       "path": "tests/structure/finding-verify-v1.test.js", "registered": 35,
@@ -201,9 +201,9 @@
       "summary": "The superseded review-lease sweep: the ownership selector, the canonicalized repair root and the ancestor probe."
     },
     {
-      "path": "tests/structure/review-gate-v1.test.js", "registered": 42,
+      "path": "tests/structure/review-gate-v1.test.js", "registered": 49,
       "runs": [{ "driver": "tests/structure/test-review-packet.sh" }],
-      "summary": "The consume-review gate: reviewer records, background launches completed from hand-backs, name-framed hand-backs and completion notifications, canonical-packet equality, freshness and the primary-judge requirement."
+      "summary": "The consume-review gate: reviewer records, background launches completed from hand-backs, name-framed hand-backs and completion notifications, canonical-packet equality, freshness, the primary-judge requirement, and the model observations and notes of reviewer spawns."
     },
     {
       "path": "tests/structure/review-ledger-v1.test.js", "registered": 54,
@@ -211,9 +211,9 @@
       "summary": "The review findings ledger: latest-wins, generations, carried open entries and fail-open verdicts."
     },
     {
-      "path": "tests/structure/review-packet-v1.test.js", "registered": 34,
+      "path": "tests/structure/review-packet-v1.test.js", "registered": 39,
       "runs": [{ "driver": "tests/structure/test-review-packet.sh" }],
-      "summary": "The canonical review change set and the immutable per-round review packet."
+      "summary": "The canonical review change set, the immutable per-round review packet and the reviewer models it announces."
     },
     {
       "path": "tests/structure/review-round-scope-v1.test.js", "registered": 26,

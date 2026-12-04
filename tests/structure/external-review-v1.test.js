@@ -1565,3 +1565,37 @@ test('the review template keeps a pure-literal meta and no clock or random call'
   assert.match(text, /schema: RESULT_SCHEMA/);
   assert.match(text, /const RESULT_SCHEMA = 'zensu-review-result\/v1'/);
 });
+
+test('review template model: a valid args.model reaches every finder and refuter, any other value reaches none and is logged, and the result is the same', async () => {
+  const answer = (label) => {
+    if (label.startsWith('find:')) return { findings: [raw(`Race in ${label.slice('find:'.length)}`, 'CRITICAL', 'src/a.js', label.length)] };
+    return { outcome: 'real', severity: 'IMPORTANT', reasoning: 'confirmed at the cited line' };
+  };
+  const plain = await runTemplate(templateArgs(), answer);
+  const labels = plain.calls.map((call) => call.options.label);
+  assert.ok(labels.some((label) => label.startsWith('find:')) && labels.some((label) => label.startsWith('refute:')), labels.join(','));
+  assert.ok(plain.calls.every((call) => !Object.prototype.hasOwnProperty.call(call.options, 'model')));
+  assert.deepEqual(plain.logs.filter((line) => line.startsWith('model-ignored:')), []);
+  for (const model of ['sonnet', 'opus', 'haiku', 'fable']) {
+    const run = await runTemplate(templateArgs({ model }), answer);
+    assert.deepEqual(run.calls.map((call) => call.options.label), labels, model);
+    assert.ok(run.calls.every((call) => call.options.model === model && call.options.agentType === 'zensu:review-aspect'), model);
+    assert.equal(xr.validateReviewResult(run.result), null, model);
+    assert.deepEqual(run.result, plain.result, model);
+    assert.deepEqual(run.logs.filter((line) => line.startsWith('model-ignored:')), [], model);
+  }
+  for (const model of ['inherit', null, undefined]) {
+    const run = await runTemplate(templateArgs({ model }), answer);
+    assert.ok(run.calls.every((call) => !Object.prototype.hasOwnProperty.call(call.options, 'model')), String(model));
+    assert.deepEqual(run.logs.filter((line) => line.startsWith('model-ignored:')), [], String(model));
+    assert.deepEqual(run.result, plain.result, String(model));
+  }
+  for (const model of ['gpt', 'Sonnet', '', 'claude-opus-5-5', 5, ['sonnet'], { name: 'sonnet' }]) {
+    const run = await runTemplate(templateArgs({ model }), answer);
+    assert.ok(run.calls.every((call) => !Object.prototype.hasOwnProperty.call(call.options, 'model')), JSON.stringify(model));
+    assert.deepEqual(run.logs.filter((line) => line.startsWith('model-ignored:')),
+      ['model-ignored: args.model names no reviewer model, so no reviewer gets a model of its own'], JSON.stringify(model));
+    assert.equal(xr.validateReviewResult(run.result), null, JSON.stringify(model));
+    assert.deepEqual(run.result, plain.result, JSON.stringify(model));
+  }
+});
