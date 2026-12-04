@@ -28,7 +28,7 @@ if ! command -v node >/dev/null 2>&1; then
   report; exit 1
 fi
 
-WANT_CONTRACT='{"schemaVersion":1,"usage":{"directory":"zensu/session-hub/v1/usage","schemaVersion":1,"record":["schemaVersion","sessionId","observedAt","rateLimits"],"rateLimit":["kind","percentUsed","resetsAt"]}}'
+WANT_CONTRACT='{"schemaVersion":1,"usage":{"directory":"zensu/session-hub/v1/usage","schemaVersion":1,"record":["schemaVersion","sessionId","observedAt","rateLimits"],"optionalRecord":["accountUuid"],"rateLimit":["kind","percentUsed","resetsAt"]}}'
 GOT_CONTRACT="$(cat "$CONTRACT" 2>/dev/null)"
 GOT_BYTES="$(wc -c < "$CONTRACT" 2>/dev/null | tr -d ' ')"
 if [ "$GOT_CONTRACT" = "$WANT_CONTRACT" ] && [ "$GOT_BYTES" = "$(( ${#WANT_CONTRACT} + 1 ))" ]; then
@@ -69,10 +69,10 @@ SOURCE_FACTS="$(node -e '
   const facts = {
     constants: version !== null && Number(version) === contract.usage.schemaVersion && directory === contract.usage.directory,
     sibling: path.posix.dirname(contract.usage.directory) === path.posix.dirname(handover.receipts.directory),
-    record: JSON.stringify(record) === JSON.stringify(contract.usage.record),
+    record: Array.isArray(contract.usage.optionalRecord) && JSON.stringify(record) === JSON.stringify([...contract.usage.record, ...contract.usage.optionalRecord]),
     reading: JSON.stringify(reading) === JSON.stringify(contract.usage.rateLimit),
     calls: JSON.stringify(calls) === JSON.stringify(["clock.now", "env.get", "fs.exists", "fs.stat", "fs.write", "session.id"]),
-    env: JSON.stringify(envNames) === JSON.stringify(["CLAUDE_CONFIG_DIR", "HOME"]),
+    env: JSON.stringify(envNames) === JSON.stringify(["CLAUDE_CODE_ACCOUNT_UUID", "CLAUDE_CONFIG_DIR", "HOME"]),
     events: JSON.stringify(events) === JSON.stringify(["turn.complete", "session.measure"]),
     imports: imports.length > 0 && imports.every((line) => /^import type \{[^}]+\} from \x27claude-code\x27$/.test(line)),
   };
@@ -85,10 +85,10 @@ DETAIL="$(printf '%s\n' "$SOURCE_FACTS" | sed -n 's/^detail=//p')"
 check "U3 the module's SCHEMA_VERSION and USAGE_DIRECTORY equal the contract" "$(fact constants)"
 check "U4 the usage directory is a sibling of the session-trail receipt directory" "$(fact sibling)"
 [ "$(fact record)" = PASS ] && [ "$(fact reading)" = PASS ] \
-  && check "U5 the record and each rate-limit reading name exactly the contract's keys, in its order" PASS \
+  && check "U5 the record names the contract's record keys and then its optional keys, and each rate-limit reading names exactly its keys, in their order" PASS \
   || check "U5 the record or reading literal differs from the contract: ${DETAIL:-<unreadable>}" FAIL
 [ "$(fact calls)" = PASS ] && [ "$(fact env)" = PASS ] \
-  && check "U6 the module reaches only the clock, CLAUDE_CONFIG_DIR and HOME, three fs calls, and the session id" PASS \
+  && check "U6 the module reaches only the clock, CLAUDE_CONFIG_DIR, HOME and CLAUDE_CODE_ACCOUNT_UUID, three fs calls, and the session id" PASS \
   || check "U6 the module reaches more of the engine than the feed needs: ${DETAIL:-<unreadable>}" FAIL
 check "U7 the module hooks turn.complete and session.measure alone, so no hook sits on the model's stream and session.start writes nothing" "$(fact events)"
 check "U8 the module imports nothing but types from claude-code" "$(fact imports)"

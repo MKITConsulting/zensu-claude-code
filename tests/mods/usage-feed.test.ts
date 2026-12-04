@@ -4,6 +4,7 @@ import type { FsStat, On, SessionRateLimit, TurnCompleteInput, TurnUsage, UsageU
 
 const SESSION = '0f8fad5b-d9cb-469f-a165-70867728950e'
 const CLEARED = '7c9e6679-7425-40de-944b-e07fc1f90ae7'
+const ACCOUNT = '3f2c8a51-6d4e-4b7a-9c1e-2a5b7d9e0f13'
 const HOME = '/Users/hub-user'
 const USAGE = `${HOME}/.claude/zensu/session-hub/v1/usage`
 const NOW = 1760792400000
@@ -29,7 +30,7 @@ type State = {
   failWrite: boolean
 }
 
-function world(on: On, env: Record<string, string> = { HOME }): { writes: Write[]; state: State; clock: MockClock } {
+function world(on: On, env: Record<string, string> = { HOME }, deniedEnv?: string): { writes: Write[]; state: State; clock: MockClock } {
   const writes: Write[] = []
   const state: State = {
     sessionId: SESSION,
@@ -37,7 +38,8 @@ function world(on: On, env: Record<string, string> = { HOME }): { writes: Write[
     paths: new Map([[USAGE, DIRECTORY]]),
     failWrite: false,
   }
-  mock.env(on, env)
+  if (deniedEnv === undefined) mock.env(on, env)
+  else on('env.get', ($, e) => (e.name === deniedEnv ? { deny: `EPERM: ${e.name}` } : { value: env[e.name] }))
   const clock = mock.clock(on, { now: NOW })
   on('session.id', () => ({ value: state.sessionId }))
   on('session.usage', () => ({
@@ -87,9 +89,35 @@ describe('usage feed', () => {
     expect(writes[0]?.path).toBe(`${USAGE}/${SESSION}.json`)
     expect(writes[0]?.text).toEndWith('\n')
     const record = JSON.parse(writes[0]?.text ?? '')
-    expect(Object.keys(record)).toEqual(['schemaVersion', 'sessionId', 'observedAt', 'rateLimits'])
-    expect(record).toEqual({ schemaVersion: 1, sessionId: SESSION, observedAt: NOW, rateLimits: [FIVE_HOUR, SEVEN_DAY] })
+    expect(Object.keys(record)).toEqual(['schemaVersion', 'sessionId', 'observedAt', 'rateLimits', 'accountUuid'])
+    expect(record).toEqual({ schemaVersion: 1, sessionId: SESSION, observedAt: NOW, rateLimits: [FIVE_HOUR, SEVEN_DAY], accountUuid: null })
     for (const limit of record.rateLimits) expect(Object.keys(limit)).toEqual(['kind', 'percentUsed', 'resetsAt'])
+  })
+
+  test('the record names the Claude account that CLAUDE_CODE_ACCOUNT_UUID names, trimmed and lowercased', async ($, on) => {
+    const { writes } = world(on, { HOME, CLAUDE_CODE_ACCOUNT_UUID: ` ${ACCOUNT.toUpperCase()}\n` })
+    await complete($)
+    await measure($, ['cost'])
+    expect(writes).toHaveLength(1)
+    const record = JSON.parse(writes[0]?.text ?? '')
+    expect(Object.keys(record)).toEqual(['schemaVersion', 'sessionId', 'observedAt', 'rateLimits', 'accountUuid'])
+    expect(record.accountUuid).toBe(ACCOUNT)
+  })
+
+  for (const value of [`{${ACCOUNT}}`, ACCOUNT.split('-').join(''), `${ACCOUNT} ${ACCOUNT}`, `${ACCOUNT}0`, `urn:uuid:${ACCOUNT}`, '   ', '']) {
+    test(`a CLAUDE_CODE_ACCOUNT_UUID of ${JSON.stringify(value)} names no account`, async ($, on) => {
+      const { writes } = world(on, { HOME, CLAUDE_CODE_ACCOUNT_UUID: value })
+      await complete($)
+      await measure($, ['cost'])
+      expect(writes.map(write => JSON.parse(write.text).accountUuid)).toEqual([null])
+    })
+  }
+
+  test('a read of CLAUDE_CODE_ACCOUNT_UUID the engine denies still writes the reading, naming no account', async ($, on) => {
+    const { writes } = world(on, { HOME }, 'CLAUDE_CODE_ACCOUNT_UUID')
+    await complete($)
+    await measure($, ['cost'])
+    expect(writes.map(write => JSON.parse(write.text).accountUuid)).toEqual([null])
   })
 
   test('session.start writes nothing, because an idle engine still holds its last response', async ($, on) => {
