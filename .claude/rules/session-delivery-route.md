@@ -436,11 +436,12 @@ that stops the worker during a lineage read caches no answer, and leaves a hung 
 until its watchdog stops it at the lineage budget and then exits (`L72`). A resolver that answers
 after the deadline exits on its own, while its watchdog, orphaned before the worker could stop it,
 sleeps out the budget and then exits (`L72b`). Its last act is the kill it was started for, aimed at
-a group that no longer exists. That kill names the group alone, because the resolver led it when it
-started (`.claude/rules/stop-latency.md` §"One supervisor", "Every kill"): should the system reuse
-that process ID within those seconds, only a process that leads a group of that ID gets the signal,
-a residual no check covers. The supervisor's abort
-traps reach the lineage read as well: a SIGTERM, SIGINT or SIGHUP to the shell that supervises it
+a resolver that is gone. In `group` mode that kill names the group alone, because the resolver led
+it when it started (`.claude/rules/stop-latency.md` §"One supervisor", "Every kill"): should the
+system reuse that process ID within those seconds, only a process that leads a group of that ID
+gets the signal. In `pid` mode, which the owner takes where its group probe fails, the kill names
+the bare pid, so a process that reused that ID gets it. No check covers either residual.
+The supervisor's abort traps reach the lineage read as well: a SIGTERM, SIGINT or SIGHUP to the shell that supervises it
 stops the resolver's and the watchdog's groups at once and exits 143, 130 or 129 (`L72c`). The
 reminder's deadline stops that shell with a SIGKILL, which runs no trap, so the two cases above keep
 their resolver and watchdog. The reserve places that budget before the deadline, and the watchdog
@@ -636,7 +637,7 @@ route: a route change moves only the field, and every shape of the reminder carr
   processes through a `node` shim on `PATH`. It skips on native Windows, where the store layout
   it builds is unverified, and carries no native-Windows marker, so
   `windows-native-structure.v1.json` does not list it. It has no `ci-shard-weights.v1.json`
-  figure yet; take one from its first green CI run. Its budget block (`L59` to `L72d`) classifies
+  figure yet; take one from its first green CI run. Its budget block (`L59` to `L72e`) classifies
   every `node` child through a second shim by literals it shares with the code: the inline
   `core.readContext({ recordsDir, sessionId: key })` of `zensu_resolve_project_dir`, the
   resolver's file name, `ZENSU_DIRECTIVE_PLACEHOLDERS` of the substitution,
@@ -649,7 +650,10 @@ route: a route change moves only the field, and every shape of the reminder carr
   hook-level fallback cases run side by side, and so do the two lineage cases, which wait about 12 s;
   `L72c` stops a supervised lineage read with a SIGTERM, a SIGINT and a SIGHUP, each through a
   `perl` wrapper that restores the SIGINT a background job starts with ignored, and waits for no
-  budget; `L72d` hides the supervisor and requires 124 at once with no resolver started.
+  budget; `L72d` hides the supervisor and requires 124 at once with no resolver started; `L72e`
+  copies the library beside a missing, a symlinked and a regular `zensu-supervise.sh`, and requires
+  the first two to load no supervisor through the library's own guarded source and to answer 124 at
+  once with no resolver started, and the third to load it.
 - The time budget: `hooks/lib/zensu-prompt-deadline.sh` (the clamp, `zensu_prompt_supervise`,
   the deadline action `_zensu_prompt_deadline_action` with the globals `_ZENSU_PROMPT_FALLBACK` and
   `_ZENSU_PROMPT_DEADLINE` that carry its fallback and deadline, the worker entry,

@@ -2477,4 +2477,35 @@ LD_TOOK=$((SECONDS - LD_T0))
   || check "L72d lineage read without the supervisor (rc=$LD_RC resolver=$([ -e "$LD_DIR/sleep.120" ] && echo started || echo none) took=${LD_TOOK}s)" FAIL
 [ -e "$LD_DIR/sleep.120" ] && pd_reap "$(cat "$LD_DIR/sleep.120" 2>/dev/null)" sleep
 
+LG_DIR="$PD/lineage-owner-guard"
+for lg_variant in missing linked regular; do
+  mkdir -p "$LG_DIR/$lg_variant" "$LG_DIR/mark-$lg_variant"
+  cp "$LINKED_LIB" "$LG_DIR/$lg_variant/"
+done
+cp "$PLUGIN_DIR/hooks/lib/zensu-supervise.sh" "$LG_DIR/regular/"
+LG_VARIANTS="missing regular"
+ln -s "$PLUGIN_DIR/hooks/lib/zensu-supervise.sh" "$LG_DIR/linked/zensu-supervise.sh" 2>/dev/null \
+  && [ -L "$LG_DIR/linked/zensu-supervise.sh" ] && LG_VARIANTS="missing linked regular"
+LG_OUT=""
+LG_WANT=""
+LG_T0=$SECONDS
+for lg_variant in $LG_VARIANTS; do
+  LG_OUT="$LG_OUT $lg_variant:$(MARK_DIR="$LG_DIR/mark-$lg_variant" ZT_HANG=resolver ZT_HANG_FOR=120 PATH="$PD/shim:$BSHIM:$PATH" \
+    bash -c 'source "$0"; source "$1"; source "$2/zensu-linked-session.sh"
+      if declare -F zensu_supervise >/dev/null 2>&1; then printf loaded; exit 0; fi
+      _zensu_linked_session_answer "$3" owner-guard-probe 5 >/dev/null; printf "absent,%s" "$?"' \
+    "$CONFIG_LIB" "$PLUGIN_DIR/hooks/lib/zensu-marker-write.sh" "$LG_DIR/$lg_variant" "$WT" 2>/dev/null)"
+  if [ "$lg_variant" = regular ]; then LG_WANT="$LG_WANT regular:loaded"; else LG_WANT="$LG_WANT $lg_variant:absent,124"; fi
+done
+LG_TOOK=$((SECONDS - LG_T0))
+LG_STARTED="$(ls "$LG_DIR"/mark-*/sleep.120 2>/dev/null | wc -l | tr -d ' ')"
+LG_SCOPE="missing or a symlink"
+[ "$LG_VARIANTS" = "missing regular" ] && LG_SCOPE="missing"
+{ [ "$LG_OUT" = "$LG_WANT" ] && [ "$LG_STARTED" = 0 ] && [ "$LG_TOOK" -lt 5 ]; } \
+  && check "L72e a copy of the lineage library whose zensu-supervise.sh is $LG_SCOPE loads no supervisor through its own guarded source, and its budgeted read answers 124 at once with no resolver started, while a copy beside a regular zensu-supervise.sh loads it" PASS \
+  || check "L72e guarded owner source of the lineage library (got '$LG_OUT' want '$LG_WANT' resolvers=$LG_STARTED took=${LG_TOOK}s)" FAIL
+[ "$LG_VARIANTS" = "missing regular" ] \
+  && check "L72e a copy of the lineage library beside a symlinked zensu-supervise.sh (this host cannot create a symlink)" SKIP
+for lg_mark in "$LG_DIR"/mark-*/sleep.120; do [ -e "$lg_mark" ] && pd_reap "$(cat "$lg_mark" 2>/dev/null)" sleep; done
+
 finish

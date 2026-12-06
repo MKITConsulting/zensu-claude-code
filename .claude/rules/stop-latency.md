@@ -62,17 +62,18 @@ the early exit releases past it.
 process-group supervisor in `hooks/lib/zensu-supervise.sh` (§"One supervisor" below): the worker
 runs in its own process group (`set -m`), with stdin, stdout and stderr in a private `mktemp -d`
 directory. The watchdog is a second job in a process group of its own: at the deadline it marks the
-directory and sends `SIGKILL` to the worker's group. A decision already written is forwarded and stands; otherwise
-the Stop is RELEASED with a stderr notice, and the supervisor writes the same text as a
-`systemMessage` because the worker's stdout file is empty. `SIGTERM`, `SIGINT` or `SIGHUP` to
-the supervisor kills both groups at once.
+directory and sends `SIGKILL` to the worker's group, or to its bare pid in `pid` mode. A decision
+already written is forwarded and stands; otherwise the Stop is RELEASED with a stderr notice, and
+the supervisor writes the same text as a `systemMessage` because the worker's stdout file is empty.
+`SIGTERM`, `SIGINT` or `SIGHUP` to the supervisor kills both groups at once.
 
 - **Neither group is the host's, and that is what keeps the bound.** A hook shares the Claude
   Code CLI's process group, and the host can reap that group. When the
   supervisor dies that way, the watchdog outlives it, kills the worker at the deadline and
-  removes the directory. Every kill names a job leader's own group (`kill -- -<leader>`), and the
-  bare pid only where the job led no group of its own when it started; nothing here may ever use
-  `kill 0`, which from a shared group
+  removes the directory. A kill of the worker, the watchdog's included, names its group
+  (`kill -- -<leader>`) when the worker led a group of its own at its start, and its bare pid
+  otherwise; the supervisor's kill of the watchdog carries no mode, so it tries the watchdog's group
+  and falls back to its bare pid. Nothing here may ever use `kill 0`, which from a shared group
   would kill the host.
 - Worker output goes to files, never to the host's pipes, so a surviving grandchild cannot hold
   them open. A kill mid-lease is safe: `artifactIsStale` treats a dead owner as stale at once.
@@ -123,8 +124,9 @@ shape, and each caller hands it the two things that differ: its bound and its de
   after the start the owner records whether the worker leads a group of its own (`kill -0 -- -<pid>`):
   in `group` mode every kill of the worker names its group only, so a watchdog that fires after the
   worker was reaped signals a process that reused the ID only when that process leads a group of
-  that ID; in `pid` mode, where the job led no group, it kills the bare pid. A kill without a mode,
-  which the watchdog's own kill uses, tries the group and falls back to the bare pid.
+  that ID; in `pid` mode, which it takes where that probe fails, it kills the bare pid. A kill
+  without a mode, which the supervisor's kill of the watchdog uses, after the worker returned and
+  in the cleanup, tries the group and falls back to the bare pid.
 - **What it refuses.** Fewer than four arguments, and a non-empty WORK other than the directory the
   last `zensu_supervise_files` made, a symlink or a missing directory, return 1 before anything
   starts: never 2, which a Stop or prompt hook reads as blocking, and never a removal of a directory
@@ -140,12 +142,30 @@ shape, and each caller hands it the two things that differ: its bound and its de
   `deferred`. An action receives only the directory; whatever else it needs travels in its library's
   globals, set right before the call (`_ZENSU_STOP_DEADLINE`, `_ZENSU_PROMPT_FALLBACK`,
   `_ZENSU_PROMPT_DEADLINE`).
-- **One fix site.** A change to a kill, its Git Bash fallback, the cleanup or the abort traps is made
-  once. `L28b` here fails when another file under `hooks/` turns job control on in any spelling
-  (`set -m`, a `set` flag group holding `m`, `set -o monitor`) or sends a kill to a negative pid, or
-  when one of the three callers stops handing `zensu_supervise` its action outside a comment. `L28c`
-  pins the owner's kills, refusals, action arguments and forwarder status, and `L28d` the two
-  deadline libraries when the owner is missing or a symlink.
+- **One fix site.** A change to a kill, its `pid` mode, the cleanup or the abort traps is made
+  once. `L28b` here fails when another file under `hooks/` turns job control on (a `set` flag group
+  holding `m`, or `-o monitor`, after any other `set` flags, or a `shopt` line naming `monitor`) or
+  sends a group kill (a negative pid after a signal flag, quoted or not, after `-s` or `-n` with
+  its value or after `--`, in a later operand too, or in a later operand of a `kill` without a
+  flag; a jobspec; `pkill -g` or `--pgroup`; `killall -g` or `--process-group`), when any file
+  under `hooks/`, the owner included, sends a kill to pid 0 (`0` in any operand, `-0` after the
+  first word), or when one of the three callers stops handing `zensu_supervise` its action outside
+  a comment. The kill shapes share one operand walk (`SHAPE_LEAD`). Its probe holds 29 such
+  spellings and 7 kills of pid 0, with 15 and 4 near misses, among them a positive pid after `--`,
+  a signal number as the first argument, `kill -s 0`, `set +eo monitor` and `pkill -f`, and counts
+  each set apart. The census is a pattern match over these shapes, not a shell parser: a spelling
+  it does not list passes it, among them one through a variable or `eval`, a job-control flag on
+  an interpreter line (`bash -m`), and a kill outside shell syntax. The one such kill under
+  `hooks/` is `killGroup` in `hooks/lib/evidence-run-v1.js`, whose
+  `process.kill(-child.pid, signal)` makes the evidence runner a process-group owner of its own
+  that no census here covers. `L28c` pins the owner's
+  kills, its refusals (a short call, and a WORK that is a directory it did not make, the directory
+  it made but since removed, a regular file at that path, or a symlink to a directory, where the
+  foreign directory and the link target each hold the `in` file the worker reads as its stdin, and
+  each refusal leaves the directory name set and removes nothing), its action arguments and its
+  forwarder status. `L28d` covers the two deadline libraries when the owner is missing or a
+  symlink, and `L72e` in `tests/structure/test-linked-session-route.sh` the lineage library in the
+  same two cases, beside a copy that loads a regular owner.
 - **No new process.** The owner starts what the copies started: the directory, the worker, the
   watchdog and its `sleep` for the two hook supervisors, and the resolver, the watchdog and its
   `sleep` for the lineage read; the mode check is the `kill` builtin. The forwarder skips `cat` for an
@@ -153,8 +173,8 @@ shape, and each caller hands it the two things that differ: its bound and its de
   sources the owner from its own directory by parameter expansion, with no subshell, and only when it
   is a regular file and no symlink, as the hooks load the deadline libraries. When the owner did not
   load, the Stop hook and the reminder run unsupervised, as they do without their deadline library,
-  and a budgeted lineage read answers `deferred` without starting the resolver (`L28d`, `L72d` in
-  `tests/structure/test-linked-session-route.sh`).
+  and a budgeted lineage read answers `deferred` without starting the resolver (`L28d`; `L72d` and
+  `L72e` in `tests/structure/test-linked-session-route.sh`).
 - **Three differences from the former copies, all deliberate.** The Stop supervisor now waits on its
   worker with stderr discarded, as the reminder's did, so a deadline kill no longer adds bash's
   `line N: <pid> Killed: 9 …` job notice to this hook's stderr (measured on `/bin/bash` 3.2.57;
@@ -412,26 +432,28 @@ inside the stop-budget and handoff critical sections are not fully judged.
   its own, only this hook's deadline; where one exists, a child that misses its 5 s under heavy
   load prints nothing, and that Stop counts against the stage budget.
 - The memo and the shortcut were measured on macOS (bash 3.2.57) and on Linux (bash 5.2.15, in a
-  container). Git Bash is unverified. The symlink checks `L13`, `L17d`, `L43`, `L48`, `L50`, `L51`
-  and `L52` make their links through Node, never with `ln -s`, which Git Bash satisfies with a
-  copy; the suite generates both helpers before `L13`. `L13`, `L17d`, `L43`, `L50`, `L51` and
-  `L52` link a directory with `make_directory_symlink`: a junction on win32, a directory symlink
+  container). Git Bash is unverified. The symlink checks `L13`, `L17d`, `L28c`, `L43`, `L48`, `L50`,
+  `L51` and `L52` make their links through Node, never with `ln -s`, which Git Bash satisfies with a
+  copy; the suite generates both helpers before `L13`. `L13`, `L17d`, `L28c`, `L43`, `L50`, `L51`
+  and `L52` link a directory with `make_directory_symlink`: a junction on win32, a directory symlink
   elsewhere. `L13` uses it for the Autopilot sentinel too, a file leaf, because a junction needs
   no privilege, and the probe's `leafSafe` and `_tdd_paths_safe` both refuse any link before they
   look at its type. Its target does not exist: libuv's `fs__create_junction` never reads a
   junction's target, and `lstat` classifies the junction from its reparse data alone. `L48` links
   the session record, a file, which a junction cannot do. It uses `make_file_symlink`, a native
   file symlink, which Windows creates only for an elevated token or in Developer Mode, so `L48`
-  keeps its skip arm. Each of the seven checks skips only when its helper fails, never on what
-  `[ -L ]` reports: `L13`, `L17d` and `L50` read the helper's exit status, `L43`, `L48` and `L51`
-  read exit code 5 of the memo driver, and `L52` reads the `.unlinked` marker of
+  keeps its skip arm. Each of the eight checks skips only when its helper fails, never on what
+  `[ -L ]` reports: `L13`, `L17d`, `L28c` and `L50` read the helper's exit status, `L43`, `L48`
+  and `L51` read exit code 5 of the memo driver, and `L52` reads the `.unlinked` marker of
   `swap-after-root.sh`. `L17d` depends on that: its state directory is moved aside before the
   link is made, and a missing state directory answers `busy` too. It removes the link with
   `rm -f`, which relies on Git Bash counting a junction as a symbolic link, as the msys2
   runtime's `check_reparse_point_target` does; if it does not, the state directory stays
-  unrestored and the control `L17e` fails. The suite is excluded from the blocking Windows shards
-  in `tests/profiles/windows-native-structure.v1.json` and runs in the weekly Windows Safety
-  workflow through `ciStructureTests`.
+  unrestored and the control `L17e` fails. The symlink case of `L28c` relies on the same count:
+  a junction that `[ -L ]` does not report reaches the owner as a directory it may run a worker
+  in, so the case fails on Windows instead of skipping. The suite is excluded from the blocking
+  Windows shards in `tests/profiles/windows-native-structure.v1.json` and runs in the weekly
+  Windows Safety workflow through `ciStructureTests`.
 - The early exit's wall time is dominated by two runtime-digest computations (bind and resolve).
 - Under extreme local load a suite that drives the full Stop path can FAIL at the deadline
   instead of passing slowly; the release notice in its stderr names the cause. Measured at
@@ -445,7 +467,12 @@ inside the stop-budget and handoff critical sections are not fully judged.
   `windows-shard-1` one of them was released mid-transfer (run 36724193854): the claim's lease
   was renewed, and the block decision was never written. A release whose decision was never
   written reads as `allow`, which such a check cannot tell apart from a protocol defect.
-- On Git Bash the process-group kill is unverified; its fallback kills only the worker pid.
+- On Git Bash the process-group kill is unverified. Where the owner's group probe
+  (`kill -0 -- -<pid>`) fails there, the owner runs in `pid` mode and kills only the worker's pid,
+  so the worker's own children outlive a deadline, and a watchdog that outlived its supervisor and
+  fires after the worker exited sends its kill to whatever process has since reused that pid
+  (`.claude/rules/session-delivery-route.md` §"The reminder's time budget" names the lineage case).
+  No check covers either.
 
 **Version: `patch`.** No schema field, no strict key set, no hook added, removed or renamed, no
 matcher change, no `permissionDecision`; the knob is an environment variable, not a config key.

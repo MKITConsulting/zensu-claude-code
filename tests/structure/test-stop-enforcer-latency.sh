@@ -551,23 +551,47 @@ else
   check "L28 hung children still alive: $HUNG_ALIVE (recorded: $(wc -l <"$WORK/hang-pids" | tr -d ' '))" FAIL
 fi
 
-SHAPE_JOB_CONTROL='(^|[^[:alnum:]_])set[[:space:]]+(-[[:alpha:]]*m[[:alpha:]]*|-o[[:space:]]+monitor)([^[:alnum:]_]|$)'
-SHAPE_GROUP_KILL='kill[[:space:]]+(-s[[:space:]]+[[:alnum:]]+|-[[:alnum:]]+|--)[[:space:]]+"?-'
-SHAPE_FILES="$(cd "$PLUGIN_DIR" && grep -rlE -e "$SHAPE_JOB_CONTROL" -e "$SHAPE_GROUP_KILL" hooks 2>/dev/null | sort | tr '\n' ' ')"
-SHAPE_PROBE="$(printf '%s\n' 'set -m' 'set -um 2>/dev/null' 'set -o monitor' 'kill -KILL -- "-$p"' 'kill -9 -- -"$p"' \
-  'kill -s KILL -- -$p' 'kill -KILL -"$p"' 'set +m' 'set -euo pipefail' 'kill -KILL "$p"' 'kill -0 "$p"' \
-  | grep -cE -e "$SHAPE_JOB_CONTROL" -e "$SHAPE_GROUP_KILL")"
+SHAPE_JOB_CONTROL='(^|[^[:alnum:]_])set([[:space:]]+([-+][[:alnum:]]+|[-+][[:alpha:]]*o[[:space:]]+[[:alnum:]]+))*[[:space:]]+(-[[:alpha:]]*m[[:alpha:]]*|-[[:alpha:]]*o[[:space:]]+monitor)([^[:alnum:]_]|$)'
+SHAPE_SHOPT_MONITOR='(^|[^[:alnum:]_])shopt([[:space:]]+[^[:space:];&|]+)*[[:space:]]+monitor([^[:alnum:]_]|$)'
+SHAPE_FLAG='("?(-s|-n)"?[[:space:]]+[^[:space:]]+|"?-(["$[:alnum:]][^[:space:]]+|[^sn[:space:]"$]))'
+SHAPE_WORD='[^-[:space:];&|][^[:space:];&|]*'
+SHAPE_LEAD='(('"$SHAPE_FLAG"'[[:space:]]+(--[[:space:]]+)?|--[[:space:]]+)('"$SHAPE_WORD"'[[:space:]]+)*|('"$SHAPE_WORD"'[[:space:]]+)+)'
+SHAPE_GROUP_KILL='(^|[^[:alnum:]_])kill[[:space:]]+'"$SHAPE_LEAD"'"?-["$[:digit:]]'
+SHAPE_JOBSPEC_KILL='(^|[^[:alnum:]_])kill([[:space:]]+[^[:space:];&|]+)*[[:space:]]+"?%'
+SHAPE_GROUP_TOOL='(^|[^[:alnum:]_])(pkill([[:space:]]+[^[:space:];&|]+)*[[:space:]]+(-g|--pgroup)|killall([[:space:]]+[^[:space:];&|]+)*[[:space:]]+(-g|--process-group))'
+SHAPE_ZERO_KILL='(^|[^[:alnum:]_])kill[[:space:]]+('"$SHAPE_LEAD"'"?-?|"?)0"?([^[:alnum:]_]|$)'
+SHAPE_FILES="$(cd "$PLUGIN_DIR" && grep -rlE -e "$SHAPE_JOB_CONTROL" -e "$SHAPE_SHOPT_MONITOR" -e "$SHAPE_GROUP_KILL" \
+  -e "$SHAPE_JOBSPEC_KILL" -e "$SHAPE_GROUP_TOOL" hooks 2>/dev/null | sort | tr '\n' ' ')"
+SHAPE_ZERO_FILES="$(cd "$PLUGIN_DIR" && grep -rlE -e "$SHAPE_ZERO_KILL" hooks 2>/dev/null | sort | tr '\n' ' ')"
+SHAPE_HITS="$(printf '%s\n' 'set -m' 'set -um 2>/dev/null' 'set -o monitor' 'set -e -m' 'set -o errexit -o monitor' \
+  'set -euo pipefail -m' 'set -uo pipefail -o monitor' 'set -eo monitor' 'shopt -so monitor' 'shopt -s -o monitor' \
+  'kill -KILL -- "-$p"' 'kill -9 -- -"$p"' 'kill -s KILL -- -$p' 'kill -KILL -"$p"' 'kill -n 9 -- -"$p"' \
+  'kill -s "$sig" -- -"$p"' 'kill -- -$p' 'kill -"$sig" -- -"$p"' 'kill -KILL "$a" -"$b"' 'kill -KILL -- "$a" "-$b"' \
+  'kill "-$sig" -- "-$p"' 'kill "-$sig" "-$p"' 'kill "$a" -"$b"' 'kill -KILL %1' 'kill %%' 'pkill -g "$p"' \
+  'pkill --pgroup "$p"' 'killall -g x' 'killall --process-group x' \
+  | grep -cE -e "$SHAPE_JOB_CONTROL" -e "$SHAPE_SHOPT_MONITOR" -e "$SHAPE_GROUP_KILL" -e "$SHAPE_JOBSPEC_KILL" \
+    -e "$SHAPE_GROUP_TOOL")"
+SHAPE_MISSES="$(printf '%s\n' 'set +m' 'set -euo pipefail' 'set +eo monitor' 'set -- -m' 'shopt -s nullglob' \
+  'kill -KILL "$p"' 'kill -0 "$p"' 'kill -9 "$p"' 'kill -TERM -- "$p"' 'kill -KILL "$a" "$b"' 'pkill -9 -f x' \
+  'kill "$p"' 'kill "-$sig" "$p"' 'kill -s 0 "$p"' 'killall -9 x' \
+  | grep -cE -e "$SHAPE_JOB_CONTROL" -e "$SHAPE_SHOPT_MONITOR" -e "$SHAPE_GROUP_KILL" -e "$SHAPE_JOBSPEC_KILL" \
+    -e "$SHAPE_GROUP_TOOL" -e "$SHAPE_ZERO_KILL")"
+SHAPE_ZERO_HITS="$(printf '%s\n' 'kill 0' 'kill -KILL 0' 'kill -s TERM 0' 'kill -- 0' 'kill -KILL "$p" 0' 'kill "-$sig" 0' \
+  'kill -KILL -- -0' | grep -cE -e "$SHAPE_ZERO_KILL")"
+SHAPE_ZERO_MISSES="$(printf '%s\n' 'kill -0 "$p"' 'kill -0 -- "-$p"' 'kill -KILL -- "-$p"' \
+  'kill -0 "$p" 2>/dev/null || return 0' | grep -cE -e "$SHAPE_ZERO_KILL")"
 SUPERVISED_BY=""
 for pair in "zensu-stop-deadline.sh:_zensu_stop_deadline_action" "zensu-prompt-deadline.sh:_zensu_prompt_deadline_action" \
     "zensu-linked-session.sh:_zensu_linked_session_deadline_action"; do
   grep -vE '^[[:space:]]*#' "$PLUGIN_DIR/hooks/lib/${pair%%:*}" | grep -qE "zensu_supervise ${pair#*:} " \
     && SUPERVISED_BY="$SUPERVISED_BY ${pair%%:*}"
 done
-if [ "$SHAPE_FILES" = "hooks/lib/zensu-supervise.sh " ] && [ "$SHAPE_PROBE" = 7 ] \
+if [ "$SHAPE_FILES" = "hooks/lib/zensu-supervise.sh " ] && [ -z "$SHAPE_ZERO_FILES" ] && [ "$SHAPE_HITS" = 29 ] \
+    && [ "$SHAPE_MISSES" = 0 ] && [ "$SHAPE_ZERO_HITS" = 7 ] && [ "$SHAPE_ZERO_MISSES" = 0 ] \
     && [ "$SUPERVISED_BY" = " zensu-stop-deadline.sh zensu-prompt-deadline.sh zensu-linked-session.sh" ]; then
-  check "L28b the process-group supervisor is spelled once under hooks/, in hooks/lib/zensu-supervise.sh: no other file turns job control on in any spelling or sends a kill to a negative pid, and the Stop, reminder and lineage callers each hand it their own deadline action outside a comment" PASS
+  check "L28b the process-group supervisor is spelled once under hooks/, in hooks/lib/zensu-supervise.sh: no other file turns job control on (a set flag group holding m, or -o monitor, after any other set flags, or a shopt line naming monitor) or sends a group kill (a negative pid after a signal flag, quoted or not, after -s or -n with its value or after --, in a later operand too, or in a later operand of a kill without a flag, a jobspec, pkill -g or --pgroup, or killall -g or --process-group), no file under hooks/ sends a kill to pid 0 (0 in any operand, -0 after the first word), the probe matches each of its 29 such spellings and 7 zero-pid kills and none of its 15 and 4 near misses, and the Stop, reminder and lineage callers each hand it their own deadline action outside a comment; the census is a pattern match over these shapes, not a shell parser, so a spelling it does not list passes it, among them a spelling through a variable or eval, a job-control flag on an interpreter line and a kill outside shell syntax, such as the process.kill of hooks/lib/evidence-run-v1.js" PASS
 else
-  check "L28b one supervisor (files spelling job control or a group kill: '$SHAPE_FILES'; probe spellings matched: $SHAPE_PROBE of 7; callers handing zensu_supervise their action:$SUPERVISED_BY)" FAIL
+  check "L28b one supervisor (files spelling job control or a group kill: '$SHAPE_FILES'; files killing pid 0: '$SHAPE_ZERO_FILES'; probe spellings matched: $SHAPE_HITS of 29, near misses matched: $SHAPE_MISSES of 0, zero-pid kills matched: $SHAPE_ZERO_HITS of 7, zero-pid near misses matched: $SHAPE_ZERO_MISSES of 0; callers handing zensu_supervise their action:$SUPERVISED_BY)" FAIL
 fi
 
 L28C_KILLS="$(bash -c '
@@ -586,12 +610,17 @@ L28C_KILLS="$(bash -c '
   calls=""; _zensu_supervise_kill_group 4242; printf "default=%s\n" "$calls"
 ' _ "$SUPERVISE_LIB" 2>/dev/null)"
 L28C_KILLS_WANT="$(printf '%s\n' 'refused=' 'group=|-KILL -- -4242' 'pid=|-KILL 4242' 'default=|-KILL -- -4242|-KILL 4242')"
-mkdir -p "$WORK/tmp-l28c"
+mkdir -p "$WORK/tmp-l28c" "$WORK/l28c-target"
+printf x >"$WORK/l28c-target/in"
+L28C_SYMLINKS=no
+make_directory_symlink "$WORK/l28c-target" "$WORK/l28c-link" && L28C_SYMLINKS=yes
 L28C_RUN="$(TMPDIR="$WORK/tmp-l28c" bash -c '
   source "$1"
   act() { printf "args=%s first=%s\n" "$#" "${1:-empty}"; return 5; }
-  d="$(mktemp -d)"; : >"$d/keep"
-  zensu_supervise act 1 "$d" true; printf "foreign=%s kept=%s\n" "$?" "$([ -e "$d/keep" ] && echo yes || echo no)"
+  d="$(mktemp -d)"; : >"$d/keep"; printf x >"$d/in"
+  zensu_supervise act 1 "$d" touch "$TMPDIR/ran.foreign"
+  printf "foreign=%s kept=%s ran=%s\n" "$?" "$([ -e "$d/keep" ] && echo yes || echo no)" \
+    "$([ -e "$TMPDIR/ran.foreign" ] && echo yes || echo no)"
   rm -rf "$d"
   zensu_supervise act 1 true; printf "short=%s\n" "$?"
   zensu_supervise act 1 "" sleep 30; printf "deadline=%s\n" "$?"
@@ -604,11 +633,34 @@ L28C_RUN="$(TMPDIR="$WORK/tmp-l28c" bash -c '
   printf "files=%s out=%s gone=%s cleared=%s\n" "$s" "$(cat "$TMPDIR/l28c.out")" \
     "$([ -e "$w" ] && echo no || echo yes)" "${ZENSU_SUPERVISE_WORK:-yes}"
   rm -f "$TMPDIR/l28c.out"
-' _ "$SUPERVISE_LIB" 2>/dev/null)"
-L28C_RUN_WANT="$(printf '%s\n' 'foreign=1 kept=yes' 'short=1' 'args=1 first=empty' 'deadline=5' 'forward=0/1' \
-  'files=0 out=payload gone=yes cleared=yes')"
+  zensu_supervise_files l28c payload; r="$ZENSU_SUPERVISE_WORK"; rm -rf "$r"
+  zensu_supervise act 5 "$r" touch "$TMPDIR/ran.removed"
+  printf "removed=%s ran=%s name=%s\n" "$?" "$([ -e "$TMPDIR/ran.removed" ] && echo yes || echo no)" \
+    "$([ "$ZENSU_SUPERVISE_WORK" = "$r" ] && echo kept || echo cleared)"
+  : >"$r"; ZENSU_SUPERVISE_WORK="$r"
+  zensu_supervise act 5 "$r" touch "$TMPDIR/ran.file"
+  printf "file=%s ran=%s kept=%s name=%s\n" "$?" "$([ -e "$TMPDIR/ran.file" ] && echo yes || echo no)" \
+    "$([ -f "$r" ] && echo yes || echo no)" "$([ "$ZENSU_SUPERVISE_WORK" = "$r" ] && echo kept || echo cleared)"
+  rm -f "$r"
+  if [ "$2" = yes ]; then
+    ZENSU_SUPERVISE_WORK="$3"
+    zensu_supervise act 5 "$3" touch "$TMPDIR/ran.link"
+    printf "symlink=%s ran=%s kept=%s name=%s\n" "$?" "$([ -e "$TMPDIR/ran.link" ] && echo yes || echo no)" \
+      "$([ -L "$3" ] && [ "$(ls -A "$4")" = in ] && echo yes || echo no)" \
+      "$([ "$ZENSU_SUPERVISE_WORK" = "$3" ] && echo kept || echo cleared)"
+  else
+    printf "symlink=skipped\n"
+  fi
+  rm -f "$TMPDIR/ran.foreign" "$TMPDIR/ran.removed" "$TMPDIR/ran.file" "$TMPDIR/ran.link"
+' _ "$SUPERVISE_LIB" "$L28C_SYMLINKS" "$WORK/l28c-link" "$WORK/l28c-target" 2>/dev/null)"
+L28C_LINK_WANT='symlink=1 ran=no kept=yes name=kept'
+L28C_LINK_NOTE=""
+[ "$L28C_SYMLINKS" = yes ] || { L28C_LINK_WANT='symlink=skipped'; L28C_LINK_NOTE=" (skipped: this host made no symlink)"; }
+L28C_RUN_WANT="$(printf '%s\n' 'foreign=1 kept=yes ran=no' 'short=1' 'args=1 first=empty' 'deadline=5' 'forward=0/1' \
+  'files=0 out=payload gone=yes cleared=yes' 'removed=1 ran=no name=kept' 'file=1 ran=no kept=yes name=kept' \
+  "$L28C_LINK_WANT")"
 if [ "$L28C_KILLS" = "$L28C_KILLS_WANT" ] && [ "$L28C_RUN" = "$L28C_RUN_WANT" ] && [ -z "$(ls -A "$WORK/tmp-l28c")" ]; then
-  check "L28c the owner kills only a numeric leader that is neither 0, 1 nor zero-led, names its group in group mode and its bare pid only in pid mode, refuses a directory it did not make and a short call with the non-blocking status 1, hands an action the directory alone, reports whether it forwarded stdout, and clears the directory name it removed" PASS
+  check "L28c the owner kills only a numeric leader that is neither 0, 1 nor zero-led, names its group in group mode and its bare pid only in pid mode, refuses with the non-blocking status 1 a short call and a WORK that is a directory it did not make, the directory it made but since removed, a regular file at that path or a symlink to a directory$L28C_LINK_NOTE, where the foreign directory and the link target each hold the in file the worker reads as its stdin, and none of the four runs that worker, removes anything or clears the directory name, hands an action the directory alone, reports whether it forwarded stdout, and clears the directory name it removed" PASS
 else
   check "L28c owner contract (kills='$(printf '%s' "$L28C_KILLS" | tr '\n' ';')' run='$(printf '%s' "$L28C_RUN" | tr '\n' ';')' tmp=$(ls -A "$WORK/tmp-l28c" | wc -l | tr -d ' '))" FAIL
 fi
