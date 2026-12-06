@@ -207,11 +207,11 @@ HUB_REGISTRATION="$(node -e '
     : value !== null && typeof value === "object"
       ? "{" + Object.keys(value).sort().map((key) => JSON.stringify(key) + ":" + canonical(value[key])).join(",") + "}"
       : JSON.stringify(value);
-  process.stdout.write(canonical(doc.hooks));
+  process.stdout.write(canonical(doc.hooks.UserPromptSubmit));
 ' "$HUB_HOOKS_JSON" 2>/dev/null)"
-[ "$HUB_REGISTRATION" = '{"UserPromptSubmit":[{"hooks":[{"args":["${CLAUDE_PLUGIN_ROOT}/hooks/lib/session-hub-receipt-v1.mjs"],"command":"node","timeout":10,"type":"command"}]}]}' ] \
+[ "$HUB_REGISTRATION" = '[{"hooks":[{"args":["${CLAUDE_PLUGIN_ROOT}/hooks/lib/session-hub-receipt-v1.mjs"],"command":"node","timeout":10,"type":"command"}]}]' ] \
   && check "R13 the companion registers its receipt entry once, on UserPromptSubmit, in exec form with a 10 s bound" PASS \
-  || check "R13 the companion's registration is ${HUB_REGISTRATION:-<absent>}" FAIL
+  || check "R13 the companion's UserPromptSubmit registration is ${HUB_REGISTRATION:-<absent>}" FAIL
 
 HUB_COMMAND="/session-hub:session-trail takeover $SID --all --receipt $TOKEN"
 HUB_TAGGED="$(printf '<command-message>session-hub:session-trail</command-message>\n<command-name>/session-hub:session-trail</command-name>\n<command-args>takeover %s --all --receipt %s</command-args>' "$SID" "$TOKEN")"

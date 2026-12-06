@@ -30,8 +30,9 @@ paths:
 
 **Two plugins, one repository.** `plugins/session-hub/` is `session-hub@zensu`, the plugin
 the Zensu Session Hub needs: `/session-hub:session-trail`, one `UserPromptSubmit` entry that
-runs `hooks/lib/session-hub-receipt-v1.mjs` in exec form, and the `hooks/usage-feed.ts`
-module. Its marketplace entry is a `git-subdir` source (`url`, `path: plugins/session-hub`,
+runs `hooks/lib/session-hub-receipt-v1.mjs` in exec form, one `PermissionRequest` entry that
+runs `hooks/lib/session-hub-decision-v1.mjs` in exec form (`.claude/rules/session-hub-interaction.md`),
+and the `hooks/usage-feed.ts` module. Its marketplace entry is a `git-subdir` source (`url`, `path: plugins/session-hub`,
 `ref: session-hub--v<version>`, no `sha`), so an install copies only that directory. It loads
 nothing from PLM: `test-session-hub-plugin.sh` H5 fails on a `require`, `import` or `source`
 that leaves the tree and on a `require`, `requireFromHere` or `import()` whose argument is not

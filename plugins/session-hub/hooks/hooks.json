@@ -13,6 +13,21 @@
           }
         ]
       }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/lib/session-hub-decision-v1.mjs"
+            ],
+            "timeout": 3600
+          }
+        ]
+      }
     ]
   },
   "modules": ["./usage-feed.ts"]

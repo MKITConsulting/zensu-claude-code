@@ -7,7 +7,7 @@ another. To move a session it types a takeover command into a new session, waits
 for this plugin's receipt, and it reads the limits this plugin's usage feed
 writes.
 
-The plugin holds four things and nothing else:
+The plugin holds five things and nothing else:
 
 - `/session-hub:session-trail`, which lists the Claude Code sessions on this
   machine, shows what one is doing, takes one over, releases the old one so it
@@ -18,9 +18,9 @@ The plugin holds four things and nothing else:
   takeover command reaches a session.
 - The hooks module `hooks/usage-feed.ts`, which writes the rate-limit readings
   the Session Hub shows.
-- The courier launcher `hooks/lib/session-hub-courier-v1.mjs` and its contract
-  `hooks/interaction-contract.json`, through which a later release lets a hook
-  reach the Session Hub. No hook or module starts it yet.
+- One `PermissionRequest` hook that tells the Session Hub what a session waits
+  for, through the courier launcher `hooks/lib/session-hub-courier-v1.mjs`
+  and its contract `hooks/interaction-contract.json`. It never decides.
 
 It needs no Zensu account, no `zensu` CLI and not the Zensu plugin.
 
@@ -128,12 +128,30 @@ popover as it does without the plugin.
 
 ## The Session Hub channel
 
-A later release lets a session reach the Session Hub directly: a hook or the
-hooks module starts the courier, a small program inside the Session Hub app,
-which connects to the Session Hub over a private Unix socket and relays one
-line each way. This plugin already ships the launcher and the contract file
-`hooks/interaction-contract.json`, which tells the Session Hub which channel
-the plugin speaks. No hook or module starts the courier yet.
+A session reaches the Session Hub directly: a hook starts the courier, a small
+program inside the Session Hub app, which connects to the Session Hub over a
+private Unix socket and relays one line each way. The contract file
+`hooks/interaction-contract.json` tells the Session Hub which channel the
+plugin speaks.
+
+### What sessions wait for
+
+When Claude asks for a permission, an answer to a question or the approval of
+a plan, the `PermissionRequest` hook `hooks/lib/session-hub-decision-v1.mjs`
+hands the Session Hub the tool's name, its input, the permission mode and the
+folder, and then waits, for up to an hour, without deciding anything. Claude's
+own prompt stays open beside it, and you still answer there. The Session Hub
+shows the kind of decision and the tool at the session's row and the content
+when you expand it, and only while its setting **Show what sessions wait for**
+is on.
+
+The hook prints nothing and always exits 0. Without a Session Hub, or while
+that setting is off, the Session Hub writes no pointer and the hook ends at
+once; a socket that does not answer ends it as well. A text longer than 64 KiB
+is cut and the request marked as cut, and smaller bounds follow until the line
+fits the channel's 256 KiB. The Session Hub holds what it received in memory
+only, and lets it go when the hook ends, when Claude Code ends the hook, or
+when the session's state changes.
 
 Before every start the launcher reads the Session Hub's pointer
 `<config root>/zensu/session-hub/v1/hub.json`, which names the socket and the
@@ -142,6 +160,7 @@ Hub's release signature (team `3P6C5C4S5B`, identifier
 `dev.zensu.session-hub.courier`). The pointer is only a hint: a courier that
 fails the check is never started, and the courier in turn checks that the
 Session Hub is at the other end. The launcher writes nothing.
+When Claude Code ends the hook, the hook stops the courier it started.
 
 ### Development builds of the Session Hub
 
