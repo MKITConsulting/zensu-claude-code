@@ -8,6 +8,22 @@ and this plugin adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-04
+
+### Added
+
+- **session-hub**: Name the Claude account in each usage-feed record (#713)
+
+## [1.1.1] - 2026-11-30
+
+### Changed
+
+- **release**: Tag and publish releases through a release App token (#704)
+
+### Fixed
+
+- Treat user-started and continued forks as forks, ask the route question only for code changes (#670)
+
 ## [1.1.0] - 2026-11-27
 
 ### Added

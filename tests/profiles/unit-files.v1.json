@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "tests/structure/ai-work-capture.test.js", "registered": 50,
+      "path": "tests/structure/ai-work-capture.test.js", "registered": 70, "skips": {"win32": 4},
       "runs": [{ "driver": "tests/structure/test-ai-work-capture.sh" }],
-      "summary": "AI work capture: durable retries, account and host binding, explicit goals, the local feature search and its ranking before the scope question, commit submission and refusal of automatic decisions."
+      "summary": "AI work capture: durable retries, account and host binding, explicit goals, the local feature search and its ranking before the scope question, commit submission, refusal of automatic decisions, and the typed failure messages begin and the Stop hook print without replaying server or CLI text, read alike with the work-order reader and the floor module's version order."
     },
     {
       "path": "tests/session-control/session-control-core-v1.test.js", "registered": 241, "skips": {"darwin": 2, "linux": 5, "root": 5, "win32": 22},
@@ -77,9 +77,9 @@
       "summary": "The evidence runner: the record schema and store, the tree fingerprint, verdict states, retention and the run directory."
     },
     {
-      "path": "tests/structure/external-review-v1.test.js", "registered": 47, "skips": {"win32": 5},
+      "path": "tests/structure/external-review-v1.test.js", "registered": 48, "skips": {"win32": 5},
       "runs": [{ "driver": "tests/structure/test-external-review-hook.sh" }],
-      "summary": "External review import: the Workflow launch record, its bounds and retention, the template staged inside the working directory, the freshness check against changed files, and the review root bound to the session's work tree with every other layout named."
+      "summary": "External review import: the Workflow launch record, its bounds and retention, the template staged inside the working directory with its optional reviewer model, the freshness check against changed files, and the review root bound to the session's work tree with every other layout named."
     },
     {
       "path": "tests/structure/finding-verify-v1.test.js", "registered": 35,
@@ -201,9 +201,9 @@
       "summary": "The superseded review-lease sweep: the ownership selector, the canonicalized repair root and the ancestor probe."
     },
     {
-      "path": "tests/structure/review-gate-v1.test.js", "registered": 42,
+      "path": "tests/structure/review-gate-v1.test.js", "registered": 49,
       "runs": [{ "driver": "tests/structure/test-review-packet.sh" }],
-      "summary": "The consume-review gate: reviewer records, background launches completed from hand-backs, name-framed hand-backs and completion notifications, canonical-packet equality, freshness and the primary-judge requirement."
+      "summary": "The consume-review gate: reviewer records, background launches completed from hand-backs, name-framed hand-backs and completion notifications, canonical-packet equality, freshness, the primary-judge requirement, and the model observations and notes of reviewer spawns."
     },
     {
       "path": "tests/structure/review-ledger-v1.test.js", "registered": 54,
@@ -211,9 +211,9 @@
       "summary": "The review findings ledger: latest-wins, generations, carried open entries and fail-open verdicts."
     },
     {
-      "path": "tests/structure/review-packet-v1.test.js", "registered": 34,
+      "path": "tests/structure/review-packet-v1.test.js", "registered": 39,
       "runs": [{ "driver": "tests/structure/test-review-packet.sh" }],
-      "summary": "The canonical review change set and the immutable per-round review packet."
+      "summary": "The canonical review change set, the immutable per-round review packet and the reviewer models it announces."
     },
     {
       "path": "tests/structure/review-round-scope-v1.test.js", "registered": 26,
@@ -326,7 +326,7 @@
       "summary": "The verify-feature browser consent gate: the command allowlist, the shell lexer with its linear shell-flag scan, every refused indirection and the signed-in session rules."
     },
     {
-      "path": "tests/structure/verify-feature-transcript-check.test.js", "registered": 28,
+      "path": "tests/structure/verify-feature-transcript-check.test.js", "registered": 30,
       "runs": [{ "driver": "tests/structure/test-eval-harness-units.sh" }],
       "summary": "The verify-feature transcript assertion contract for plain playwright-cli calls on the zensu-verify session."
     },
@@ -393,7 +393,7 @@
       "summary": "Worktree keep: managed-worktree detection, the nested-repository scan and hold, and anchor retirement."
     },
     {
-      "path": "tests/structure/zen-anchor-assertions.test.js", "registered": 19,
+      "path": "tests/structure/zen-anchor-assertions.test.js", "registered": 21,
       "runs": [{ "driver": "tests/structure/test-zen-mode.sh" }],
       "summary": "The zen-mode eval graders: every assertion body compiled and a pinned pass and fail vector."
     },
@@ -403,9 +403,9 @@
       "summary": "The zen-mode chain anchor: the shape-to-line mapping, the failed mark and the closed chain."
     },
     {
-      "path": "tests/structure/zensu-cli-backend-v1.test.js", "registered": 15,
+      "path": "tests/structure/zensu-cli-backend-v1.test.js", "registered": 16,
       "runs": [{ "driver": "tests/structure/test-bash-zensu-gate.sh" }],
-      "summary": "The CLI write-gate's backend reading: the local URL test, the shell words of the token scan, the run-time word tests, the --api-url occurrence rules, the one-word trust, the ZENSU_API_URL fallback, the PowerShell flag rules and the module's fail-closed analyzer load, with the gate suite's B53, B54 and B40o11 to B40o15 cases."
+      "summary": "The CLI write-gate's backend reading: the local URL test, the shell words of the token scan, the run-time word tests, the --api-url occurrence rules, the one-word trust and its exported whole-command test, the ZENSU_API_URL fallback, the PowerShell flag rules and the module's fail-closed analyzer load, with the gate suite's B53, B54 and B40o11 to B40o15 cases."
     },
     {
       "path": "tests/structure/zensu-cli-version-v1.test.js", "registered": 15, "skips": {"win32": 8},
@@ -413,9 +413,9 @@
       "summary": "The zensu-cli version floor: the version line, the floor comparison, a probe that never runs a binary PATH reaches through a relative entry and walks PATH as the playwright-cli probe does, and the floor release's recorded ai-work help passing the capture preflight."
     },
     {
-      "path": "tests/structure/zensu-cli-words-v1.test.js", "registered": 6,
+      "path": "tests/structure/zensu-cli-words-v1.test.js", "registered": 9,
       "runs": [{ "driver": "tests/structure/test-bash-zensu-gate.sh" }],
-      "summary": "The zensu-cli word reader both gates share: cobra's subcommand search over value flags, empty words and --, the noun table with its aliases, the work verb alias, the group verbs and the frozen tables."
+      "summary": "The zensu-cli word reader both gates share: cobra's subcommand search over value flags, empty words and --, the noun table with its aliases, the work verb alias, the group verbs, the update leaf and the certain reading of its --check flag, the help word cobra reads as help, and the frozen tables."
     },
     {
       "path": "tests/structure/zensu-doctor-invocation.test.js", "registered": 27,

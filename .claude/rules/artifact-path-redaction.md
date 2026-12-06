@@ -236,14 +236,14 @@ layout constants and ALL THREE reason sets (`CLEAN_REASONS`, `TRANSIENT_REASONS`
 would make a routine race report as the worst outcome the hook can produce), all in the host-neutral module — together
 with its ONE sibling `require`, `claude-path-v1.js`'s `msysDrivePrefix`, without
 which the module does not load at all. `sweepTargets` also spawns `git`; a host
-without it gets the unscoped set and a `fallback` reason, never an error. A SIXTH host obligation goes with the log
+without it gets the unscoped set and a `fallback` reason, never an error. A host obligation goes with the log
 verb: the credential-value scan, which couples it to `secret-patterns.js`'s
 location, its `scan()` name and its `{matches:[{rule}]}` shape. A port that takes
 the writer without it ships the writer minus the control this section says `append`
 restores. The load-failure DIRECTION differs per
 writer and a port must keep it: `append` fails closed (a lost log line is worse
 than a loud refusal), the hook fails open (a PostToolUse hook must never block the
-call it follows). The host half is FIVE obligations a port must re-decide: the
+call it follows). Besides that scan, the host half a port must re-decide is the
 log-writer verb, the PostToolUse hook and its registration,
 which payload field carries the path, the module transport (this host renders the
 lib DIRECTORY through `zensu-host-path.sh`), and — easiest to miss — the host's

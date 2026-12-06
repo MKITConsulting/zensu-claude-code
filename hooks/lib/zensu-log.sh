@@ -4104,6 +4104,7 @@ case "${1:-}" in
               }
             fi
           fi
+          command -v tdd_review_models_line >/dev/null 2>&1 && tdd_review_models_line "$session_val" >&2
           zensu_render_terminus_bypasses "$session_val"
           echo "CHAIN CLOSED — render the final report only; this generation runs no further self-review, fix round or terminus."
           exit 0
@@ -4189,6 +4190,7 @@ case "${1:-}" in
         if [ "$chain_done_rc" -eq 0 ]; then
           [ -n "$_fsg_lines" ] && printf '%s\n' "$_fsg_lines" >&2
           [ -n "$_avg_lines" ] && printf '%s\n' "$_avg_lines" >&2
+          command -v tdd_review_models_line >/dev/null 2>&1 && tdd_review_models_line "$session_val" >&2
           zensu_render_terminus_bypasses "$session_val"
         fi
         exit "$chain_done_rc"

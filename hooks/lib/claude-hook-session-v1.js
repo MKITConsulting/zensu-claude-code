@@ -71,6 +71,7 @@ const ALLOWED_EVENTS = new Set([
   'PostToolUse',
   'Stop',
   'UserPromptSubmit',
+  'SessionEnd',
 ]);
 
 function fail(message) {

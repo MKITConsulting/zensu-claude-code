@@ -16,8 +16,7 @@ Terminal self-reflection stage of the post-implementation review chain. After th
 `zensu:code-reviewer` loop closes (PASS, suggestions-only, or max-rounds), you
 re-read this session's work as an experienced senior engineer reviewing your own
 code, take at most ONE fix round if a must-fix surfaces, then render the final
-report and close the chain. This is the LAST instance — it never re-runs the
-code-reviewer.
+report and close the chain.
 
 Your context names the files you edited, created, or deleted this session, as far as it
 survived; step 1 below adds what the worktree shows.
@@ -102,8 +101,8 @@ finalizing the current chain.
 
 ## Phase 1: List Changed Files
 
-List every file you changed or created in this session. You know these from
-context — no parsing needed. Cross-check with the canonical change set — resolve
+List every file you changed or created in this session. Cross-check with the
+canonical change set — resolve
 `PROJECT_ROOT="$(CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" bash "$ROOT/hooks/lib/zensu-log.sh" --project-root)"`,
 `TOP="$(git -C "$PROJECT_ROOT" rev-parse --show-toplevel)"` and
 `WT="$(CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" bash "$ROOT/hooks/lib/zensu-log.sh" --chain-work-tree)"`
@@ -342,7 +341,8 @@ status not tracked`, so an untracked chain never reads like a fully met one.
 
 ## How I built it
 Exactly ONE line: the TDD discipline followed, the final zensu:code-reviewer verdict
-(PASS / suggestions-only / max-rounds reached), findings by severity, files reviewed.
+(PASS / suggestions-only / max-rounds reached), findings by severity, files reviewed,
+and, when `--chain-done` printed a `REVIEW MODELS — …` line, its reviewer models.
 
 Then a table, columns: Round | Findings | Fixed | Result. One row per code-review
 round 1..N including rounds that fixed nothing; a round with ZERO findings reads

@@ -35,7 +35,7 @@ against the executing runtime. The axis:
 breaking change costs a `minor` release and a non-breaking feature is a `patch`.
 The list below is signed: entries are breaking unless the entry says otherwise.
 A breaking one forces the bump because a running session would otherwise be
-served by a runtime that cannot read what it wrote; the two marked NOT are
+served by a runtime that cannot read what it wrote; the entries marked NOT are
 carve-outs kept here so a releaser meets them where they will look:
 
 - the context record or workflow-state **schema** (`SCHEMA_VERSION`, any field
@@ -70,6 +70,11 @@ carve-outs kept here so a releaser meets them where they will look:
   set, so it passes the first two tests while being as breaking as anything in
   this list. The test is CAPABILITY, not storage: an ADVISORY hook — one whose
   only output is `additionalContext` — is the exempt shape;
+- **tightening an always-on check** so that it refuses input it admitted, where always-on
+  means a check that reaches every session whether or not it arms a chain: the CAPABILITY
+  test above applies unchanged. Tightening a gate that only an armed chain or an opt-in
+  reaches is NOT in this list and is a `patch`, because a session that never arms the chain
+  or sets the opt-in keeps its capability set;
 - **adding a permissively-read config key** is likewise NOT in this list and is
   a `patch`, for a reason unrelated to the hook inventory: `zensu_hook_enabled` tests only
   `j.hooks[key] === false`, so an older runtime ignores a key it does not know
@@ -87,6 +92,9 @@ carve-outs kept here so a releaser meets them where they will look:
 - the **attestation shape**, which is itself a schema two versions must agree
   on. A change to it has to ship in the release that *introduces* the policy it
   serves, never one release later.
+
+A `**Version:**` note in a rule file records the class one release took. The list above
+decides the next change, and a note that disagrees with it is no precedent.
 
 Consequence: the `Release` workflow's `version_type` input carries meaning, not
 just a number. Choosing `patch` for a change in that list ships a compatibility

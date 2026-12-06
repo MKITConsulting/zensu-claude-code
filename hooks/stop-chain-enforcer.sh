@@ -1064,8 +1064,8 @@ reviewer_denial_notes_reap() {
   # The SAME TTL the doctor ages a note out against, read from the same config
   # key. A note past it is the one the doctor's own row calls safe to delete.
   # `</dev/null` for the same reason the writer below carries it: this runs inside the
-  # lease, and the shared config getter spawns `node` with no redirect of its own, so it
-  # cannot be placed in the callee.
+  # lease, and the shared config getter spawns `node` with no redirect of its own whenever
+  # its shell pre-check cannot rule the key out, so it cannot be placed in the callee.
   ttl="$(zensu_pending_review_ttl_hours 2>/dev/null </dev/null)" || ttl=0
   case "$ttl" in ''|*[!0-9]*) ttl=0 ;; esac
   # stdin is redirected below alongside the output channels, and that is not
@@ -1815,12 +1815,12 @@ zensu_impl_stop_nudge() {
   # An `if`, not `[ … ] && …`: this file states twice that the short-circuit form leaves a
   # non-zero status on the false branch, and new code should not be the exception.
   if [ "${DECISION_EMITTED:-false}" = "true" ]; then return 0; fi
-  # The FREE check comes first. `zensu_impl_stop_nudge_after` spawns node, and on a
-  # host with no git this function can never fire, so learning a threshold that will
-  # never be compared cost a process spawn at every turn end of every
-  # armed-but-incomplete chain — on a branch whose contract is to release
-  # immediately. Ordering only: no branch changes its verdict, because neither test
-  # reads anything the other writes.
+  # The FREE check comes first. `zensu_impl_stop_nudge_after` spawns node whenever its
+  # shell pre-check cannot rule the key out, and on a host with no git this function can
+  # never fire, so learning a threshold that will never be compared cost a process spawn
+  # at every turn end of every armed-but-incomplete chain — on a branch whose contract is
+  # to release immediately. Ordering only: no branch changes its verdict, because neither
+  # test reads anything the other writes.
   command -v git >/dev/null 2>&1 || return 0
   threshold="$(zensu_impl_stop_nudge_after 2>/dev/null)" || return 0
   case "$threshold" in ''|*[!0-9]*) return 0 ;; esac
@@ -2443,7 +2443,12 @@ else
     full) REVIEW_PERSPECTIVES="conventions, bugs, architecture, tests, security" ;;
     *) REVIEW_PANEL="lean"; REVIEW_PERSPECTIVES="correctness, design, security" ;;
   esac
-  REASON="STOP intercepted by zensu chain-enforcer. A main-thread build session finished implementation (or a fix round) but the zensu:code-reviewer chain has not completed. Resume the /zensu:build Phase 6 review sequence where it left off: build the step 10.2c REVIEW PACKET v1 over the change set step 10.2 enumerates, which includes untracked files, mid-run commits and the changes of every declared code root that 'git diff --name-only HEAD' in the anchor does not list, fan out one zensu:review-aspect agent per perspective of the ${REVIEW_PANEL} review panel (${REVIEW_PERSPECTIVES}), plus the repo-local personas step 10.2b selects, each given that packet, merge their findings in-thread, run the zensu:review-judge second pass when hooks.reviewJudge is enabled (the default; on the first review together with its independent second run in the same tool message while hooks.reviewJudgeSecondRun is enabled), run the Phase 6 step 4c Finding Verification Gate over the merged list when hooks.findingVerification is enabled (the default) and annotate every finding it does not confirm '[Unverified — do not fix]', issue a fresh review ticket, then your NEXT action MUST be the Agent tool with subagent_type='zensu:code-reviewer' (with run_in_background: false where the Agent tool offers that parameter; a background run is routed when its report arrives), ${INNER_REVIEW_HEADERS}${INNER_REVIEW_SUFFIX} the complete REVIEW PACKET v1 and then the merged findings. On the first review, and only while hooks.reviewJudge is enabled, take the Phase 6.10 step 3 import path when a finished Workflow run of the plugin's review template (templates/workflows/zensu-review-v1.js) covered this change: it runs zensu-log.sh --external-review, and only an ok or degraded answer replaces the panel's aspect agents, after which it always runs the zensu:review-judge and spawns one aspect per GAP line the judge names; every other answer leaves the panel fan-out as stated, and the rest of this sequence stays as stated either way. ${IN_SCOPE_CLAUSE}Do NOT end your turn, and do NOT fix anything inline first — the post-review hook routes findings back to you and sets chain completion on PASS or max rounds. ${INNER_EXCEPTION_LEAD} if implementation produced ZERO file changes, run: ${LOG_COMMAND} --chain-done${INNER_ZERO_CHANGE_ARGS}; then stop.${INNER_ZERO_CHANGE_NOTE}${INNER_EXCEPTION_SECOND}"
+  REVIEW_CONSUME_CLAUSE=""
+  REVIEW_CONSUME_MODEL="$(zensu_review_model_role "$(zensu_review_model_resolve "$PROJECT_ROOT")" consume)"
+  if zensu_review_model_alias "$REVIEW_CONSUME_MODEL"; then
+    REVIEW_CONSUME_CLAUSE=", and with model: '${REVIEW_CONSUME_MODEL}' where it offers that one"
+  fi
+  REASON="STOP intercepted by zensu chain-enforcer. A main-thread build session finished implementation (or a fix round) but the zensu:code-reviewer chain has not completed. Resume the /zensu:build Phase 6 review sequence where it left off: build the step 10.2c REVIEW PACKET v1 over the change set step 10.2 enumerates, which includes untracked files, mid-run commits and the changes of every declared code root that 'git diff --name-only HEAD' in the anchor does not list, fan out one zensu:review-aspect agent per perspective of the ${REVIEW_PANEL} review panel (${REVIEW_PERSPECTIVES}), plus the repo-local personas step 10.2b selects, each given that packet, merge their findings in-thread, run the zensu:review-judge second pass when hooks.reviewJudge is enabled (the default; on the first review together with its independent second run in the same tool message while hooks.reviewJudgeSecondRun is enabled), run the Phase 6 step 4c Finding Verification Gate over the merged list when hooks.findingVerification is enabled (the default) and annotate every finding it does not confirm '[Unverified — do not fix]', issue a fresh review ticket, then your NEXT action MUST be the Agent tool with subagent_type='zensu:code-reviewer' (with run_in_background: false where the Agent tool offers that parameter${REVIEW_CONSUME_CLAUSE}; a background run is routed when its report arrives), ${INNER_REVIEW_HEADERS}${INNER_REVIEW_SUFFIX} the complete REVIEW PACKET v1 and then the merged findings. On the first review, and only while hooks.reviewJudge is enabled, take the Phase 6.10 step 3 import path when a finished Workflow run of the plugin's review template (templates/workflows/zensu-review-v1.js) covered this change: it runs zensu-log.sh --external-review, and only an ok or degraded answer replaces the panel's aspect agents, after which it always runs the zensu:review-judge and spawns one aspect per GAP line the judge names; every other answer leaves the panel fan-out as stated, and the rest of this sequence stays as stated either way. ${IN_SCOPE_CLAUSE}Do NOT end your turn, and do NOT fix anything inline first — the post-review hook routes findings back to you and sets chain completion on PASS or max rounds. ${INNER_EXCEPTION_LEAD} if implementation produced ZERO file changes, run: ${LOG_COMMAND} --chain-done${INNER_ZERO_CHANGE_ARGS}; then stop.${INNER_ZERO_CHANGE_NOTE}${INNER_EXCEPTION_SECOND}"
   REASON="${REASON} ${STATE_LEGEND} ${INNER_RESUME_CLOSER}"
   if [ "$BACKGROUND_REVIEW_ARRIVED" = "true" ] && [ "$BACKGROUND_REVIEW_HOLD_COUNTED" != "true" ]; then
     background_review_defer 1 || true

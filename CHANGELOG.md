@@ -7,6 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.44.0] - 2026-12-04
+
+### Added
+
+- **session-hub**: Name the Claude account in each usage-feed record (#713)
+- **review**: Choose the model each reviewer role runs on (#702)
+
+### Changed
+
+- **changelog**: List #706 and #707 in the 0.43.2 section (#709)
+
+### Fixed
+
+- **gate**: Classify the zensu-cli commands the CLI write-gate let through (#711)
+
+## [0.43.2] - 2026-11-30
+
+### Added
+
+- **ai-work**: Print one fixed message per capture failure (#703)
+- **session-hub**: Add a read-only takeover plan pass with a bounded plan card (#691)
+
+### Changed
+
+- **rules**: Settle the prompt audit's open items (#706)
+- **release**: Tag and publish releases through a release App token (#704)
+- **changelog**: List #657 in the 0.43.0 and session-hub 1.0.2 sections (#693)
+
+### Fixed
+
+- **hooks**: Tell zen-mode to write no recap line on an answer-only turn (#707)
+- **evals**: Stop four zen-mode graders and two scenarios from failing correct replies (#705)
+- **evals**: Read Bash calls per simple command in the verify-feature grader (#688)
+- **hooks**: Bind the worktree-keep SessionEnd half instead of a failing bind child (#701)
+- **hooks**: Bound the worktree-keep hooks' process budget (#699)
+- **hooks**: Bound the zen-mode and intent-router prompt hooks (#697)
+- **session-control**: Complete an automatic adoption that a process kill interrupted (#696)
+- Treat user-started and continued forks as forks, ask the route question only for code changes (#670)
+- **hooks**: Bound the route reminder so a linked session's first prompt always gets its field (#673)
+- **ci**: Retry the playwright-cli drift metadata fetch (#690)
+- **security**: Stop offering admin-only decisions in /zensu:change and the PLM catalog (#689)
+- **security-review**: Stop offering the decisions only an admin can make (#663)
+- **vcs**: Retry the glab download in the live GitLab tier (#685)
+
 ## [0.43.1] - 2026-11-25
 
 ### Added

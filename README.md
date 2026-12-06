@@ -5,7 +5,7 @@
 # Zensu Plugin for Claude Code
 
 [![License: FSL-1.1-Apache-2.0](https://img.shields.io/badge/License-FSL--1.1--Apache--2.0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.43.1-green.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.44.0-green.svg)](CHANGELOG.md)
 
 **Turn an idea into a reviewed pull request — without babysitting the agent.**
 
@@ -111,8 +111,9 @@ already rely on:
   title (at most 160 characters), its key, a criteria version or digest and the
   commit SHA, never transcripts, prompts, diffs or file lists. Neither hook has
   a key. Without a CLI that provides `ai-work` and a personal login, capture is
-  reported as unavailable and the work continues.
-  [Automatic work capture](docs/ai-work-capture.md).
+  reported as unavailable and the work continues. A failed capture shows you one
+  fixed message that names its cause and the fix, never the server's or the
+  CLI's own text. [Automatic work capture](docs/ai-work-capture.md).
 - **The Stop hook can hold the turn.** While a Zensu workflow chain is open and
   its implementation is marked complete, Claude cannot end its turn until the
   review chain closes. That hold is bounded (`hooks.autoFixMaxRounds` plus
@@ -501,11 +502,14 @@ The module writes only while the directory
 `<config root>/zensu/session-hub/v1/usage/` already exists, a directory only the
 Session Hub creates, so on a machine without the Session Hub nothing is written.
 It then writes one file per session with the session id, the time of the
-reading and, for the five-hour and seven-day windows, the percentage used and
-the reset time: no prompt, response, title, path, project or account data, and
-nothing leaves your machine. With both plugins enabled, both copies write the
-same file under the same rule. When it writes, how to stop it and what happens
-when Claude Code switches the module off are described in the companion's
+reading, for the five-hour and seven-day windows the percentage used and the
+reset time, and the id of the Claude account the session runs in, which Claude
+Desktop names to the sessions it starts, or `null` when the session has no such
+id, such as one in a terminal: no prompt, response, title, path, project,
+email address or other account data, and nothing leaves your machine. With both
+plugins enabled, both copies write the same file under the same rule. When it
+writes, how to stop it and what happens when Claude Code switches the module off
+are described in the companion's
 [README](plugins/session-hub/README.md#usage-feed).
 
 ## Requirements

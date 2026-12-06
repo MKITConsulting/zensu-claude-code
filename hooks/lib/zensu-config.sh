@@ -83,19 +83,26 @@ _zensu_config_json() {
 }
 
 _ZENSU_CONFIG_PRECHECK_BYTES=16384
+_zensu_config_file_lacks_key() {
+  local candidate="${1:-}" key="${2:-}" content LC_ALL=C
+  [ -n "$candidate" ] && [ -n "$key" ] || return 1
+  if [ ! -e "$candidate" ] && [ ! -L "$candidate" ]; then
+    return 0
+  fi
+  [ -f "$candidate" ] && [ -r "$candidate" ] || return 1
+  content=""
+  IFS= read -r -n "$_ZENSU_CONFIG_PRECHECK_BYTES" -d '' content 2>/dev/null < "$candidate" || true
+  [ "${#content}" -lt "$_ZENSU_CONFIG_PRECHECK_BYTES" ] || return 1
+  [ -n "$content" ] || [ ! -s "$candidate" ] || return 1
+  case "$content" in *"\"$key\""*|*\\*) return 1 ;; esac
+  return 0
+}
+
 _zensu_config_key_unset() {
-  local key="${1:-}" candidate content LC_ALL=C
+  local key="${1:-}" candidate
   [ -n "$key" ] && [ -z "${ZENSU_CONFIG:-}" ] || return 1
   for candidate in "${HOME:-}/.zensu/config.json" ${CLAUDE_PROJECT_DIR:+"$CLAUDE_PROJECT_DIR/.zensu/config.json"}; do
-    if [ ! -e "$candidate" ] && [ ! -L "$candidate" ]; then
-      continue
-    fi
-    [ -f "$candidate" ] && [ -r "$candidate" ] || return 1
-    content=""
-    IFS= read -r -n "$_ZENSU_CONFIG_PRECHECK_BYTES" -d '' content 2>/dev/null < "$candidate" || true
-    [ "${#content}" -lt "$_ZENSU_CONFIG_PRECHECK_BYTES" ] || return 1
-    [ -n "$content" ] || [ ! -s "$candidate" ] || return 1
-    case "$content" in *"\"$key\""*|*\\*) return 1 ;; esac
+    _zensu_config_file_lacks_key "$candidate" "$key" || return 1
   done
   return 0
 }
@@ -576,6 +583,7 @@ zensu_zen_mode_default_on() {
   else
     root="${CLAUDE_PROJECT_DIR:-}"
   fi
+  CLAUDE_PROJECT_DIR="$root" _zensu_config_key_unset zenModeDefault && return 0
   val=$(CLAUDE_PROJECT_DIR="$root" _zensu_config_node -e "$_ZENSU_CFG_JS"' var j=cfg();console.log(j.hooks&&j.hooks.zenModeDefault===false?"0":"1")' 2>/dev/null)
   [ -z "$val" ] && return 0
   [ "$val" = "1" ]
@@ -595,6 +603,67 @@ zensu_review_panel() {
   val=$(_zensu_config_node -e "$_ZENSU_CFG_JS"' var j=cfg();var p=j.hooks&&j.hooks.reviewPanel;process.stdout.write(p==="full"?"full":"lean")' 2>/dev/null)
   [ -z "$val" ] && val="lean"
   printf '%s' "$val"
+}
+
+zensu_review_model_alias() {
+  case "${1:-}" in
+    (sonnet|opus|haiku|fable) return 0 ;;
+  esac
+  return 1
+}
+
+_ZENSU_REVIEW_MODEL_DEFAULT='panel=inherit judge=inherit judge-second=inherit consume=inherit'
+
+_zensu_review_model_key_unset() {
+  if [ -n "${ZENSU_CONFIG:-}" ]; then
+    _zensu_config_file_lacks_key "$ZENSU_CONFIG" reviewModel
+    return
+  fi
+  CLAUDE_PROJECT_DIR="${1:-}" _zensu_config_key_unset reviewModel
+}
+
+zensu_review_model_resolve() {
+  local root raw token role value panel=inherit judge=inherit second="" consume=inherit ignored="" IFS=$' \t\n'
+  if [ "$#" -gt 0 ]; then
+    root="$1"
+    [ -n "$root" ] || { printf '%s\tdefault\t\n' "$_ZENSU_REVIEW_MODEL_DEFAULT"; return 0; }
+  else
+    root="${CLAUDE_PROJECT_DIR:-}"
+  fi
+  if _zensu_review_model_key_unset "$root" || ! command -v node >/dev/null 2>&1; then
+    printf '%s\tdefault\t\n' "$_ZENSU_REVIEW_MODEL_DEFAULT"
+    return 0
+  fi
+  raw=$(CLAUDE_PROJECT_DIR="$root" _zensu_config_node -e "$_ZENSU_CFG_JS"' var j=cfg();var s=j.hooks&&j.hooks.reviewModel;process.stdout.write(typeof s!=="string"||s===""||s.length>320||[...s].length>160?"":/^[a-z=, -]+$/.test(s)?s:"value-rejected")' 2>/dev/null) || { printf '%s\tdefault\t\n' "$_ZENSU_REVIEW_MODEL_DEFAULT"; return 3; }
+  [ -n "$raw" ] || { printf '%s\tdefault\t\n' "$_ZENSU_REVIEW_MODEL_DEFAULT"; return 0; }
+  for token in ${raw//,/ }; do
+    case "$token" in
+      (*=*) role="${token%%=*}"; value="${token#*=}" ;;
+      (*)   role='@all'; value="$token" ;;
+    esac
+    if [ "$value" != inherit ] && ! zensu_review_model_alias "$value"; then
+      ignored="${ignored:+$ignored,}$token"
+      continue
+    fi
+    case "$role" in
+      ('@all')       panel="$value"; judge="$value"; consume="$value"; second="" ;;
+      (panel)        panel="$value" ;;
+      (judge)        judge="$value" ;;
+      (judge-second) second="$value" ;;
+      (consume)      consume="$value" ;;
+      (*)            ignored="${ignored:+$ignored,}$token" ;;
+    esac
+  done
+  printf 'panel=%s judge=%s judge-second=%s consume=%s\tconfig\t%s\n' "$panel" "$judge" "${second:-$judge}" "$consume" "$ignored"
+}
+
+zensu_review_model_role() {
+  local tab=$'\t' role="${2:-}" line rest
+  line=" ${1%%"$tab"*} "
+  case "$line" in
+    (*" $role="*) rest="${line#*" $role="}"; printf '%s' "${rest%% *}" ;;
+    (*)           printf 'inherit' ;;
+  esac
 }
 
 zensu_combined_summary_enabled() {
@@ -624,6 +693,7 @@ zensu_combined_summary_enabled() {
 _zensu_config_bounded_int() {
   local key="$1" default="$2" min="$3" max="$4" val
   command -v node >/dev/null 2>&1 || { echo "$default"; return 0; }
+  _zensu_config_key_unset "$key" && { echo "$default"; return 0; }
   # `hasOwnProperty` plus the object/array test, matching the strict reader above. Every
   # caller today passes a literal key, so nothing inherited is reachable in practice — but
   # this is now a reusable primitive whose three previous copies used static dot access,

@@ -384,11 +384,22 @@ release_discipline() {
     for (const name of ["prepare-push", "publish"]) {
       const t = job(name);
       if (!t) { bad.push("missing-" + name); continue; }
-      if (!/\n    permissions:\n      contents: write\n/.test(t)) bad.push(name + "-permissions");
+      const level = name === "publish" ? "read" : "write";
+      if (!t.includes("\n    permissions:\n      contents: " + level + "\n")) bad.push(name + "-permissions");
       const runs = t.split("\n").filter((l) => !/^\s*(?:- )?name: /.test(l) && !/^\s*echo /.test(l)).join("\n");
       if (/\bnpm\b|\bnpx\b|git-cliff|setup-node|session-hub-install-claude-code\.sh|session-hub-release-gate\.sh|session-hub-install-probe\.sh/.test(runs) || /(^|[\s;&|(])claude\s/m.test(runs)) bad.push(name + "-runs-tooling");
-      for (const m of t.matchAll(/^\s*- uses: (\S+)/gm)) if (!/^actions\/(checkout|download-artifact)@[0-9a-f]{40}$/.test(m[1])) bad.push(name + "-uses-" + m[1].split("@")[0]);
+      const actions = name === "publish" ? /^actions\/(checkout|download-artifact|create-github-app-token)@[0-9a-f]{40}$/ : /^actions\/(checkout|download-artifact)@[0-9a-f]{40}$/;
+      for (const m of t.matchAll(/^\s*(?:- )?uses: (\S+)/gm)) if (!actions.test(m[1])) bad.push(name + "-uses-" + m[1].split("@")[0]);
     }
+    const pub = job("publish");
+    const appToken = "GH_TOKEN: ${{ steps.release-token.outputs.token }}";
+    if (!pub.includes("\n    environment: release\n")) bad.push("publish-environment");
+    if (/GITHUB_TOKEN|github\.token/.test(pub)) bad.push("publish-github-token");
+    const mints = steps(pub).filter((s) => s.includes("create-github-app-token"));
+    const mintBody = "      - name: Mint the release App token\n        id: release-token\n        uses: actions/create-github-app-token@";
+    const mintWith = "\n        with:\n          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}\n          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}\n          permission-contents: write\n";
+    if (mints.length !== 1 || !mints[0].startsWith(mintBody) || !mints[0].includes(mintWith) || rel.split("secrets.RELEASE_APP_PRIVATE_KEY").length !== 2) bad.push("publish-app-token");
+    for (const m of pub.matchAll(/^\s*GH_TOKEN: .*$/gm)) if (m[0].trim() !== appToken && m[0].trim() !== "GH_TOKEN: ${{ secrets.IMMUTABLE_RELEASES_ADMIN_TOKEN }}") bad.push("publish-foreign-token");
     const checkouts = [...rel.matchAll(/- uses: actions\/checkout@[^\n]*\n((?: {8,}[^\n]*\n)*)/g)];
     if (checkouts.length !== 4 || checkouts.some((m) => !m[1].includes("persist-credentials: false"))) bad.push("checkout-credentials");
     if (!/\n    needs: prepare-commit\n/.test(job("prepare-push"))) bad.push("prepare-push-needs");
@@ -414,7 +425,9 @@ release_discipline() {
     const immutable = at(ps, "bash .github/scripts/session-hub-require-immutable-releases.sh");
     const push = at(ps, "push origin \"refs/tags/$TAG\"");
     const create = at(ps, "gh release create");
-    if ([verify, immutable, push, create].some((v) => v < 0) || !(verify < immutable && immutable < push && push < create)) bad.push("publish-order");
+    const mint = at(ps, "id: release-token");
+    if ([verify, immutable, mint, push, create].some((v) => v < 0) || !(verify < immutable && immutable < mint && mint < push && push < create)) bad.push("publish-order");
+    if (push >= 0 && create >= 0 && (!ps[push].includes(appToken) || !ps[create].includes(appToken))) bad.push("publish-app-token");
     if (create >= 0 && ps[create].split("commits/$TAG").length - 1 < 2) bad.push("no-relock-check");
     if (verify >= 0 && !ps[verify].includes("test \"$(git rev-parse \"refs/tags/$TAG\")\" = \"$TAG_OBJECT\"")) bad.push("tag-object-unchecked");
     if (verify >= 0) {
@@ -496,12 +509,21 @@ mutated_release() {
     if (mode === "no-supersede-guard") once("          if [ \"$SUPERSEDE\" = true ]; then\n", "          if false; then\n");
     if (mode === "no-supersede-wiring") once("bash .github/scripts/session-hub-release-supersede.sh", "true");
     if (mode === "no-cliff-pin") swap("          version: v2.13.1\n          config: plugins/session-hub/cliff.toml\n", "          config: plugins/session-hub/cliff.toml\n");
+    if (mode === "publish-github-token") once("GH_TOKEN: ${{ steps.release-token.outputs.token }}", "GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}");
+    if (mode === "publish-write") swap("    environment: release\n    permissions:\n      contents: read\n", "    environment: release\n    permissions:\n      contents: write\n");
+    if (mode === "no-environment") once("    environment: release\n", "");
+    if (mode === "unpinned-app-token") {
+      const pin = /uses: actions\/create-github-app-token@[0-9a-f]{40}/;
+      if (!pin.test(t)) throw new Error("anchor missing: app token pin");
+      t = t.replace(pin, "uses: actions/create-github-app-token@v3");
+    }
+    if (mode === "app-token-scope") once("          permission-contents: write\n", "");
     fs.writeFileSync(out, t);
   ' "$REL_WF" "$1" "$2" 2>&1
 }
 DISCIPLINE_BAD="$(release_discipline "$REL_WF")"
 [ -z "$DISCIPLINE_BAD" ] \
-  && check "H10 release-session-hub.yml keeps every write credential away from Claude Code, npm and git-cliff: prepare-commit and publish-gate have read-only permissions, pass no token to any step and build the release commit or the tag, prepare-push and publish run none of them and verify the bundle before they push, publish rebuilds the notes from the changelog at the target, checks the tag message, requires Immutable Releases before the tag goes out and releases with --verify-tag --latest=false, every checkout drops its credentials, supersede is wired into prepare and refused by publish, and the one tag comes from claude plugin tag plugins/session-hub at the commit the release-target script resolves" PASS \
+  && check "H10 release-session-hub.yml keeps every write credential away from Claude Code, npm and git-cliff: prepare-commit and publish-gate have read-only permissions, pass no token to any step and build the release commit or the tag, prepare-push and publish run none of them and verify the bundle before they push, publish rebuilds the notes from the changelog at the target, checks the tag message, requires Immutable Releases before the tag goes out and releases with --verify-tag --latest=false, every checkout drops its credentials, supersede is wired into prepare and refused by publish, the one tag comes from claude plugin tag plugins/session-hub at the commit the release-target script resolves, and publish runs in the main-only release environment with a read-only GITHUB_TOKEN and pushes the tag and publishes the release with the release App token that the pinned create-github-app-token action mints, narrowed to contents, after the Immutable Releases check" PASS \
   || check "H10 the companion release workflow breaks its release discipline: $DISCIPLINE_BAD" FAIL
 TAG_PROBE="$WORK/tag-probe"
 mkdir -p "$TAG_PROBE"
@@ -520,6 +542,9 @@ for spec in "hand-push|other-push|a hand-pushed tag" "force-push|other-push|a fo
   "gate-tag-swap|publish-gate-order|a tag created before the gate runs" "push-before-immutable|publish-order|a tag pushed before the Immutable Releases check" \
   "no-notes-compare|notes-unverified|a publish job that does not compare the handed-on notes" "notes-from-artifact|notes-from-artifact|a release whose notes are the handed-on file" \
   "no-tag-message|tag-message-unchecked|a tag whose message is not read" "no-supersede-guard|supersede-publish|a publish dispatch that accepts supersede" \
+  "publish-github-token|publish-github-token|a tag push through the job's GITHUB_TOKEN" "publish-write|publish-permissions|a publish job whose own token may write" \
+  "no-environment|publish-environment|a publish job outside the release environment" "unpinned-app-token|publish-uses-actions/create-github-app-token|an App token action pinned to a moving tag" \
+  "app-token-scope|publish-app-token|an App token not narrowed to contents" \
   "no-supersede-wiring|supersede-wiring|a supersede that never marks the old changelog section"; do
   mode="${spec%%|*}"; rest="${spec#*|}"; want="${rest%%|*}"; what="${rest#*|}"
   MUTATE_ERR="$(mutated_release "$mode" "$TAG_PROBE/$mode.yml")"

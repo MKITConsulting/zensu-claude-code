@@ -13,7 +13,8 @@ paths:
 
 A session's record pins `project_root` to its SessionStart working directory. A session that
 goes on to work in ANOTHER worktree of the same repository — typically one it created with
-`git worktree add`, as this repository's own conventions ask — keeps its anchor in the worktree it
+`git worktree add` in the `.claude/worktrees/` directory this repository's `.gitignore`
+reserves — keeps its anchor in the worktree it
 started in. While the opt-in source-write gate is on (`hooks.bashWriteGate: true`), rule (C) then
 denies `git add`/`git commit` where the session really works and rule (B) denies a new source file
 there; at every setting `zensu:review-aspect` reviewers stay confined to the old root.

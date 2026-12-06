@@ -16,7 +16,7 @@ CLI_VERB_ALIASES="$(node -e 'process.stdout.write(Object.entries(require(process
 skill_cli_mutations() {
   local tool
   for tool in $(skill_cli_tools "$1"); do
-    if zensu_is_mutation_tool "$tool" && ! zensu_is_work_order_tool "$tool" && ! zensu_is_human_decision_tool "$tool"; then echo "$tool"; fi
+    if zensu_is_mutation_tool "$tool" && ! zensu_is_work_order_tool "$tool" && ! zensu_is_human_decision_tool "$tool" && ! zensu_is_ci_upload_tool "$tool"; then echo "$tool"; fi
   done
 }
 
@@ -43,7 +43,7 @@ skill_unwrapped_mutation() {
   tool="$(skill_cli_mutations "$f" | head -n 1)"
   if [ -n "$tool" ]; then echo "$tool"; return 0; fi
   for tok in $(grep -oE '`[^`]+`' "$f" | grep -oE '[a-z][a-z0-9_]+' | sort -u); do
-    if zensu_is_mutation_tool "$tok" && ! zensu_is_work_order_tool "$tok" && ! zensu_is_human_decision_tool "$tok"; then echo "$tok"; return 0; fi
+    if zensu_is_mutation_tool "$tok" && ! zensu_is_work_order_tool "$tok" && ! zensu_is_human_decision_tool "$tok" && ! zensu_is_ci_upload_tool "$tok"; then echo "$tok"; return 0; fi
   done
 }
 
@@ -54,7 +54,7 @@ check() {
   else echo "  FAIL  $label"; FAIL=$((FAIL+1)); fi
 }
 
-for t in get_feature list_features search_knowledge suggest_workflow analyze_journey_health validate_feature_security ghost_get_candidates pulse_start_session pulse_end_session pulse_session_summary analyze_feature_security generate_threat_model generate_claude_md list_mocks get_mock get_design_context get_automation_policy list_product_repositories list_work_plan_followups; do
+for t in get_feature list_features search_knowledge suggest_workflow analyze_journey_health validate_feature_security ghost_get_candidates pulse_start_session pulse_end_session pulse_session_summary analyze_feature_security generate_threat_model generate_claude_md list_mocks get_mock get_design_context get_automation_policy list_product_repositories list_work_plan_followups scaffold_agent check_cli_update; do
   if zensu_is_read_tool "$t" 2>/dev/null && ! zensu_is_mutation_tool "$t" 2>/dev/null; then
     check "T-read $t -> read, not mutation" PASS
   else
@@ -62,7 +62,7 @@ for t in get_feature list_features search_knowledge suggest_workflow analyze_jou
   fi
 done
 
-for t in set_security_classification create_feature complete_security_review link_test ghost_apply apply_bootstrap update_feature bootstrap_from_vision create_mock update_journey_step delete_journey_step approve_work_plan set_automation_policy ask_work_order_question push_work_plan; do
+for t in set_security_classification create_feature complete_security_review link_test ghost_apply apply_bootstrap update_feature bootstrap_from_vision create_mock update_journey_step delete_journey_step approve_work_plan set_automation_policy ask_work_order_question push_work_plan update_cli upload_ci_commits upload_ci_coverage upload_ci_pull_request; do
   if zensu_is_mutation_tool "$t" 2>/dev/null && ! zensu_is_read_tool "$t" 2>/dev/null; then
     check "T-mut $t -> mutation, not read" PASS
   else
@@ -74,6 +74,12 @@ if zensu_is_zensu_tool "mcpGate" 2>/dev/null || zensu_is_mutation_tool "hooks" 2
   check "T-nontool non-tool token not classified as tool/mutation" FAIL
 else
   check "T-nontool non-tool token not classified as tool/mutation" PASS
+fi
+
+if zensu_is_credential_tool print_auth_token 2>/dev/null && ! zensu_is_read_tool print_auth_token 2>/dev/null && ! zensu_is_mutation_tool print_auth_token 2>/dev/null; then
+  check "T-credential print_auth_token is a credential print, neither a read nor a mutation" PASS
+else
+  check "T-credential print_auth_token is a credential print, neither a read nor a mutation" FAIL
 fi
 
 case " $CLI_NOUN_ALIASES " in
@@ -190,10 +196,14 @@ MOCK="$(skill_unwrapped_mutation "$FXT/mock/SKILL.md" 2>/dev/null)"
 ORDER="$(skill_unwrapped_mutation "$FXT/order/SKILL.md" 2>/dev/null)"
 printf '# human\n\nTell the user to run `zensu plan approve <plan-id>` or `zensu work policy set --product <product-id>` themselves.\n' > "$FXT/human/SKILL.md"
 HUMAN="$(skill_unwrapped_mutation "$FXT/human/SKILL.md" 2>/dev/null)"
+mkdir -p "$FXT/pipeline"
+printf '# pipeline\n\nAdd a CI step that runs `zensu ci coverage --product <product-id> --file coverage/coverage-summary.json --api-key-stdin`; the agent never runs `upload_ci_coverage` itself.\n' > "$FXT/pipeline/SKILL.md"
+PIPELINE="$(skill_unwrapped_mutation "$FXT/pipeline/SKILL.md" 2>/dev/null)"
 [ "$THIRD" = "set_automation_policy" ] && check "I5-third a group verb resolves through its third word" PASS || check "I5-third group verb third word (got '$THIRD')" FAIL
 [ "$MOCK" = "create_mock" ] && check "I5-mock the mock alias resolves to mocks" PASS || check "I5-mock alias (got '$MOCK')" FAIL
 [ -z "$ORDER" ] && check "I5-order work-order protocol verbs need no skill window" PASS || check "I5-order work-order verbs flagged (got '$ORDER')" FAIL
 [ -z "$HUMAN" ] && check "I5-human a decision the person runs needs no skill window" PASS || check "I5-human human-decision verbs flagged (got '$HUMAN')" FAIL
+[ -z "$PIPELINE" ] && check "I5-ci a CI upload a skill leaves to the pipeline needs no skill window" PASS || check "I5-ci CI upload verbs flagged (got '$PIPELINE')" FAIL
 rm -rf "$FXT"
 
 C_FAIL=0
@@ -214,13 +224,25 @@ for t in $ZENSU_AI_WORK_CAPTURE_TOOL_NAMES; do
   zensu_is_human_decision_tool "$t" && { C_FAIL=$((C_FAIL+1)); echo "      capture tool '$t' is also a human decision"; }
   zensu_is_work_order_tool "$t" && { C_FAIL=$((C_FAIL+1)); echo "      capture tool '$t' is also a work-order tool"; }
 done
-[ "$C_FAIL" -eq 0 ] && check "C1 no mutation classifies as a read; human-decision, work-order and AI-work capture names are mutations; session names are work-order names; the human-decision, work-order and capture families are disjoint" PASS || check "C1 classification invariants ($C_FAIL)" FAIL
+[ -n "$ZENSU_CI_UPLOAD_TOOL_NAMES" ] || { C_FAIL=$((C_FAIL+1)); echo "      ZENSU_CI_UPLOAD_TOOL_NAMES is empty"; }
+for t in $ZENSU_CI_UPLOAD_TOOL_NAMES; do
+  zensu_is_mutation_tool "$t" || { C_FAIL=$((C_FAIL+1)); echo "      CI upload tool '$t' is not in ZENSU_MUTATION_TOOL_NAMES"; }
+  zensu_is_human_decision_tool "$t" && { C_FAIL=$((C_FAIL+1)); echo "      CI upload tool '$t' is also a human decision"; }
+  zensu_is_work_order_tool "$t" && { C_FAIL=$((C_FAIL+1)); echo "      CI upload tool '$t' is also a work-order tool"; }
+  zensu_tool_in_list "$t" "$ZENSU_AI_WORK_CAPTURE_TOOL_NAMES" && { C_FAIL=$((C_FAIL+1)); echo "      CI upload tool '$t' is also a capture tool"; }
+done
+[ -n "$ZENSU_CREDENTIAL_TOOL_NAMES" ] || { C_FAIL=$((C_FAIL+1)); echo "      ZENSU_CREDENTIAL_TOOL_NAMES is empty"; }
+for t in $ZENSU_CREDENTIAL_TOOL_NAMES; do
+  zensu_is_read_tool "$t" && { C_FAIL=$((C_FAIL+1)); echo "      credential tool '$t' also classifies as a read, so the gate would pass it"; }
+  zensu_is_mutation_tool "$t" && { C_FAIL=$((C_FAIL+1)); echo "      credential tool '$t' is also a mutation, so a window could declare it"; }
+done
+[ "$C_FAIL" -eq 0 ] && check "C1 no mutation classifies as a read; human-decision, work-order, AI-work capture and CI-upload names are mutations; session names are work-order names; the human-decision, work-order, capture and CI-upload families are disjoint; a credential print is neither a read nor a mutation" PASS || check "C1 classification invariants ($C_FAIL)" FAIL
 
 M_FAIL=0
 for t in $(grep -oE 'echo "[a-z_]+"' "${CLAUDE_PLUGIN_ROOT}/hooks/lib/zensu-cli-map.sh" | sed -E 's/echo "([a-z_]+)"/\1/' | sort -u); do
-  zensu_is_zensu_tool "$t" || { M_FAIL=$((M_FAIL+1)); echo "      the CLI map emits '$t', which is neither a read nor a mutation"; }
+  zensu_is_zensu_tool "$t" || zensu_is_credential_tool "$t" || { M_FAIL=$((M_FAIL+1)); echo "      the CLI map emits '$t', which is neither a read, a mutation nor a credential print"; }
 done
-[ "$M_FAIL" -eq 0 ] && check "C2 every tool the CLI map emits is classified as a read or a mutation" PASS || check "C2 unclassified CLI map outputs ($M_FAIL)" FAIL
+[ "$M_FAIL" -eq 0 ] && check "C2 every tool the CLI map emits is classified as a read, a mutation or a credential print" PASS || check "C2 unclassified CLI map outputs ($M_FAIL)" FAIL
 
 D_FAIL=0; W_FAIL=0
 for d in "${CLAUDE_PLUGIN_ROOT}"/skills/*/; do
@@ -230,7 +252,7 @@ for d in "${CLAUDE_PLUGIN_ROOT}"/skills/*/; do
   declared="$(grep -oE -- '--workflow-begin --tools "[^"]*"' "$F" | sed -E 's/.*"([^"]*)"/\1/' | tr ',\n' '  ')"
   for t in $declared; do
     zensu_is_mutation_tool "$t" || { D_FAIL=$((D_FAIL+1)); echo "      skill '$(basename "$d")' declares '$t', which is not a mutation"; }
-    if zensu_is_human_decision_tool "$t" || zensu_is_work_order_tool "$t"; then
+    if zensu_is_human_decision_tool "$t" || zensu_is_work_order_tool "$t" || zensu_is_ci_upload_tool "$t"; then
       D_FAIL=$((D_FAIL+1)); echo "      skill '$(basename "$d")' declares '$t', which no skill window may let through"
     fi
   done
@@ -244,7 +266,7 @@ for d in "${CLAUDE_PLUGIN_ROOT}"/skills/*/; do
   fi
   rm -f "$F"
 done
-[ "$D_FAIL" -eq 0 ] && check "C3 every --workflow-begin --tools declaration names mutations only, and never a human decision or a work-order verb" PASS || check "C3 non-mutation, human-decision or work-order declarations ($D_FAIL)" FAIL
+[ "$D_FAIL" -eq 0 ] && check "C3 every --workflow-begin --tools declaration names mutations only, and never a human decision, a work-order verb or a CI upload" PASS || check "C3 non-mutation, human-decision, work-order or CI-upload declarations ($D_FAIL)" FAIL
 [ "$W_FAIL" -eq 0 ] && check "C4 every CLI mutation a skill with a window runs is declared in that window" PASS || check "C4 undeclared skill mutations ($W_FAIL)" FAIL
 
 WO_VERBS="$(node -e 'process.stdout.write([...require(process.argv[1]).SESSION_WORK_VERBS].join(" "))' "${CLAUDE_PLUGIN_ROOT}/hooks/lib/work-order-v1.js" 2>/dev/null)"
@@ -303,6 +325,7 @@ agent_tools() {
     zensu_is_human_decision_tool "$t" && continue
     zensu_is_work_order_tool "$t" && continue
     zensu_tool_in_list "$t" "$ZENSU_AI_WORK_CAPTURE_TOOL_NAMES" && continue
+    zensu_is_ci_upload_tool "$t" && continue
     printf '%s\n' "$t"
   done
 }
@@ -338,7 +361,7 @@ AGENT_TOOLS="$(agent_tools "${CLAUDE_PLUGIN_ROOT}/hooks/lib/zensu-cli-map.sh")"
 AGENT_N="$(printf '%s\n' "$AGENT_TOOLS" | grep -c .)"
 C7_OUT="$(undeclared_tools "$WINDOW_ROWS" "$AGENT_TOOLS")"
 if [ "$AGENT_N" -gt 0 ] && [ -n "$WINDOW_ROWS" ] && [ -z "$C7_OUT" ]; then
-  check "C7 every agent-runnable mutation the CLI map emits ($AGENT_N tools, without person-only decisions, work-order verbs and AI-work capture) is declared by at least one skill window" PASS
+  check "C7 every agent-runnable mutation the CLI map emits ($AGENT_N tools, without person-only decisions, work-order verbs, AI-work capture and CI uploads) is declared by at least one skill window" PASS
 else
   printf '%s\n' "$C7_OUT" | sed 's/^/      no skill window declares /'
   check "C7 agent-runnable mutations without a skill window" FAIL

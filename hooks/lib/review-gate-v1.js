@@ -13,7 +13,7 @@ const MAX_RECORD_BYTES = 64 * 1024;
 const MAX_RECORDS = 400;
 const PLUGIN_SCOPE = 'zensu:';
 const REVIEWER_ROLES = new Map([['review-aspect', 'aspect'], ['review-judge', 'judge']]);
-const RECORD_NAME_RE = /^record-r(\d+)-(\d+)-(\d+)-([0-9a-f]{12})\.json$/;
+const RECORD_NAME_RE = storeNamePattern('record');
 const PACKET_NAME_RE = /^packet-r(\d+)\.json$/;
 const DELIVERY_STUB_RE = /^This agent's report was delivered to you as a message from /;
 const UNDELIVERED_STUB_RE = /^The subagent ended without delivering a report through SubagentHandback\b/;
@@ -25,6 +25,13 @@ const AGENT_ID_RE = background.AGENT_ID_RE;
 const PERSONA_RE = background.PERSONA_TYPE_RE;
 const EVENTS = Object.freeze(['PostToolUse', 'UserPromptSubmit']);
 const CONSUME_AGAIN = 'spawn zensu:code-reviewer again with the same two header lines';
+const MODEL_SCHEMA = 'zensu-review-model-observation-v1';
+const MODEL_NAME_RE = storeNamePattern('model');
+const MODEL_TOKEN_RE = /^[A-Za-z0-9._:[\]-]{1,80}$/;
+const MODEL_ROLES = new Map([['aspect', 'panel'], ['judge-primary', 'judge'], ['judge-second', 'judge-second'], ['consume', 'consume']]);
+const MAX_MODEL_OBSERVATIONS = 400;
+const MODEL_SUMMARY_LABELS = 3;
+const SESSION_MODEL = 'session model';
 
 class ReviewGateError extends Error {}
 
@@ -100,9 +107,21 @@ function judgeFailure(report, status) {
   return null;
 }
 
+function storeNamePattern(kind) {
+  return new RegExp(`^${kind}-r(\\d+)-(\\d+)-(\\d+)-([0-9a-f]{12})\\.json$`);
+}
+
+function storeFileName(kind, round, at) {
+  return `${kind}-r${round}-${at}-${process.pid}-${crypto.randomBytes(6).toString('hex')}.json`;
+}
+
+function pruneOldest(store, names, pattern, limit) {
+  const ordered = names.map((name) => ({ name, at: Number(pattern.exec(name)[2]) })).sort((left, right) => left.at - right.at);
+  for (const entry of ordered.slice(0, Math.max(0, ordered.length - limit))) fs.rmSync(path.join(store, entry.name), { force: true });
+}
+
 function writeRecord(store, record) {
-  const name = `record-r${record.round}-${record.at}-${process.pid}-${crypto.randomBytes(6).toString('hex')}.json`;
-  packets.writeAtomic(path.join(store, name), JSON.stringify(record));
+  packets.writeAtomic(path.join(store, storeFileName('record', record.round, record.at)), JSON.stringify(record));
 }
 
 function readRecord(file) {
@@ -153,10 +172,7 @@ function listStore(store) {
 }
 
 function prune(store) {
-  const { files } = listStore(store);
-  if (files.length <= MAX_RECORDS) return;
-  const ordered = files.map((name) => ({ name, at: Number(RECORD_NAME_RE.exec(name)[2]) })).sort((left, right) => left.at - right.at);
-  for (const entry of ordered.slice(0, ordered.length - MAX_RECORDS)) fs.rmSync(path.join(store, entry.name), { force: true });
+  pruneOldest(store, listStore(store).files, RECORD_NAME_RE, MAX_RECORDS);
 }
 
 function describe(record) {
@@ -192,6 +208,113 @@ function packetProblem(state) {
 function primaryFailures(records, canonical) {
   return records.filter((entry) => entry.role === 'judge-primary' && entry.round === canonical.round
     && entry.at >= canonical.createdAt && entry.packet === 'ok' && entry.packetSha === canonical.sha256);
+}
+
+function modelToken(value) {
+  return typeof value === 'string' && MODEL_TOKEN_RE.test(value) ? value : null;
+}
+
+function modelObservation(role, type, payload, canonical, round, at) {
+  const configRole = MODEL_ROLES.get(role);
+  if (!configRole || !canonical) return null;
+  const input = payload && payload.tool_input && typeof payload.tool_input === 'object' ? payload.tool_input : {};
+  const response = payload && payload.tool_response && typeof payload.tool_response === 'object' ? payload.tool_response : {};
+  const announced = packets.reviewModelsOf(canonical);
+  const unresolved = packets.reviewModelsUnresolved(canonical);
+  const requested = modelToken(input.model);
+  if (!requested && !announced && !unresolved) return null;
+  return {
+    schema: MODEL_SCHEMA,
+    round,
+    at,
+    role: configRole,
+    type: clip(type, 80),
+    requested,
+    resolved: modelToken(response.resolvedModel),
+    announced: announced ? announced[configRole] : null,
+    ...(unresolved ? { unresolved: true } : {}),
+  };
+}
+
+function validModelObservation(value) {
+  return Boolean(value) && typeof value === 'object' && value.schema === MODEL_SCHEMA
+    && Number.isSafeInteger(value.round) && value.round >= 0 && Number.isSafeInteger(value.at)
+    && packets.REVIEW_MODEL_ROLES.includes(value.role)
+    && [value.requested, value.resolved, value.announced].every((entry) => entry === null || modelToken(entry) !== null)
+    && (value.unresolved === undefined || value.unresolved === true);
+}
+
+function modelFiles(store) {
+  try {
+    const stat = fs.lstatSync(store);
+    if (stat.isSymbolicLink() || !stat.isDirectory()) return [];
+    return fs.readdirSync(store).filter((name) => MODEL_NAME_RE.test(name)).sort();
+  } catch {
+    return [];
+  }
+}
+
+function listModelObservations(store) {
+  const observations = [];
+  for (const name of modelFiles(store)) {
+    const loaded = packets.readBounded(path.join(store, name), MAX_RECORD_BYTES);
+    if (!loaded.bytes) continue;
+    let value;
+    try {
+      value = JSON.parse(loaded.bytes.toString('utf8'));
+    } catch {
+      continue;
+    }
+    if (validModelObservation(value)) observations.push(value);
+  }
+  return observations.sort((left, right) => left.at - right.at);
+}
+
+function noteModel(resolveStore, observation) {
+  if (!observation) return null;
+  try {
+    const store = resolveStore();
+    packets.writeAtomic(path.join(store, storeFileName('model', observation.round, observation.at)), JSON.stringify(observation));
+    pruneOldest(store, modelFiles(store), MODEL_NAME_RE, MAX_MODEL_OBSERVATIONS);
+  } catch { }
+  return observation;
+}
+
+function offAnnouncement(observation) {
+  if (observation.unresolved === true || observation.announced === null) return false;
+  return (observation.requested || packets.REVIEW_MODEL_INHERIT) !== observation.announced;
+}
+
+function modelLabel(observation) {
+  if (observation.requested) return observation.resolved || observation.requested;
+  return observation.resolved ? `${SESSION_MODEL} (${observation.resolved})` : SESSION_MODEL;
+}
+
+function modelSummary(observations) {
+  const parts = [];
+  for (const role of packets.REVIEW_MODEL_ROLES) {
+    const counts = new Map();
+    for (const entry of observations) {
+      if (entry.role === role) counts.set(modelLabel(entry), (counts.get(modelLabel(entry)) || 0) + 1);
+    }
+    if (counts.size === 0) continue;
+    const ranked = [...counts].sort((left, right) => right[1] - left[1] || (left[0] < right[0] ? -1 : 1));
+    const shown = ranked.slice(0, MODEL_SUMMARY_LABELS).map(([label, count]) => `${label} ×${count}`);
+    if (ranked.length > MODEL_SUMMARY_LABELS) shown.push(`+${ranked.length - MODEL_SUMMARY_LABELS} more`);
+    parts.push(`${role}: ${shown.join(', ')}`);
+  }
+  const off = observations.filter(offAnnouncement).length;
+  if (off > 0) parts.push(`off announcement: ${off}`);
+  const unresolved = observations.filter((entry) => entry.unresolved === true).length;
+  if (unresolved > 0) parts.push(`announcement unresolved: ${unresolved}`);
+  return parts.join(' · ');
+}
+
+function modelNote(observation, who, show, counted = true) {
+  const carried = observation.requested ? `the model parameter ${observation.requested}` : 'no model parameter';
+  const advice = (text) => (counted ? `Its result still counts; ${text}` : `${text[0].toUpperCase()}${text.slice(1)}`);
+  const expected = observation.announced === packets.REVIEW_MODEL_INHERIT ? 'no model parameter' : `the model parameter ${observation.announced}`;
+  return `REVIEW MODEL NOTE — the ${who} spawn carried ${carried}, but review round ${observation.round} announces ${expected} for the ${observation.role} role. ${advice(`set this round's remaining reviewer spawns as the "Reviewer models this round:" line of ${show} says.`)}`;
 }
 
 function recordObservation(options) {
@@ -235,7 +358,8 @@ function recordObservation(options) {
   };
   writeRecord(store, record);
   prune(store);
-  return { recorded: true, record, canonical, packetText: packet.text || '', store, commands: remedyCommands(root, options.session) };
+  const model = noteModel(() => store, modelObservation(role, input.subagent_type, payload, canonical, state.round, record.at));
+  return { recorded: true, record, canonical, packetText: packet.text || '', store, commands: remedyCommands(root, options.session), model };
 }
 
 function recordHandback(options) {
@@ -306,6 +430,7 @@ function observationAdvice(result) {
       notes.push(`PRIMARY JUDGE INCOMPLETE — ${record.reason}. Spawn the primary zensu:review-judge once more with the same canonical packet (on the import path after the step-3 panel its fallback runs); the second judge run never substitutes for it.`);
     }
   }
+  if (result.model && offAnnouncement(result.model)) notes.push(modelNote(result.model, who, commands.show, notes.length === 0));
   return notes.join(' ');
 }
 
@@ -440,7 +565,7 @@ function consumeVerdict(options, subject) {
     || treeRefusal(root, options.session, canonical, round, commands.create, rerun)
     || reviewerRefusal(ofRound, canonical, round, commands.show)
     || judgeRefusal(options, ofRound, canonical, round)
-    || { pass: true, reason: 'ok', root, store, round, supplied };
+    || { pass: true, reason: 'ok', root, store, round, supplied, canonical };
 }
 
 function recordConsumeLaunch(options, verdict, launch) {
@@ -467,6 +592,11 @@ function checkConsume(options) {
   const verdict = consumeVerdict(options, subject);
   if (verdict.reason !== 'ok') return verdict;
   if (subject.launch) recordConsumeLaunch(options, verdict, subject.launch);
+  if (options.event !== 'UserPromptSubmit') {
+    const payload = options.payload || {};
+    const type = payload.tool_input && typeof payload.tool_input === 'object' ? payload.tool_input.subagent_type : '';
+    noteModel(() => packets.ensureStore(verdict.root, options.session), modelObservation('consume', type || '', payload, verdict.canonical, verdict.round, (options.now || Date.now)()));
+  }
   return { pass: true, reason: 'ok' };
 }
 
@@ -570,7 +700,14 @@ function main(argv, io = {}) {
       resetStore({ root: flags['--root'], session: flags['--session'] });
       return 0;
     }
-    fail('usage: review-gate-v1.js record|check|reset --root <dir> --session <id> [--event PostToolUse|UserPromptSubmit] [--plugin-data <dir>] [--judge on|off --panel lean|full [--ticket <review ticket>] [--agent <agent id>]]');
+    if (verb === 'models') {
+      const flags = packets.parseFlags(args, ['--root', '--session']);
+      const store = packets.storeDirectory(packets.canonicalRoot(flags['--root']), flags['--session']);
+      const summary = modelSummary(listModelObservations(store));
+      if (summary) stdout.write(`${summary}\n`);
+      return 0;
+    }
+    fail('usage: review-gate-v1.js record|check|reset|models --root <dir> --session <id> [--event PostToolUse|UserPromptSubmit] [--plugin-data <dir>] [--judge on|off --panel lean|full [--ticket <review ticket>] [--agent <agent id>]]');
   } catch (error) {
     const known = error instanceof ReviewGateError || error instanceof packets.ReviewPacketError;
     stderr.write(`review-gate-v1: ${known ? error.message : `unexpected failure (${error.message})`}\n`);
@@ -581,7 +718,13 @@ function main(argv, io = {}) {
 module.exports = {
   ReviewGateError,
   RECORD_SCHEMA,
+  MODEL_SCHEMA,
   MAX_RECORDS,
+  MAX_MODEL_OBSERVATIONS,
+  modelObservation,
+  listModelObservations,
+  offAnnouncement,
+  modelSummary,
   classify,
   reportText,
   heading,

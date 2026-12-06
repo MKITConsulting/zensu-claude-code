@@ -167,7 +167,7 @@ suite to keep it honest. Driving the hook directly, the block
 injection is **1938 characters / 1946 bytes** of `additionalContext`, identical on the
 `SessionStart` and `SubagentStart` legs, and the prompt leg's reminder is 474 characters. For scale,
 `session-start-evidence-discipline.sh` emits 939 characters, and `hooks/user-prompt-zen-mode.sh`
-injects about 4.3 K characters on the same prompt channel while no chain is armed and about 5.7 K
+injects about 4.4 K characters on the same prompt channel while no chain is armed and about 5.7 K
 while one is, because its rule 6 shrinks to one sentence when the anchor reads `none`. `Z30` and
 `Z30b` in `tests/structure/test-zen-mode.sh` hold the two variants under declared ceilings, but
 they read the hook and never open this document, so the numbers written here are hand-derived
@@ -201,7 +201,7 @@ candidates whose titles and excerpts fill their 200- and 1,200-character limits,
 320-character notice when the search is unavailable; on a prompt that names exactly one key,
 that feature's context package, up to 24,000 bytes of JSON behind about 1.8 K; it keeps no
 ledger, so every such prompt pays again),
-`user-prompt-zen-mode.sh` (the 4.3 K or 5.7 K above once per generation and about 2.6 K after
+`user-prompt-zen-mode.sh` (the 4.4 K or 5.7 K above once per generation and about 2.6 K after
 that with no chain armed or 2.9 K with one, on every prompt kind because the reply is user-visible) and this hook's reminder (474
 characters, on every prompt kind for the same reason). Three emit
 only on a condition: `user-prompt-context-nudge.sh` once per 10% band past its threshold,
@@ -216,9 +216,9 @@ pending in the plugin's store.
 takeover command. `user-prompt-session-hub-takeover-notice.sh` emits text only for the takeover
 command of the `session-hub@zensu` companion, and only while `hooks.bashWriteGate` is on. With
 zen-mode active — the shipped default — a typed code request with a planning keyword therefore
-costs about **13.8 K characters on the first prompt of a generation and 8.0 K on every later
+costs about **14.2 K characters on the first prompt of a generation and 8.3 K on every later
 one** (12.5 K on every turn before the ledger), and a task notification, subagent hand-back or
-shell input about 4.8 K, then 3.0 K (5.2 K, then 3.4 K for a CI-monitor event). The typed figures
+shell input about 4.9 K, then 3.1 K (5.2 K, then 3.4 K for a CI-monitor event). The typed figures
 carry the 320-character context notice that the suite's failing CLI stub produces; a search that
 returns five full candidates raises them to about 23.2 K and 17.4 K. The generation also receives this
 hook's 1,938-character block once at `SessionStart`, so its first turn costs about 15.7 K in all,

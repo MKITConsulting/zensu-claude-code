@@ -4011,6 +4011,22 @@ tdd_seed_deferred_review() {
   return 0
 }
 
+tdd_review_models_line() {
+  local session_id="${1:-}" root="${ZENSU_PROJECT_ROOT:-${CLAUDE_PROJECT_DIR:-}}" newline=$'\n' file lib summary
+  [ -n "$session_id" ] && [ -n "$root" ] || return 0
+  for file in "$root/.zensu/state/review-gate-$session_id"/model-r*.json; do
+    [ -f "$file" ] || continue
+    command -v node >/dev/null 2>&1 || return 0
+    lib="${CLAUDE_PLUGIN_ROOT}/hooks/lib/review-gate-v1.js"
+    lib="$(_tdd_native_path "$lib" 2>/dev/null || printf '%s' "$lib")"
+    summary="$(node "$lib" models --root "$root" --session "$session_id" 2>/dev/null)"
+    summary="${summary%%"$newline"*}"
+    [ -z "$summary" ] || printf 'REVIEW MODELS — %s\n' "$summary"
+    return 0
+  done
+  return 0
+}
+
 # Git Bash serializes exported functions into the Windows process environment.
 # This library is large enough to exceed CreateProcess' environment limit, so
 # Windows callers source it explicitly instead of inheriting its functions.

@@ -771,8 +771,9 @@ jobs:
       || (needs.publish-plan.outputs.gate == 'skipped' && needs.publish-suite.result == 'skipped'
       && needs.publish-gitlab-live.result == 'skipped')) }}
     runs-on: ubuntu-24.04
+    environment: release
     permissions:
-      contents: write
+      contents: read
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -893,9 +894,17 @@ jobs:
               exit 1
             }
 
+      - name: Mint the release App token
+        id: release-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+
       - name: Draft, attach, publish, and verify immutable release
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.release-token.outputs.token }}
         run: |
           set -euo pipefail
           VER="${{ steps.v.outputs.version }}"

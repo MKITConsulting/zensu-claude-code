@@ -127,8 +127,37 @@ finalizing, abandoning or confirming the merge of a work plan, accepting or dism
 follow-ups, answering or overturning a question, setting the automation policy and adding,
 updating or removing a repository — is denied with a reason that leaves the command to the
 person instead of naming a skill, even inside a skill window that declares it, and so is a verb of
-the work-order protocol. When one command holds several denied invocations, the reason follows a
-person's decision first, then a work-order verb.
+the work-order protocol. `zensu update` counts as such a decision, because it replaces the
+installed CLI through Homebrew or a binary swap and so changes the toolchain of every session on the
+machine. `zensu update --check` only reports whether a newer release exists and is a read, but only
+when the CLI is certain to set `--check`: every `--check` word, before or after `--`, must be bare
+or name a true value, at least one of them must stand before `--` and not right after a flag word
+that may take it as its value (`zensu update --json --check`), and the command must pass the
+plain-spelling test of the one-word `--api-url=` reading: no `$`, backtick, brace, glob character or
+carriage return, no `xargs` or `watch`, no backslash on Windows, and every `zensu` word of the
+command a call the shell model finds, so a `zensu` in a title, an `echo` argument or a path such as
+`~/src/zensu` keeps the call a decision. Anything else, a `--check=false` anywhere or a word the
+shell builds at run time included, leaves the call a decision. The CI uploads `zensu ci commits`,
+`zensu ci coverage` and `zensu ci pull-request` link commits, per-file coverage and pull requests
+to features, and `ci coverage` replaces each feature's previous coverage; they are mutations no
+skill window passes, denied with a reason that sends them to a CI pipeline step that hands its own
+API key to `--api-key-stdin`. `zensu auth token` prints the stored credential, so a Bash or
+PowerShell call the gate reads as `zensu auth token` is denied, on the main thread and in a
+subagent, inside a skill window and behind a localhost backend, because its output would put the
+credential into the transcript; every `zensu` command sends the stored login by itself. The deny
+prevents an accident and confines nothing: the CLI keeps the credential in its own files, and a call
+inside an `env -S` string, an `xargs` that appends `token`, a command substitution that supplies it
+and a main-thread `Monitor` command are not read. For `zensu update`, `zensu auth token` and
+`zensu ai-work recover`, which send no request to the backend, a `--help` or `-h` word passes the
+call only where the CLI is certain to read it as help: before `--`, not right after a flag word that
+may take it as its value, with no other help word that switches help off (`--help=false`), no
+shorthand cluster that holds `h` (`-hh=false` switches help off), and in a command that passes the
+plain-spelling test of the `update --check` read above, so `zensu auth token --api-url --help`,
+`zensu auth token --help --help=false` and `zensu auth token --help -hh=false` are denied.
+`auth login`, `auth logout` and `auth status` stay
+ungated, and `meta scaffold-agent`, a stub that sends no request, is a read like the other two
+`meta` stubs. When one command holds several denied invocations, the reason follows a credential
+print first, then a person's decision, then a work-order verb.
 
 The gate is a PreToolUse(Bash) hook (`pre-bash-zensu-gate.sh`): it parses `zensu <noun> <verb>`
 out of the Bash command, resolves each to its canonical tool
@@ -141,8 +170,11 @@ picks the command, so `zensu wiki images upload` is a mutation and `zensu wiki i
 read. This gate and the work-order gate read those words through one module,
 `hooks/lib/zensu-cli-words-v1.js`. When this gate cannot load it, it denies every `zensu` call
 that holds a word that could name a subcommand and that `--help`, a localhost backend or an escape
-does not already pass, reads included, because it can no longer tell a read from a mutation. A
-word counts unless it is empty, a flag, a redirection, a bare number or a path, so a call such as
+does not already pass, reads included, because it can no longer tell a read from a mutation.
+Without it neither `--help` nor a localhost backend passes a call whose words hold `recover`,
+`token` or `update`, because only the module tells `zensu auth token` or `zensu update` from an
+ordinary verb, so such an installation also denies `zensu features update` behind a localhost
+backend. A word counts unless it is empty, a flag, a redirection, a bare number or a path, so a call such as
 `command -v zensu`, `zensu --version` or `zensu --version >/dev/null 2>&1` still passes, while a
 flag's value, such as the `t` of `--title t`, and a redirection target written as a word of its
 own, such as the `out.log` of `> out.log`, count. A word the shell expands at run time, such as `$FLAGS` or `$(…)`, is read twice more,
@@ -201,15 +233,17 @@ way, through the same ladder.
 flowchart TD
     A["zensu CLI command the gate can judge<br/>(Bash or PowerShell, main thread, bound session)"] --> B{"Read / telemetry / --help?<br/>list / get / search / suggest verbs<br/>+ pulse, journeys health, --help …"}
     B -->|"yes"| ALLOW(["ALLOW"])
-    B -->|"no — state mutation"| C{"ZENSU_MCP_GATE=off (env or inline)<br/>or hooks.mcpGate=false<br/>or localhost backend?"}
+    B -->|"no"| C{"ZENSU_MCP_GATE=off (env or inline)<br/>or hooks.mcpGate=false<br/>or localhost backend for a verb that sends a request?"}
     C -->|"yes (escape hatch)"| ALLOW
-    C -->|"no"| K{"AI-work capture command?<br/>ai-work bind / start / submit / recover"}
+    C -->|"no"| T{"zensu auth token?"}
+    T -->|"yes (every principal, every window)"| DENY
+    T -->|"no — state mutation"| K{"AI-work capture command?<br/>ai-work bind / start / submit / recover"}
     K -->|"yes (main thread only)"| ALLOW
-    K -->|"no"| E{"Inside an active main-thread skill workflow?<br/>workflowActive = true<br/>AND tool in workflowTools (per-skill scope)"}
+    K -->|"no"| E{"Inside an active main-thread skill workflow?<br/>workflowActive = true<br/>AND tool in workflowTools (per-skill scope),<br/>never a decision, a work-order verb or a CI upload"}
     E -->|"yes"| ALLOW
     E -->|"no"| W{"zensu work ask / followup<br/>in a bound work-order session?"}
     W -->|"yes (the work-order gate decides)"| ALLOW
-    W -->|"no"| DENY(["DENY<br/>run the matching skill<br/>in the interactive main thread,<br/>or leave a decision to the person"])
+    W -->|"no"| DENY(["DENY<br/>run the matching skill<br/>in the interactive main thread,<br/>leave a decision to the person<br/>or a CI upload to the pipeline"])
 
     style A fill:#4a9eff,color:#fff
     style ALLOW fill:#51cf66,color:#fff
@@ -229,7 +263,7 @@ it (`zensu.exe`, `& 'C:\…\zensu.cmd'`, a call inside a block or a nested `pwsh
 its noun and verb in any letter case, and denies one it cannot read: a call another command starts, a noun or verb built at run time, an
 argument that Windows PowerShell 5.1 or a batch-file `zensu` would read differently, or text it
 cannot parse. The gate is scoped to its threat model (a low-context agent writing to the
-*real tracked product*), so for a call it can judge it never fires on `--help`/`-h`, on a read in a session that binds, or on a write whose target backend
+*real tracked product*), so for a call it can judge it never fires on `--help`/`-h` (on `update`, `auth token` and `ai-work recover` only where the CLI reads it as help), on a read in a session that binds, or on a write whose target backend
 is **localhost** — a throwaway dev/test DB where the conventions are meaningless. It reads that backend the way
 the CLI does: from every `--api-url` flag, given as two words (`--api-url <url>`) or as one (`--api-url=<url>`),
 and from `ZENSU_API_URL` as an inline prefix or in the hook's own environment. The call is local only when every
@@ -277,9 +311,13 @@ fails the build if any skill runs a mutation command without the `--workflow-beg
 regress the contract. It also fails when a mutation an agent may run has no skill window, or no
 route whose skills all declare it, and `tests/structure/test-zensu-cli-map-drift.sh` fails when the
 recorded command tree of the newest supported zensu-cli (`tests/structure/fixtures/zensu-cli-tree.txt`)
-holds a command, a group alias or a verb alias the gate does not read. The test reads that
-recorded tree, not the CLI a user runs: a verb a newer zensu-cli adds passes ungated until the
-tree is re-recorded with that release and the map learns the verb.
+holds a command, a group alias or a verb alias the gate does not read. Only the command paths on its
+explicit allowlist are exempt (`auth login`, `auth logout`, `auth status`, the `completion` shells
+and `help`), and an allowlist entry that leaves the tree or starts to map fails it too. The test
+reads that recorded tree, not the CLI a user runs: on a machine whose installed zensu-cli is newer
+than the recorded one it also records the installed tree and fails on every command of it the gate
+does not classify, but CI has no CLI, so a verb a newer zensu-cli adds passes ungated until the map
+learns it and the tree is re-recorded with that release.
 
 ## Source-Write Gate
 
@@ -1816,6 +1854,11 @@ step 4b requires one. Two helpers and the post-review hook carry it.
   round. A reset that fails prints `REVIEW GATE RESET UNAVAILABLE` and leaves the transition in
   place. A consume review with no packet block and no reviewer run
   recorded in the generation claims its ticket as before.
+- **Reviewer models.** While `hooks.reviewModel` names a model, `create` and `show` print the
+  round's `Reviewer models this round:` line outside the block, and the gate writes one model
+  observation per observed reviewer spawn beside its records. An observation is never a
+  reviewer record, and a spawn off the announced model is never refused: it is counted, and an
+  aspect or judge spawn is also noted ([Reviewer models](review-chain.md#reviewer-models)).
 - **Escape.** `hooks.reviewPacketGate: false` records nothing and checks nothing. It is a
   config key, not a ledgered environment escape.
 
