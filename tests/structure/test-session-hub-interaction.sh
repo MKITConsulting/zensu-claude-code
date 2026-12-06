@@ -24,7 +24,7 @@ if ! command -v node >/dev/null 2>&1; then
   report; exit 1
 fi
 
-WANT_CONTRACT='{"schemaVersion":1,"interaction":{"contract":1,"protocol":1,"pointer":"zensu/session-hub/v1/hub.json","courierRequirement":"anchor apple generic and certificate leaf[subject.OU] = \"3P6C5C4S5B\" and identifier \"dev.zensu.session-hub.courier\""}}'
+WANT_CONTRACT='{"schemaVersion":1,"interaction":{"contract":1,"protocol":1,"pointer":"zensu/session-hub/v1/hub.json","maxLineBytes":262144,"courier":{"identifier":"dev.zensu.session-hub.courier","team":"3P6C5C4S5B"}}}'
 GOT_CONTRACT="$(cat "$CONTRACT" 2>/dev/null)"
 GOT_BYTES="$(wc -c < "$CONTRACT" 2>/dev/null | tr -d ' ')"
 if [ "$GOT_CONTRACT" = "$WANT_CONTRACT" ] && [ "$GOT_BYTES" = "$(( ${#WANT_CONTRACT} + 1 ))" ]; then

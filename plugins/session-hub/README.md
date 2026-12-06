@@ -148,7 +148,7 @@ Session Hub is at the other end. The launcher writes nothing.
 A development build of the Session Hub runs with a courier that does not carry
 the release signature. On such a Mac, this entry in `~/.zensu/config.json` lets
 the launcher start a courier that fails the check, as long as the file is named
-`zensu-hub-courier`:
+`zensu-session-hub-courier`:
 
 ```json
 { "sessionHub": { "allowDevelopmentCourier": true } }

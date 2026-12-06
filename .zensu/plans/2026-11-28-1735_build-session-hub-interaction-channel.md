@@ -90,3 +90,28 @@ Evidence of the amendment:
   `zensu-hub-courier` was not started without the switch (`untrusted`); with the switch it was
   started and got no answer from the signed Hub (`protocol`); and the bundled courier was answered
   again afterwards.
+
+## Amendment of 2026-12-06: back to the Hub's pull request #465
+
+The owner then merged #465 into the Hub's `main` (squash `fc1ccef80`), and on 2026-12-06 kept it
+("#465 behalten"). #464 was closed unmerged. This pull request therefore speaks #465's contract and
+courier again, and it keeps one point of the first amendment:
+
+| Point | Now, as #465 speaks it |
+|---|---|
+| Contract | `maxLineBytes` and `courier: {identifier, team}`, byte for byte the Hub's `tests/fixtures/interaction-contract.json` |
+| Courier file name | `zensu-session-hub-courier` |
+| Wait flag | `--wait <seconds>` |
+| Courier exits | 64 `usage`, 69 `no-hub`, 74 `transport`, 77 `unverified` |
+| Development courier | stays `sessionHub.allowDevelopmentCourier: true` in the user's own `~/.zensu/config.json`, with no `userConfig`, so no user who installs the plugin meets a development switch. The Hub's `docs/session-interaction.md` follows in a pull request of its own. |
+
+AC-P2 keeps the first amendment's wording.
+
+Evidence of the amendment:
+
+- `node --test tests/structure/session-hub-courier-v1.test.js`: 22/22.
+- `bash tests/structure/test-session-hub-interaction.sh`: 5/5.
+- `bash tests/structure/test-session-hub-plugin.sh`: 93/93; `bash tests/structure/test-unit-registry.sh`:
+  22/22; `node tests/structure/lib-unit-registry.js render --check`: exit 0.
+- Not run: an end-to-end check against a build of #465. The first amendment's run used #464's
+  build.

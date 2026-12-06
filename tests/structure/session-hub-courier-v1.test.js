@@ -12,7 +12,6 @@ const manifest = JSON.parse(fs.readFileSync(new URL('../../plugins/session-hub/.
 const tmp = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'zensu-courier-unit-')));
 const REQUIREMENT = 'anchor apple generic and certificate leaf[subject.OU] = "3P6C5C4S5B" and identifier "dev.zensu.session-hub.courier"';
 const SESSION = '0f8fad5b-d9cb-469f-a165-70867728950e';
-const BUNDLED = '/Applications/Zensu Session Hub.app/Contents/MacOS/zensu-hub-courier';
 
 function writePointer(root, value) {
   const dir = path.join(root, 'zensu', 'session-hub', 'v1');
@@ -23,7 +22,7 @@ function writePointer(root, value) {
 }
 
 function pointer(socket, courier) {
-  return { schemaVersion: 1, protocol: 1, pid: 4242, socket, courier };
+  return { schemaVersion: 1, protocol: 1, socket, courier };
 }
 
 const FAKE = `
@@ -34,7 +33,7 @@ let input = '';
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', (chunk) => { input += chunk; });
 process.stdin.on('end', () => {
-  if (mode === 'welcome') process.stdout.write('{"v":1,"kind":"welcome","protocol":1}\\n');
+  if (mode === 'welcome') process.stdout.write('{"v":1,"kind":"welcome"}\\n');
   else if (mode === 'echo') process.stdout.write(JSON.stringify({ v: 1, kind: 'echo', input, args }) + '\\n');
   else if (mode.startsWith('exit-')) process.exitCode = Number(mode.slice(5));
   else if (mode === 'garbage') process.stdout.write('not json\\n');
@@ -58,7 +57,7 @@ function fakeCourier() {
   return { spawn, calls };
 }
 
-function hubRoot(mode, courierName = 'zensu-hub-courier') {
+function hubRoot(mode, courierName = 'zensu-session-hub-courier') {
   const root = tmp();
   const socket = path.join(root, `${mode}.sock`);
   const courier = path.join(root, courierName);
@@ -72,15 +71,17 @@ const unsigned = async () => false;
 test('the module speaks exactly the channel its contract file declares', () => {
   const channel = contract.interaction;
   assert.deepEqual(Object.keys(contract), ['schemaVersion', 'interaction']);
-  assert.deepEqual(Object.keys(channel), ['contract', 'protocol', 'pointer', 'courierRequirement']);
+  assert.deepEqual(Object.keys(channel), ['contract', 'protocol', 'pointer', 'maxLineBytes', 'courier']);
+  assert.deepEqual(Object.keys(channel.courier), ['identifier', 'team']);
   assert.equal(contract.schemaVersion, 1);
   assert.equal(mod.CONTRACT, channel.contract);
   assert.equal(mod.PROTOCOL, channel.protocol);
   assert.equal(mod.POINTER, channel.pointer);
-  assert.equal(mod.COURIER_REQUIREMENT, channel.courierRequirement);
+  assert.equal(mod.MAX_LINE_BYTES, channel.maxLineBytes);
+  assert.equal(mod.COURIER_IDENTIFIER, channel.courier.identifier);
+  assert.equal(mod.TEAM, channel.courier.team);
   assert.equal(mod.COURIER_REQUIREMENT, REQUIREMENT);
-  assert.equal(mod.MAX_LINE_BYTES, 262144);
-  assert.equal(mod.COURIER_EXECUTABLE, 'zensu-hub-courier');
+  assert.equal(mod.COURIER_EXECUTABLE, 'zensu-session-hub-courier');
 });
 
 test('a development courier is allowed only by sessionHub.allowDevelopmentCourier true in the user\'s own ~/.zensu/config.json', () => {
@@ -144,26 +145,27 @@ test('only the boolean true admits an unsigned courier', () => {
 
 test('a pointer is read with its socket and courier and keeps nothing else', () => {
   const root = tmp();
-  const file = writePointer(root, { ...pointer('/tmp/zensu-hub/hub.sock', BUNDLED), extra: 'ignored' });
-  assert.deepEqual(mod.readPointer(file), { socket: '/tmp/zensu-hub/hub.sock', courier: BUNDLED });
+  const file = writePointer(root, { ...pointer('/tmp/zensu-session-hub/hub.sock', '/Applications/Hub.app/Contents/MacOS/zensu-session-hub-courier'), extra: 'ignored' });
+  assert.deepEqual(mod.readPointer(file), { socket: '/tmp/zensu-session-hub/hub.sock', courier: '/Applications/Hub.app/Contents/MacOS/zensu-session-hub-courier' });
 });
 
 test('a pointer of another schema or protocol, or with a relative or overlong path, is refused', () => {
+  const courier = '/Applications/Hub.app/Contents/MacOS/zensu-session-hub-courier';
   const exact = `/${'s'.repeat(102)}`;
   assert.equal(Buffer.byteLength(exact), 103);
-  assert.deepEqual(mod.pointerOf(pointer(exact, BUNDLED)), { socket: exact, courier: BUNDLED });
+  assert.deepEqual(mod.pointerOf(pointer(exact, courier)), { socket: exact, courier });
   for (const value of [
-    { ...pointer('/tmp/hub.sock', BUNDLED), schemaVersion: 2 },
-    { ...pointer('/tmp/hub.sock', BUNDLED), protocol: 2 },
-    { ...pointer('/tmp/hub.sock', BUNDLED), protocol: '1' },
-    pointer(`${exact}x`, BUNDLED),
-    pointer(`/${'é'.repeat(52)}`, BUNDLED),
-    pointer('tmp/hub.sock', BUNDLED),
-    pointer('/tmp/hub.sock', 'zensu-hub-courier'),
+    { ...pointer('/tmp/hub.sock', courier), schemaVersion: 2 },
+    { ...pointer('/tmp/hub.sock', courier), protocol: 2 },
+    { ...pointer('/tmp/hub.sock', courier), protocol: '1' },
+    pointer(`${exact}x`, courier),
+    pointer(`/${'é'.repeat(52)}`, courier),
+    pointer('tmp/hub.sock', courier),
+    pointer('/tmp/hub.sock', 'zensu-session-hub-courier'),
     pointer('/tmp/hub.sock', '/tmp/a\0b'),
-    pointer('', BUNDLED),
+    pointer('', courier),
     pointer('/tmp/hub.sock', 7),
-    [pointer('/tmp/hub.sock', BUNDLED)],
+    [pointer('/tmp/hub.sock', courier)],
     null,
     'text',
   ]) {
@@ -173,7 +175,7 @@ test('a pointer of another schema or protocol, or with a relative or overlong pa
 
 test('a pointer file that is missing, a link, too large, not JSON or owned by another user reads as none', () => {
   const root = tmp();
-  const valid = pointer('/tmp/hub.sock', '/tmp/zensu-hub-courier');
+  const valid = pointer('/tmp/hub.sock', '/tmp/zensu-session-hub-courier');
   assert.equal(mod.readPointer(path.join(root, 'missing.json')), null);
   const file = writePointer(root, valid);
   assert.notEqual(mod.readPointer(file), null);
@@ -192,7 +194,7 @@ test('a pointer file that is missing, a link, too large, not JSON or owned by an
 });
 
 test('a request line carries protocol 1, ends in one newline and fits the line bound', () => {
-  assert.equal(mod.requestLine({ kind: 'hello', sessionId: SESSION }), `{"v":1,"kind":"hello","sessionId":"${SESSION}"}\n`);
+  assert.equal(mod.requestLine({ kind: 'hello', session: SESSION }), `{"v":1,"kind":"hello","session":"${SESSION}"}\n`);
   assert.equal(mod.requestLine({ v: 1, kind: 'hello' }), '{"v":1,"kind":"hello"}\n');
   const fill = mod.MAX_LINE_BYTES - Buffer.byteLength('{"v":1,"pad":""}\n');
   assert.equal(Buffer.byteLength(mod.requestLine({ pad: 'x'.repeat(fill) })), mod.MAX_LINE_BYTES);
@@ -206,8 +208,8 @@ test('a request of another version or that is no plain object is refused', () =>
 });
 
 test('a reply is one protocol-1 object on one line', () => {
-  assert.deepEqual(mod.replyOf('{"v":1,"kind":"welcome","protocol":1}\n'), { v: 1, kind: 'welcome', protocol: 1 });
-  assert.deepEqual(mod.replyOf('{"v":1,"kind":"refused","code":"error.interactionUnknownSession","later":true}\n'), { v: 1, kind: 'refused', code: 'error.interactionUnknownSession', later: true });
+  assert.deepEqual(mod.replyOf('{"v":1,"kind":"welcome"}\n'), { v: 1, kind: 'welcome' });
+  assert.deepEqual(mod.replyOf('{"v":1,"kind":"refused","code":"error.interactionPaused","later":true}\n'), { v: 1, kind: 'refused', code: 'error.interactionPaused', later: true });
   for (const output of ['{"v":1}', '{"v":2}\n', '{"kind":"welcome"}\n', '[1]\n', 'not json\n', '{"v":1}\n{"v":1}\n', '', `{"v":1,"pad":"${'x'.repeat(mod.MAX_LINE_BYTES)}"}\n`, 7]) {
     assert.equal(mod.replyOf(output), null, String(output).slice(0, 40));
   }
@@ -219,19 +221,19 @@ test('the courier is checked with codesign against the release requirement, with
     calls.push({ file, args, options });
     done(null, '', '');
   };
-  assert.equal(await mod.verifyCourier(BUNDLED, execFile), true);
+  assert.equal(await mod.verifyCourier('/Applications/Hub.app/Contents/MacOS/zensu-session-hub-courier', execFile), true);
   assert.deepEqual(calls, [{
     file: '/usr/bin/codesign',
-    args: ['--verify', '--strict', `-R=${REQUIREMENT}`, BUNDLED],
+    args: ['--verify', '--strict', `-R=${REQUIREMENT}`, '/Applications/Hub.app/Contents/MacOS/zensu-session-hub-courier'],
     options: { timeout: 10_000, env: {}, windowsHide: true },
   }]);
 });
 
 test('a failed, throwing or skipped codesign check leaves the courier unverified', async () => {
-  assert.equal(await mod.verifyCourier('/tmp/zensu-hub-courier', (file, args, options, done) => done(Object.assign(new Error('exit 3'), { code: 3 }))), false);
-  assert.equal(await mod.verifyCourier('/tmp/zensu-hub-courier', () => { throw new Error('spawn failed'); }), false);
+  assert.equal(await mod.verifyCourier('/tmp/zensu-session-hub-courier', (file, args, options, done) => done(Object.assign(new Error('exit 3'), { code: 3 }))), false);
+  assert.equal(await mod.verifyCourier('/tmp/zensu-session-hub-courier', () => { throw new Error('spawn failed'); }), false);
   let called = false;
-  assert.equal(await mod.verifyCourier('relative/zensu-hub-courier', () => { called = true; }), false);
+  assert.equal(await mod.verifyCourier('relative/zensu-session-hub-courier', () => { called = true; }), false);
   assert.equal(called, false);
 });
 
@@ -240,29 +242,29 @@ test('a binary that is not the signed courier fails the real check', async () =>
 });
 
 test('a signed courier is trusted, and an unsigned one only when allowed and only under its own file name', async () => {
-  const courier = '/tmp/build/zensu-hub-courier';
+  const courier = '/tmp/build/zensu-session-hub-courier';
   assert.equal(await mod.courierTrust(courier, { verify: signed }), 'signed');
   assert.equal(await mod.courierTrust(courier, { verify: signed, allowUnsigned: true }), 'signed');
   assert.equal(await mod.courierTrust(courier, { verify: unsigned }), null);
   assert.equal(await mod.courierTrust(courier, { verify: unsigned, allowUnsigned: 'true' }), null);
   assert.equal(await mod.courierTrust(courier, { verify: unsigned, allowUnsigned: true }), 'unsigned');
-  assert.equal(await mod.courierTrust('/tmp/build/zensu-session-hub-courier', { verify: unsigned, allowUnsigned: true }), null);
+  assert.equal(await mod.courierTrust('/tmp/build/zensu-hub-courier', { verify: unsigned, allowUnsigned: true }), null);
   assert.equal(await mod.courierTrust('/tmp/build/other-tool', { verify: unsigned, allowUnsigned: true }), null);
   assert.equal(await mod.courierTrust(courier, { verify: async () => { throw new Error('boom'); } }), null);
-  assert.equal(await mod.courierTrust('relative/zensu-hub-courier', { verify: signed }), null);
+  assert.equal(await mod.courierTrust('relative/zensu-session-hub-courier', { verify: signed }), null);
 });
 
-test('the relay starts the courier with the pointer socket, the wait in milliseconds and no environment, and hands it exactly the request line', async () => {
+test('the relay starts the courier with the pointer socket, the wait and no environment, and hands it exactly the request line', async () => {
   const { root, socket, courier } = hubRoot('echo');
   const fake = fakeCourier();
-  const outcome = await mod.relay({ kind: 'hello', sessionId: SESSION }, { root, verify: signed, spawn: fake.spawn });
+  const outcome = await mod.relay({ kind: 'hello', session: SESSION }, { root, verify: signed, spawn: fake.spawn });
   assert.equal(outcome.ok, true);
   assert.equal(outcome.trust, 'signed');
-  assert.equal(outcome.reply.input, `{"v":1,"kind":"hello","sessionId":"${SESSION}"}\n`);
-  assert.deepEqual(outcome.reply.args, ['--socket', socket, '--wait-ms', '10000']);
+  assert.equal(outcome.reply.input, `{"v":1,"kind":"hello","session":"${SESSION}"}\n`);
+  assert.deepEqual(outcome.reply.args, ['--socket', socket, '--wait', '10']);
   assert.equal(fake.calls.length, 1);
   assert.equal(fake.calls[0].command, courier);
-  assert.deepEqual(fake.calls[0].args, ['--socket', socket, '--wait-ms', '10000']);
+  assert.deepEqual(fake.calls[0].args, ['--socket', socket, '--wait', '10']);
   assert.deepEqual(fake.calls[0].options.env, {});
   assert.deepEqual(fake.calls[0].options.stdio, ['pipe', 'pipe', 'ignore']);
 });
@@ -270,15 +272,15 @@ test('the relay starts the courier with the pointer socket, the wait in millisec
 test('the relay hands back the reply the courier printed, under the trust that admitted it', async () => {
   const { root } = hubRoot('welcome');
   const fake = fakeCourier();
-  assert.deepEqual(await mod.relay({ kind: 'hello', sessionId: SESSION }, { root, verify: unsigned, allowUnsigned: true, wait: 3, spawn: fake.spawn }), { ok: true, reply: { v: 1, kind: 'welcome', protocol: 1 }, trust: 'unsigned' });
-  assert.deepEqual(fake.calls[0].args.slice(2), ['--wait-ms', '3000']);
+  assert.deepEqual(await mod.relay({ kind: 'hello', session: SESSION }, { root, verify: unsigned, allowUnsigned: true, wait: 3, spawn: fake.spawn }), { ok: true, reply: { v: 1, kind: 'welcome' }, trust: 'unsigned' });
+  assert.deepEqual(fake.calls[0].args.slice(2), ['--wait', '3']);
 });
 
 test('each courier exit names its cause', async () => {
-  for (const [mode, reason] of [['exit-10', 'no-hub'], ['exit-11', 'unverified'], ['exit-12', 'protocol'], ['exit-3', 'exit'], ['exit-64', 'exit']]) {
+  for (const [mode, reason] of [['exit-64', 'usage'], ['exit-69', 'no-hub'], ['exit-74', 'transport'], ['exit-77', 'unverified'], ['exit-3', 'exit']]) {
     const { root } = hubRoot(mode);
     const fake = fakeCourier();
-    assert.deepEqual(await mod.relay({ kind: 'hello', sessionId: SESSION }, { root, verify: signed, spawn: fake.spawn }), { ok: false, reason }, mode);
+    assert.deepEqual(await mod.relay({ kind: 'hello', session: SESSION }, { root, verify: signed, spawn: fake.spawn }), { ok: false, reason }, mode);
   }
 });
 
@@ -286,7 +288,7 @@ test('a reply that is not one protocol-1 line within the bound is refused', asyn
   for (const mode of ['garbage', 'other-version', 'two-lines', 'unterminated', 'too-long']) {
     const { root } = hubRoot(mode);
     const fake = fakeCourier();
-    assert.deepEqual(await mod.relay({ kind: 'hello', sessionId: SESSION }, { root, verify: signed, spawn: fake.spawn }), { ok: false, reason: 'reply' }, mode);
+    assert.deepEqual(await mod.relay({ kind: 'hello', session: SESSION }, { root, verify: signed, spawn: fake.spawn }), { ok: false, reason: 'reply' }, mode);
   }
 });
 
@@ -294,14 +296,14 @@ test('a courier that does not answer within its wait is stopped', async () => {
   const { root } = hubRoot('silent');
   const fake = fakeCourier();
   const started = Date.now();
-  assert.deepEqual(await mod.relay({ kind: 'hello', sessionId: SESSION }, { root, verify: signed, wait: 1, grace: 0, spawn: fake.spawn }), { ok: false, reason: 'timeout' });
+  assert.deepEqual(await mod.relay({ kind: 'hello', session: SESSION }, { root, verify: signed, wait: 1, grace: 0, spawn: fake.spawn }), { ok: false, reason: 'timeout' });
   assert.ok(Date.now() - started < 5_000);
 });
 
 test('a courier that cannot be started is reported as such', async () => {
   const { root } = hubRoot('welcome');
-  assert.deepEqual(await mod.relay({ kind: 'hello', sessionId: SESSION }, { root, verify: signed }), { ok: false, reason: 'spawn' });
-  assert.deepEqual(await mod.relay({ kind: 'hello', sessionId: SESSION }, { root, verify: signed, spawn: () => { throw new Error('refused'); } }), { ok: false, reason: 'spawn' });
+  assert.deepEqual(await mod.relay({ kind: 'hello', session: SESSION }, { root, verify: signed }), { ok: false, reason: 'spawn' });
+  assert.deepEqual(await mod.relay({ kind: 'hello', session: SESSION }, { root, verify: signed, spawn: () => { throw new Error('refused'); } }), { ok: false, reason: 'spawn' });
 });
 
 test('nothing starts for a bad request, a bad wait, a missing pointer or an untrusted courier', async () => {

@@ -10,7 +10,7 @@ export const POINTER = 'zensu/session-hub/v1/hub.json';
 export const MAX_LINE_BYTES = 256 * 1024;
 export const MAX_POINTER_BYTES = 64 * 1024;
 export const MAX_SOCKET_BYTES = 103;
-export const COURIER_EXECUTABLE = 'zensu-hub-courier';
+export const COURIER_EXECUTABLE = 'zensu-session-hub-courier';
 export const COURIER_IDENTIFIER = 'dev.zensu.session-hub.courier';
 export const TEAM = '3P6C5C4S5B';
 export const COURIER_REQUIREMENT = `anchor apple generic and certificate leaf[subject.OU] = "${TEAM}" and identifier "${COURIER_IDENTIFIER}"`;
@@ -24,9 +24,10 @@ export const VERIFY_TIMEOUT_MS = 10_000;
 export const START_GRACE_MS = 5_000;
 
 const EXITS = new Map([
-  [10, 'no-hub'],
-  [11, 'unverified'],
-  [12, 'protocol'],
+  [64, 'usage'],
+  [69, 'no-hub'],
+  [74, 'transport'],
+  [77, 'unverified'],
 ]);
 
 const currentUid = () => (typeof process.getuid === 'function' ? process.getuid() : undefined);
@@ -175,7 +176,7 @@ function exchange(spawn, pointer, line, wait, grace) {
   return new Promise((resolve) => {
     let child;
     try {
-      child = spawn(pointer.courier, ['--socket', pointer.socket, '--wait-ms', String(wait * 1000)], {
+      child = spawn(pointer.courier, ['--socket', pointer.socket, '--wait', String(wait)], {
         stdio: ['pipe', 'pipe', 'ignore'],
         env: {},
         windowsHide: true,
