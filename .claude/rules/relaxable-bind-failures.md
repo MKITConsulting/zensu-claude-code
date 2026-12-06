@@ -25,14 +25,13 @@ they are different diagnoses with different remedies:
   (`hooks/lib/session-control-core-v1.js`, an internal `allowMissingProjectRoot` option
   on `validateContext`) and additionally requires that path to be **absent** — `lstat`,
   never `realpath`, so a dangling symlink stays a present-but-wrong root. It then
-  re-applies the plugin-root and plugin-data identity checks `resolveHookSession`
-  applies, so a second disagreement is never relaxed alongside the first.
-  **Amended by semver-compatible binding:** the plugin-root check there is now the
-  lineage-relaxed `servesRecordedRuntime`, so a vanished project root IS relaxed
-  alongside an executing root that is a declared-compatible upgrade — deliberate,
-  since neither disagreement can anchor a workflow document. An INCOMPATIBLE root,
-  a differing `plugin_data`, and every other disagreement stay unrelaxed. See
-  "Runtime Lineage (`version_type` is load-bearing)" above.
+  re-applies the identity checks `resolveHookSession` applies — the lineage-relaxed
+  plugin-root check `servesRecordedRuntime` and an exact `plugin_data` match — so a second
+  disagreement is never relaxed alongside the first. An executing root that serves the
+  recorded runtime as a declared-compatible upgrade (`.claude/rules/runtime-lineage.md`) is
+  no disagreement there, so a vanished project root IS relaxed beside it, deliberately:
+  neither can anchor a workflow document. An INCOMPATIBLE root, a differing `plugin_data`
+  and every other disagreement stay unrelaxed.
 
 **Every gate that relaxes one must consider the other**, and they do NOT all agree by
 design — the split is the contract, so changing a predicate means re-deciding each site.
@@ -178,6 +177,32 @@ orphaned-and-pruned for the pruned one. Each answers `null` for every reader it 
 Those lists are the reads each predicate makes, and a rung added to
 either costs a record read or a runtime-digest walk in the states that reach it, so the walker
 paragraph of `.claude/rules/session-adoption.md` decides before one is added.
+
+**The event allowlist decides which payloads the binder's CLI modes read at all.** `readPayload`
+refuses a payload whose `hook_event_name` is present and outside `ALLOWED_EVENTS` with
+`unsupported hook event`, before it validates the session id or reads a record, so a hook that
+binds through the CLI on a refused event fails every bind, and neither relaxation in this file nor
+an automatic adoption can follow. That is how
+the `SessionEnd` half of the worktree keep failed every bind until `SessionEnd` joined the set
+(`.claude/rules/worktree-keep.md`, the SessionEnd decision). The admission rule: an event belongs
+in the set when a registered shell hook on it binds through `zensu_bind_hook_session`, which runs
+the binder's CLI and with it `readPayload`. `SubagentStart` and `SubagentStop` stay out because no
+hook on them binds through `zensu_bind_hook_session`. Their hooks bind in process past
+`readPayload`, each after an event check of its own: the adapter
+`hooks/lib/claude-session-control-v1.js` binds a `SubagentStart` through `serveOrAdopt`, and
+`hooks/lib/review-evidence-hook-v1.js` binds both events through `bindAndDisclose`, which reaches
+`resolveHookSession`, a function that reads no `ALLOWED_EVENTS`. The inline
+`resolveFreshHookProject` calls of `session-start-banner.sh` and
+`session-start-autopilot-resume.sh` parse their own payload and check no event. `BINDER_EVENTS` in
+`hooks/lib/hook-dispatch-v1.js` is a hand copy that `binderPayloadValid` checks before the
+dispatcher binds in-process; the dispatcher runs on `PreToolUse` and `PostToolUse` only, so the
+copy decides nothing beyond those two, and it is kept equal to the set so the two never disagree.
+`tests/structure/test-session-control-claude.sh` follows every registered shell hook through the
+libraries it sources and fails when one that reaches a `zensu_bind_hook_session` call sits on an
+event outside the set, requires that scan to reach the `SessionEnd` hook's bind in
+`hooks/lib/zensu-worktree-keep.sh`, and holds `BINDER_EVENTS` equal to `ALLOWED_EVENTS`. The set
+judges the value of one host payload field and no runtime persists that payload, so admitting an
+event is `patch` (the version paragraph of `.claude/rules/worktree-keep.md`).
 
 **Port-relevant.** The core half (`validateContext`'s `allowMissingProjectRoot`,
 `readContextInternal`/`readOrphanedProjectRootContext`, and `requireAbsentDirectoryPath`,

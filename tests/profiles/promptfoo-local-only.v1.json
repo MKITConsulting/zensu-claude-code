@@ -108,6 +108,7 @@
     "test-review-aspect-agent.sh",
     "test-review-convergence.sh",
     "test-review-judge.sh",
+    "test-review-model.sh",
     "test-review-packet.sh",
     "test-review-personas.sh",
     "test-review-worker-evidence-lease.sh",

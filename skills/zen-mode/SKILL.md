@@ -118,7 +118,8 @@ the rules are recorded in English, the answer follows the user.
    - at most five short bullets of what EARLIER turns solved, built or did,
      oldest first, the oldest merged when there are more, each failed or
      unverified item saying so, and none while there is no earlier work;
-   - one recap line on what THIS turn did, omitted when the turn only answered.
+   - one recap line on what THIS turn did; when the turn only answered, no recap
+     line at all, not even one that says so.
 
    The bullets cover earlier turns and the recap line covers this turn, so the
    two never repeat each other, and the recap no longer opens the answer.

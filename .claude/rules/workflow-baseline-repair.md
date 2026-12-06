@@ -90,7 +90,7 @@ The entry is the feature's only disclosure, and it is erasable by exactly the se
 discloses: `initializeWorkflowState` writes the rebuilt document with `active: false`,
 `pre-edit-tdd-reminder.sh` returns early while a session is not active — above its
 `.zensu/state` classification — and `bash-source-write-parse.js` carries no `.zensu` rule
-at all, so neither the Edit matcher nor any Bash gate covers that path. The four
+at all, so neither the Edit matcher nor any Bash gate covers that path. The
 reserved-phase guards stop the phase being MINTED through the plugin's verbs; nothing
 stops the entry being DELETED by a direct write, and `validateWorkflowExtensions` checks
 `history` structurally with no MAC and no counter. So "a forgeable provenance entry is
@@ -123,7 +123,8 @@ tamper included — as the benign race, headline "nothing to repair", exit 0, wh
 one omission here whose failure is silent. Plus `baselineComponentLadder`, the single walk
 `classifyWorkflowBaselineShape` and `baselineUnsafeComponent` share, whose two readers
 deliberately disagree on the absent-component arm — all in
-`session-control-core-v1.js`; the four reserved-phase guards; `baselineVerdict` /
+`session-control-core-v1.js`; the two reserved-phase guard bodies, `zensu-log.sh --phase` and
+`_tdd_reserved_provenance`; `baselineVerdict` /
 `repairBaseline` / `baselineFault` / `leaseFault` / `renderBaselineDiagnosis` /
 `renderBaselineNotes` / `survivingEvidence` plus the two-argument `repairHeadline` /
 `repairExitCode` in `session-adopt-report-v1.js`; `BASELINE_MISSING_CODE` and its TWO
@@ -182,7 +183,7 @@ host half is SEVEN obligations, and a port that takes only the core delta gets a
 with no reachable caller and keeps the wedge: the adopt-report renderer and its two-argument
 `repairHeadline`/`repairExitCode`, the capability-gate deny branch and its
 `BASELINE_MISSING_CODE` tagging, the SessionStart adapter, the Stop `case 1)` reason, the
-doctor row, the four reserved-phase guards, and — easiest to miss — the write-class
+doctor row, the reserved-phase guard in its two bodies, and — easiest to miss — the write-class
 justification the host's own gate admission rests on, which the baseline repair extends.
 `zensu-codex`, `zensu-kiro` and `zensu-antigravity` were NOT included in this change; each
 carries its own recognizer and its own doctor against a different harness, and the

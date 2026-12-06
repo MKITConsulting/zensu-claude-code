@@ -55,16 +55,19 @@ for (const name of fs.readdirSync(root).filter((entry) => /\.ya?ml$/.test(entry)
     }
     continue;
   }
-  const rest = text.replace(/\$\{\{\s*secrets\.(?:GITHUB_TOKEN|IMMUTABLE_RELEASES_ADMIN_TOKEN)\s*\}\}/g, '');
-  if (/\bsecrets\b/.test(rest)) bad.push(`${name}: a secret other than GITHUB_TOKEN or IMMUTABLE_RELEASES_ADMIN_TOKEN`);
+  let rest = text.replace(/\$\{\{\s*secrets\.(?:GITHUB_TOKEN|IMMUTABLE_RELEASES_ADMIN_TOKEN)\s*\}\}/g, '');
+  if (name === 'release.yml' || name === 'release-session-hub.yml') {
+    rest = rest.replace(/^ {10}private-key: \$\{\{ secrets\.RELEASE_APP_PRIVATE_KEY \}\}$/m, '');
+  }
+  if (/\bsecrets\b/.test(rest)) bad.push(`${name}: a secret other than GITHUB_TOKEN, IMMUTABLE_RELEASES_ADMIN_TOKEN or the one release App key input of a release workflow`);
 }
 process.stdout.write(bad.join('\n'));
 process.exit(bad.length ? 1 : 0);
 NODE
 then
-  check "Actions secrets stay with repository and release administration, and $LIVE_EVALS reads only the two Claude credentials as step env" PASS
+  check "Actions secrets stay with repository and release administration, the release App key only as the one mint input of each release workflow, and $LIVE_EVALS reads only the two Claude credentials as step env" PASS
 else
-  check "Actions secrets stay with repository and release administration, and $LIVE_EVALS reads only the two Claude credentials as step env" FAIL
+  check "Actions secrets stay with repository and release administration, the release App key only as the one mint input of each release workflow, and $LIVE_EVALS reads only the two Claude credentials as step env" FAIL
   sed 's/^/    /' "$FINDINGS"
   echo
 fi

@@ -236,8 +236,8 @@ budget() {
     repeat:user-prompt-tdd-reminder.sh:typed) echo "1 3640" ;;
     *:user-prompt-tdd-reminder.sh:ci) echo "300 400" ;;
     *:user-prompt-tdd-reminder.sh:*) echo "0 0" ;;
-    first:user-prompt-zen-mode.sh:*) echo "3400 4396" ;;
-    repeat:user-prompt-zen-mode.sh:*) echo "1 2561" ;;
+    first:user-prompt-zen-mode.sh:*) echo "3400 4449" ;;
+    repeat:user-prompt-zen-mode.sh:*) echo "1 2596" ;;
     *:user-prompt-best-solution-first.sh:*) echo "300 540" ;;
     *:user-prompt-worktree-keep.sh:*) echo "0 0" ;;
     *:user-prompt-session-hub-receipt.sh:*) echo "0 0" ;;
@@ -249,10 +249,10 @@ budget() {
 
 total_budget() {
   case "$2:$1" in
-    first:typed) echo 14130 ;;
-    first:ci) echo 5186 ;;
-    first:*) echo 4826 ;;
-    repeat:typed) echo 8295 ;;
+    first:typed) echo 14183 ;;
+    first:ci) echo 5239 ;;
+    first:*) echo 4879 ;;
+    repeat:typed) echo 8330 ;;
     repeat:ci) echo 3434 ;;
     *) echo 3074 ;;
   esac

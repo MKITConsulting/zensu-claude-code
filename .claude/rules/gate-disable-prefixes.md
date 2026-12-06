@@ -66,7 +66,7 @@ member needs its own two sentences here, and the counts above updated with it.
 ## Model-facing text names no escape (`tests/structure/test-escape-wording.sh`)
 
 Text that names the escape as the hand-off makes agents propose to switch gates off. The
-rule, a user decision that holds for every runtime file: the remedy stays, and no text the
+rule, a user decision that holds for every runtime file: the remedy stays, and no runtime text the
 model reads names an escape, as an option, a hand-off or a prohibition. A generic
 prohibition that names none stays ("Do not run it, with or
 without a prefix", "never offer, set or mention a way to switch the gate off"). Three kinds of text

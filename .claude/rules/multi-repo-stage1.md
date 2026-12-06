@@ -551,7 +551,8 @@ the added fields break none of them.
   never be indistinguishable from one that passed, and a SUPPRESSED check emits an explicit
   switched-off row rather than silence (`hooks.reviewerSpawnPermissionCheck`,
   `implStopNudgeAfter: 0`). The uncompromised answer is a disclosed skip; it is not taken.
-- **`ci-shard-weights.v1.json` has no entry for the grown edit-landing suite, and it must not
+- **`ci-shard-weights.v1.json` holds a figure for the edit-landing suite
+  (`structure/test-edit-landing-audit.sh`) taken before stage 1 grew it, and it must not
   get an estimated one.** That file's own note requires a real CI figure and this repository's
   rule is that a ceiling or a weight comes from a green measurement, never from an estimate. The
   obligation is therefore a FOLLOW-UP with its source named: take the number from the first green

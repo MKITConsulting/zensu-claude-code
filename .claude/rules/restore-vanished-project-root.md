@@ -65,9 +65,10 @@ loop narrows the race rather than closing it: Node exposes no `mkdirat`. Mode is
 (`0o755`), not the ambient umask, because umask can only clear bits and the process cannot see
 the one it inherited.
 
-**Provenance is a reserved history phase, `PROJECT_ROOT_RESTORED`**, guarded in the same three
-bodies as `CHAIN_RECOVERED` / `RUNTIME_ADOPTED` / `BASELINE_REBUILT` — `zensu-log.sh --phase`,
-`tdd_write_phase`, `_tdd_write_phase_critical`. **No bypass-ledger entry**: it escapes no gate.
+**Provenance is a reserved history phase, `PROJECT_ROOT_RESTORED`**, guarded at the same three
+entry points as `CHAIN_RECOVERED` / `RUNTIME_ADOPTED` / `BASELINE_REBUILT` — `zensu-log.sh --phase`,
+`tdd_write_phase`, `_tdd_write_phase_critical` — whose literals live in two bodies,
+`zensu-log.sh --phase` and `_tdd_reserved_provenance`. **No bypass-ledger entry**: it escapes no gate.
 The entry counts what THIS run created, never what the verdict planned to create — and
 when the race was lost after some of that work had landed, its reason additionally
 carries `RESTORE_HISTORY_RACED_SUFFIX`, so one entry shape cannot stand for two
@@ -86,8 +87,9 @@ verdict itself and owns the exit code, so the renderers return `{text, code}` an
 write no global; the two-literal argv parser and the five-class header in
 `zensu-session-adopt.sh`; `ADOPTION_INPUTS` in `hooks/lib/bash-source-write-parse.js`, which
 names every `ZADOPT_*` input the report reads and the wrapper sets, a coupling the unit case
-derives from both files; `RECOGNIZED.adopt.args` in `zensu-doctor-invocation.js`; the three
-reserved-phase guard bodies; both binding rows in `zensu-doctor-report.js` PLUS the state row
+derives from both files; `RECOGNIZED.adopt.args` in `zensu-doctor-invocation.js`; the two
+reserved-phase guard bodies, `zensu-log.sh --phase` and `_tdd_reserved_provenance`; both
+binding rows in `zensu-doctor-report.js` PLUS the state row
 this feature added there, `projectRootRestoredRow`, together with the `RESTORE_HISTORY_PHASE`
 read that decides whether it can render at all and the `sharedWorkflowRead` it takes from its
 sibling — and the whole provenance-slot family beneath both rows:
@@ -113,9 +115,8 @@ discrimination, and an EXPORT, so a port obligation), **`restoreRootAlreadyPrese
 predicate for "the rebuild happened and its history entry did not", consumed by
 `restoreBaselineRows`, `restoreProvenanceRows`, `renderBaselineNotes` and the SessionStart
 self-heal in `claude-session-control-v1.js`. NAMED rather than counted, on purpose: a numeral
-here goes stale with the next consumer. `R6i20` derives the set from the two
-source files and requires every member to be named here, so a fifth consumer fails that
-row rather than being counted by nobody. What they share is the
+here goes stale with the next consumer. No check derives the set, so the change that adds a
+fifth consumer names it here. What they share is the
 CONTRACT, not the count: each is THREE-VALUED, so a core that exports no predicate makes
 every one of them DISCLOSE that the check could not be made rather than answer from a rule
 of its own. None may carry a fallback of its own,
@@ -156,15 +157,10 @@ the RE-CREATED row, is this feature's. The `test-doctor.sh` slice over this bloc
 next bullet, not on a blank line.
 
 **The couplings here that fire in the UNOBVIOUS direction are stated as MEMBERS, never as
-a count**. They are the `R12` family and the
-CLAUDE.md-grading `R6h`/`R6i` family — named as a FAMILY for the reason this section
-states two paragraphs up about `P6s`, and because the numeric range that stood here once
-ended seven rows short of the suite it claimed to enumerate; `R6i18` forbids the endpoint
-form outright, so raising the number is not a way to make it green — of which `R6i5`
-slices a DIFFERENT
-feature's section (§"Adopting a Record Across a Lineage Break") so an edit to that port census
-reddens a suite named for the project-root restore. Re-grep before trusting this list. All of
-them take the shape §"Gate-Disable Prefixes"
+a count**. They are the `R12` family, named as a FAMILY for the reason this section states
+two paragraphs up about `P6s` and never as a numeric range, whose endpoint goes stale with the
+next row, and `R6i24`, which grades the write-bound paragraph of `docs/session-control.md`.
+Re-grep before trusting this list. Both take the shape §"Gate-Disable Prefixes"
 records for G12 — an ordinary edit elsewhere reddens a suite named for the project-root
 restore, and nothing points at it from the side that changes. The `R12`
 family grades COMMENT PROSE

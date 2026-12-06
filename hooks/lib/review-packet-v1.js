@@ -40,6 +40,17 @@ const BASELINE_SOURCES = Object.freeze(['receipt', 'argument', 'none']);
 const REVIEW_INPUT_SEGMENTS = Object.freeze(['.zensu', 'reviews']);
 const CONTROL_RE = /[\x00-\x1f\x7f]/;
 const FIELD_CONTROL_RE = /[\x00-\x08\x0b-\x1f\x7f]/;
+const REVIEW_MODEL_ROLES = Object.freeze(['panel', 'judge', 'judge-second', 'consume']);
+const REVIEW_MODEL_SOURCES = Object.freeze(['config', 'default']);
+const REVIEW_MODEL_INHERIT = 'inherit';
+const REVIEW_MODEL_VALUE_RE = /^[a-z]{1,16}$/;
+const REVIEW_MODEL_IGNORED_RE = /^[a-z=,-]{0,160}$/;
+const REVIEW_MODEL_CONFIG_KEY = 'reviewModel';
+const REVIEW_MODEL_PRECHECK_BYTES = 16384;
+const REVIEW_MODEL_NATIVE_PATH_RE = /^(?:[A-Za-z]:[\\/]|[\\/]{2})/;
+const REVIEW_MODEL_TIMEOUT_MS = 10000;
+const REVIEW_MODEL_UNRESOLVED = 'REVIEW MODEL UNRESOLVED — hooks.reviewModel could not be read, so this round announces no reviewer models.';
+const REVIEW_MODEL_UNRESOLVED_KEPT = 'REVIEW MODEL UNRESOLVED — hooks.reviewModel could not be read, so this round keeps the reviewer models it announced before; the "Reviewer models this round:" line of the report names them.';
 
 class ReviewPacketError extends Error {}
 
@@ -512,6 +523,93 @@ function checkReceipt(root, session) {
   }
 }
 
+function reviewModelsOf(record) {
+  const value = record && record.reviewModels;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const models = {};
+  for (const role of REVIEW_MODEL_ROLES) {
+    if (typeof value[role] !== 'string' || !REVIEW_MODEL_VALUE_RE.test(value[role])) return null;
+    models[role] = value[role];
+  }
+  if (!REVIEW_MODEL_SOURCES.includes(value.source)) return null;
+  if (typeof value.ignored !== 'string' || !REVIEW_MODEL_IGNORED_RE.test(value.ignored)) return null;
+  models.source = value.source;
+  models.ignored = value.ignored;
+  return models;
+}
+
+function parseReviewModels(line) {
+  const fields = String(line).replace(/\r?\n$/, '').split('\t');
+  if (fields.length !== 3) return null;
+  const pairs = fields[0].split(' ');
+  if (pairs.length !== REVIEW_MODEL_ROLES.length) return null;
+  const value = { source: fields[1], ignored: fields[2] };
+  for (let index = 0; index < REVIEW_MODEL_ROLES.length; index += 1) {
+    const prefix = `${REVIEW_MODEL_ROLES[index]}=`;
+    if (!pairs[index].startsWith(prefix)) return null;
+    value[REVIEW_MODEL_ROLES[index]] = pairs[index].slice(prefix.length);
+  }
+  return reviewModelsOf({ reviewModels: value });
+}
+
+function reviewModelsAnnounced(models) {
+  return Boolean(models) && (models.ignored !== '' || REVIEW_MODEL_ROLES.some((role) => models[role] !== REVIEW_MODEL_INHERIT));
+}
+
+function reviewModelsUnresolved(record) {
+  return Boolean(record) && record.reviewModelsUnresolved === true;
+}
+
+function reviewModelConfigFiles(root, env) {
+  if (env.ZENSU_CONFIG) return [env.ZENSU_CONFIG];
+  return env.HOME ? [`${env.HOME}/.zensu/config.json`, `${root}/.zensu/config.json`] : null;
+}
+
+function reviewModelKeyAbsent(root, env = process.env) {
+  const files = reviewModelConfigFiles(root, env);
+  if (!files) return false;
+  if (process.platform === 'win32' && !files.every((file) => REVIEW_MODEL_NATIVE_PATH_RE.test(file))) return false;
+  for (const file of files) {
+    let text;
+    try {
+      const stat = fs.lstatSync(file);
+      if (!stat.isFile() || stat.size >= REVIEW_MODEL_PRECHECK_BYTES) return false;
+      text = fs.readFileSync(file, 'latin1');
+    } catch (error) {
+      if (error && error.code === 'ENOENT') continue;
+      return false;
+    }
+    if (text.includes(`"${REVIEW_MODEL_CONFIG_KEY}"`) || text.includes('\\') || text.includes('\0')) return false;
+  }
+  return true;
+}
+
+function resolveReviewModels(root, env = process.env) {
+  if (reviewModelKeyAbsent(root, env)) return { models: null };
+  const result = childProcess.spawnSync('bash', [path.join(__dirname, 'zensu-review-model.sh'), '--resolve', '--project', root], {
+    env,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024,
+    timeout: REVIEW_MODEL_TIMEOUT_MS,
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const parsed = result.error || result.status !== 0 ? null : parseReviewModels(result.stdout);
+  if (!parsed) return { fault: true };
+  return { models: reviewModelsAnnounced(parsed) ? parsed : null };
+}
+
+function reviewModelsLine(record) {
+  const models = reviewModelsOf(record);
+  if (!reviewModelsAnnounced(models)) return '';
+  const roles = REVIEW_MODEL_ROLES.map((role) => `${role}=${models[role]}`).join(' ');
+  const ignored = models.ignored === '' ? '' : `; ignored: ${models.ignored}`;
+  return `Reviewer models this round: ${roles} (from hooks.reviewModel${ignored}). `
+    + "Set each reviewer's Agent-tool model parameter to its role's value and leave it out for inherit. "
+    + "If the Agent tool refuses a role's model, spawn that role's reviewers without the parameter for the rest of the round and name the refusal in your report. "
+    + 'Roles: panel is every zensu:review-aspect spawn, judge the zensu:review-judge run, judge-second its judge_run: second run, consume the zensu:code-reviewer spawn.';
+}
+
 function readInput(file) {
   if (typeof file !== 'string' || file === '') fail('--input is required');
   const loaded = readBounded(file, inputBytesLimit());
@@ -640,7 +738,24 @@ function createPacket(options = {}) {
   } catch (error) {
     if (!(error instanceof ReviewPacketError)) throw error;
   }
-  if (previous && previous.sha256 === digest) return { record: previous, unchanged: true };
+  const resolved = (options.resolveReviewModels || resolveReviewModels)(projectRoot, options.env || process.env);
+  const notice = resolved.fault ? REVIEW_MODEL_UNRESOLVED : '';
+  const models = resolved.fault ? null : resolved.models || null;
+  if (previous && previous.sha256 === digest) {
+    if (resolved.fault && reviewModelsAnnounced(reviewModelsOf(previous))) {
+      return { record: previous, unchanged: true, notice: REVIEW_MODEL_UNRESOLVED_KEPT };
+    }
+    if (JSON.stringify(reviewModelsOf(previous)) === JSON.stringify(models) && reviewModelsUnresolved(previous) === Boolean(resolved.fault)) {
+      return { record: previous, unchanged: true, notice };
+    }
+    const updated = { ...previous };
+    if (models) updated.reviewModels = models;
+    else delete updated.reviewModels;
+    if (resolved.fault) updated.reviewModelsUnresolved = true;
+    else delete updated.reviewModelsUnresolved;
+    writeAtomic(packetFile(store, state.round), JSON.stringify(updated));
+    return { record: updated, unchanged: true, notice };
+  }
   const record = {
     schema: PACKET_SCHEMA,
     round: state.round,
@@ -651,8 +766,10 @@ function createPacket(options = {}) {
     receiptSha256: receipt ? receipt.sha256 : null,
     text,
   };
+  if (models) record.reviewModels = models;
+  if (resolved.fault) record.reviewModelsUnresolved = true;
   writeAtomic(packetFile(store, state.round), JSON.stringify(record));
-  return { record, unchanged: false };
+  return { record, unchanged: false, notice };
 }
 
 function removeConsumedInput(file, root) {
@@ -685,9 +802,11 @@ function showPacket(options = {}) {
 
 function packetReport(lead, record) {
   const files = record.scope && Array.isArray(record.scope.changedFiles) ? record.scope.changedFiles.length : 0;
+  const models = reviewModelsLine(record);
   return `${lead} — round=${record.round} sha256=${record.sha256} files=${files} bytes=${Buffer.byteLength(record.text)}\n`
-    + 'Copy every line from "REVIEW PACKET v1" to "END REVIEW PACKET v1" below, unchanged and unindented, into every reviewer prompt of this round.\n\n'
-    + `${record.text}\n`;
+    + 'Copy every line from "REVIEW PACKET v1" to "END REVIEW PACKET v1" below, unchanged and unindented, into every reviewer prompt of this round.\n'
+    + (models === '' ? '' : `${models}\n`)
+    + `\n${record.text}\n`;
 }
 
 function parseFlags(args, allowed) {
@@ -720,6 +839,7 @@ function main(argv, stdout = process.stdout, stderr = process.stderr) {
         workTree: flags['--work-tree'],
       });
       removeConsumedInput(flags['--input'], flags['--root']);
+      if (result.notice) stderr.write(`${result.notice}\n`);
       stdout.write(packetReport(result.unchanged ? 'REVIEW PACKET UNCHANGED' : 'REVIEW PACKET CREATED', result.record));
       return 0;
     }
@@ -744,6 +864,18 @@ module.exports = {
   LIMITS,
   BASELINE_SOURCES,
   REVIEW_INPUT_SEGMENTS,
+  REVIEW_MODEL_ROLES,
+  REVIEW_MODEL_INHERIT,
+  REVIEW_MODEL_UNRESOLVED,
+  REVIEW_MODEL_UNRESOLVED_KEPT,
+  reviewModelsOf,
+  parseReviewModels,
+  reviewModelsAnnounced,
+  reviewModelsUnresolved,
+  reviewModelKeyAbsent,
+  resolveReviewModels,
+  reviewModelsLine,
+  packetReport,
   sha256,
   canonicalRoot,
   collectChanges,

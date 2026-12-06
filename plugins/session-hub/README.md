@@ -104,13 +104,18 @@ just moved. The time in the file is that moment, so a reading the session took
 earlier never comes back under a newer time. It writes nothing when a session
 starts and nothing while a session is idle, so a file keeps the time of its last
 reading. The file holds the record's schema version, the session id, the time of
-the reading, and for each window its name (`five_hour`, `seven_day`), the
-percentage used and the reset time. It holds nothing else: no prompt, response,
-title, path, project or account data. To tell an answered turn, the module reads
-only how the turn ended, not its text. Each write replaces the whole file, the
-file stays on your machine, and the module sends nothing anywhere. Deleting the
-directory stops the feed; only a write already under way at that moment can
-create it once more.
+the reading, for each window its name (`five_hour`, `seven_day`), the percentage
+used and the reset time, and the id of the Claude account the session runs in,
+which Claude Desktop names to the sessions it starts through
+`CLAUDE_CODE_ACCOUNT_UUID`, or `null` when the session has no such variable,
+such as one in a terminal. A session started from another session's shell can
+inherit the variable, so the Session Hub uses the id only to confirm Claude
+Desktop's own record of the session. The file holds nothing else: no prompt,
+response, title, path, project, email address or other account data. To tell an
+answered turn, the module reads only how the turn ended, not its text. Each
+write replaces the whole file, the file stays on your machine, and the module
+sends nothing anywhere. Deleting the directory stops the feed; only a write
+already under way at that moment can create it once more.
 
 The module needs Claude Code 2.1.296 or newer and uses its early-access hooks
 module API, which can change between releases. Anthropic can also switch modules
@@ -127,7 +132,8 @@ removes them. Each receipt hook answers only its own command. Both usage-feed
 copies write the same file, `<session id>.json`, and the last write wins. They
 follow the same rule once the installed Zensu plugin is the release that ships
 this plugin's entry or a newer one; an older installed Zensu plugin writes the
-file by its older rule until you update it.
+file by its older rule until you update it. Until then a session's file can lack
+the account id, and the Session Hub matches it as it did before the id existed.
 
 This plugin has no write gate. While the Zensu plugin's opt-in source-write
 gate is on (`hooks.bashWriteGate: true`), the gate refuses a Bash write to a
@@ -236,9 +242,11 @@ that version has no tag and every companion tag is older; it marks the
 version's changelog section as superseded and never published, and cuts the
 next version, whose section lists every companion commit since the last tag.
 Tags are
-created only by this workflow; a tag ruleset that admits only the release
-workflows to `refs/tags/session-hub--v*` and `refs/tags/v*` is a maintainer
-setting of the repository.
+created only by this workflow. The `publish` job runs in the repository's
+`release` environment, which only `main` can use, keeps its own token
+read-only, and pushes the tag and publishes the release with the token of the
+organization's release App. The repository's tag rulesets let only that App
+create a `session-hub--v*` or `v*` tag and nobody move or delete one.
 
 ## License
 

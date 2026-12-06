@@ -171,11 +171,14 @@ zc_names_install "$ZC_BANNER" && [ -n "$ZC_BREW_UP" ] && ! grep -qF -- "$ZC_BREW
   || ZC_SITES_BAD="$ZC_SITES_BAD hooks/session-start-banner.sh"
 [ -z "$ZC_SITES_BAD" ] && check "P10a README, the operations troubleshooting row, the CLI install guide and /zensu:setup name the module's install and upgrade commands; the banner names the install commands on its missing-CLI line and reads the upgrade command from the module" PASS \
   || check "P10a a site misses an install or upgrade command of the module, or the banner copies the upgrade command instead of reading it:$ZC_SITES_BAD" FAIL
+ZC_CAPTURE_MD="$PLUGIN_DIR/docs/ai-work-capture.md"
 if [ -n "$ZC_FLOOR" ] && [ "$(grep -cF "zensu-cli $ZC_FLOOR or later" "$README_MD")" -ge 2 ] \
-  && grep -qF "older than $ZC_FLOOR" "$PLUGIN_DIR/docs/operations.md" && grep -qF "names zensu-cli $ZC_FLOOR" "$PLUGIN_DIR/docs/work-order-mode.md"; then
-  check "P10b README Install and Requirements, the operations row and the work-order doc name the module's floor" PASS
+  && grep -qF "older than $ZC_FLOOR" "$PLUGIN_DIR/docs/operations.md" && grep -qF "names zensu-cli $ZC_FLOOR" "$PLUGIN_DIR/docs/work-order-mode.md" \
+  && grep -qF "install zensu-cli $ZC_FLOOR or later" "$ZC_CAPTURE_MD" && grep -qF "update to zensu-cli $ZC_FLOOR or later" "$ZC_CAPTURE_MD" \
+  && grep -qF "The messages name zensu-cli $ZC_FLOOR, the plugin's minimum" "$ZC_CAPTURE_MD"; then
+  check "P10b README Install and Requirements, the operations row, the work-order doc and the AI work capture doc name the module's floor" PASS
 else
-  check "P10b README Install and Requirements, the operations row and the work-order doc name the module's floor" FAIL
+  check "P10b README Install and Requirements, the operations row, the work-order doc and the AI work capture doc name the module's floor" FAIL
 fi
 ZC_FULL="- Zensu CLI $ZC_FLOOR or later on \`PATH\`: \`$ZC_BREW\`, \`$ZC_SCRIPT\`, or on Windows \`$ZC_PS\`; upgrade with \`$ZC_BREW_UP\` or by running the installer again"
 ZC_SKILLS_BAD=""
