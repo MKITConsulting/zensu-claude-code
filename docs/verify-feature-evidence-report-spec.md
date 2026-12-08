@@ -1,15 +1,16 @@
 # Verify-Feature Evidence Report — Specification
 
-Status: draft, 2026-11-07. Build steps 1 to 3 of §9 are implemented: the core module, its
+Status: draft, 2026-11-07. Build steps 1 to 3b of §9 are implemented: the core module, its
 `zensu-log.sh` verbs and the conformance corpus, the wiring that has `/zensu:verify-feature`
-write a report on every run (`skills/verify-feature/rules/report.md`), and the verified lossless
-WebP transcode with the viewer's Content-Security-Policy (§6.5, §6.6); nothing else described here
+write a report on every run (`skills/verify-feature/rules/report.md`), the verified lossless
+WebP transcode with the viewer's Content-Security-Policy (§6.5, §6.6), and the page a run writes
+into the project and hands to the host's file viewer (§6.6); nothing else described here
 is. The spec plans four parts that
 ship from different repositories: the plugin (this repository), its ports to other hosts, the
 `zensu` CLI, and the Zensu service with its web viewer. For the CLI and the service it fixes
 behavior and contract only; this repository is public, so it names no internal module of either.
-Decisions 1 to 4 were taken on 2026-11-04 and decisions 5 to 8 on 2026-11-07; decision 9 is open
-(§10). §12 records how far a Zensu feature's acceptance criteria reach the plugin today.
+Decisions 1 to 4 were taken on 2026-11-04, decisions 5 to 8 on 2026-11-07 and decision 10 on
+2026-12-02; decision 9 is open (§10). §12 records how far a Zensu feature's acceptance criteria reach the plugin today.
 
 **Zensu is optional, on every host.** Every run writes its report locally without a Zensu account,
 without a network and without a forge CLI. Zensu adds one optional destination: nothing in a run
@@ -141,11 +142,12 @@ root.
 | `--report-step` | Phase 3, when a matrix row is finished | Writes the row: title, priority, driver, criteria, expected, observed, result and evidence ids. |
 | `--report-render` | Phase 5, before the chat report | Runs the integrity checks, folds in the acceptance states, writes `manifest.json` and `index.html`, prints the location. |
 | `--report-list` | any time | Lists the newest reports of this repository with verdict, state and location. |
-| `--report-export` | on request | Writes one HTML file with every image inlined, for sharing outside Zensu. |
+| `--report-export` | Phase 5, after render, and on request | Writes one HTML file with every image inlined: into the bundle, for sharing outside Zensu, or with `--to-project` into the project, for the host's file viewer (§6.6). |
 | `--report-publish --to pr\|zensu` | on request, or per opt-in | §6.10. |
 
 The chat report stays as it is. It still ends with the greppable verdict line, and the report
-location is one line above it.
+location is one line above it. Where the host has no file viewer the run can hand the page to, the
+command that opens the page stands above the location line (§6.6).
 
 Every verb that takes prose reads it from stdin through a quoted heredoc, as
 `--acceptance-record` does. That prose never names the browser CLI together with a
@@ -478,6 +480,61 @@ and doing so after a release moves every rendering digest of the conformance cor
 `--report-export` writes the same page with every file inlined as a `data:` URI, for a ticket
 attachment or an e-mail. That is how a report is shared without Zensu.
 
+**Showing the report.** A report helps only where the user sees it, and the store's `index.html`
+lies in the plugin's data directory, which the Claude desktop app's file pane does not open,
+because it opens files inside the session's folders only (Appendix A). So after a render that
+wrote the report, `rules/report.md` §4 runs `--report-export --report <id> --to-project`. That
+writes the export page, and no `export.html` in the bundle, as
+`.zensu/verify-feature-runs/<report id>.html` in the session's project root, and the run hands
+the page to the host's file viewer: in the Claude desktop app `SendUserFile` with display `render`
+and status `normal`, which opens it in the side panel. A host without such a tool gets one
+command in a `bash` block above the location line: `open "<page>"` on macOS, `xdg-open "<page>"`
+on Linux and `start "" "<page>"` on Windows. The run prints that command as well when the viewer
+tool reports an error or no delivery, or when the page lies outside the session's working
+directory, as it does after `/zensu:adopt-session --reanchor`, which binds the session to a sibling
+worktree. The location line still names the store's `index.html`, and the bundle stays the source
+of truth; the page is a copy that a later export writes again.
+
+- **Where the page goes.** Into `.zensu/verify-feature-runs/` under the session's project root.
+  That directory also holds the run directories only when the project root is the top of its work
+  tree: a session recorded below the top writes its run directories at the top (Phase 2) and its
+  pages below its own root, so it needs an ignore line of its own, the anchored one the refusal
+  names. Phase 4 deletes only the run's own directory, so the page outlives the teardown, and it
+  lies inside the session's working directory, so the desktop app's pane opens it. The export
+  does not rely on an earlier run. Before it renders anything it asks `git check-ignore` about the
+  page's own path in the work tree that holds the run root, which it finds from the deepest of the
+  project root, `.zensu` and the run root that exists, so a `.zensu` or run root that is a
+  repository of its own decides for its pages, as a run directory's own work tree decides for it.
+  It writes nothing unless git ignores the page. A page git would not ignore is refused with the
+  ignore line anchored at that work tree's top as the remedy, and the run never edits
+  `.gitignore` or any other ignore file to satisfy it; it prints the command for the store's
+  `index.html` instead. A run root that is itself the top of a work tree is refused, because that
+  tree cannot ignore it. Outside every work tree no check runs, as for the run directories, unless
+  a `.git` entry lies in that directory or above it: git then missed a repository, for example
+  because no `git` program is on the path, and the export exits 2. A `.zensu` or run root that is
+  a symbolic link or not a directory is refused before the check, as in the containment rule, a
+  check git cannot decide exits 2, and a report above the export cap of 64 MiB gets no page.
+  Missing directories are created with mode 0700, and the page is written with mode 0600 through
+  a temporary file and a rename. Those modes hold on POSIX only; on Windows the page is as
+  readable as the project directory. When the run root is no longer the directory the export
+  checked once the write ends, the export exits 2 and removes nothing, because the page may then
+  lie elsewhere.
+- **How many stay.** The newest 5 pages, the one just written included. After every write the
+  export removes older pages, judging only regular files directly in the run root whose names are
+  a report id plus `.html`, newest first by modification time; run directories, links and every
+  other file are left alone. It reads each page again right before it removes it and skips one
+  that another export replaced in the meantime. It also removes a temporary page that an
+  interrupted export left, a regular file named like the write's temporary file, once it is older
+  than 10 minutes, so a write in progress is never touched. The sweep runs after the write, so a
+  write that fails removes nothing, and a page it cannot remove is named while the export still
+  succeeds. The store's retention (§6.7) is not affected.
+- **What the viewer gets.** The export page, with the policy above and `img-src data:`. Measured
+  on 2026-11-25, that page rendered pixel for pixel like the same page without the policy in
+  Chrome and Firefox, and a single-file copy of a real report, its images inlined, opened in the
+  desktop app's side panel with every image (Appendix A). It holds the evidence of the bundle and
+  nothing else, so it shows nothing the run had not already shown the model; decision 10 states
+  what handing it to the host's viewer costs.
+
 ### 6.7 Store and retention
 
 The defaults are in §6.11. The sweep runs at `--report-begin`: by count in the calling repository
@@ -519,7 +576,8 @@ renderer's escaping, and §6.6 names what it does not stop.
 
 Everything in §6.1 to §6.8 works without a Zensu account, without `gh` or `glab` and offline
 (AC-016), and so does the review summary of §6.10, which needs only the forge's CLI. Viewing a
-report means opening its `index.html`; sharing it means `--report-export` or the review summary.
+report means the page a run hands to the host's file viewer (§6.6), or its `index.html`; sharing
+it means `--report-export` or the review summary.
 No step of a run waits for Zensu, and the Zensu upload is the only step that talks to it.
 
 ### 6.10 Publishing
@@ -629,6 +687,7 @@ What each host adapter owns:
 | Tool path | the caller's `PATH`, handed to the core with `--report-add`; without it the core starts no tool and every image stays as captured (§6.5) |
 | Store root | the host's own plugin data directory; each host keeps its own store |
 | Capture | the file-producing capture commands of its drivers (§6.3) |
+| Viewer hand-off | the host's tool that shows a file to the user, else the open command of its platform; the page itself is the core's export with `--to-project` (§6.6) |
 | Skill text | the host's invocation syntax and rule files |
 | Review summary | the host's VCS driver, where it has one; without one the host has no review summary |
 | Zensu upload | unchanged: it is a call to the `zensu` CLI on every host |
@@ -830,6 +889,13 @@ Zensu.
 - The Content-Security-Policy meta element of §6.6, measured on `file://` in Chrome, Safari and
   Firefox (Appendix A). Every rendering digest of the conformance corpus moved with it.
 
+**Step 3b — Showing the report where the user is** (plugin, `patch`).
+
+- `--report-export --to-project` writes the export page into the run root of the project, only
+  where git ignores it, and keeps the newest 5 pages there (§6.6).
+- `rules/report.md` §4 hands that page to the host's file viewer after every render that wrote
+  the report, and prints one open command where the host offers none. `SKILL.md` does not grow.
+
 **Step 4 — Review summary through the VCS driver** (plugin, `patch`).
 
 - One new driver operation, `post_summary`, beside `locate_pr` and `pr_state` in
@@ -880,14 +946,14 @@ criterion.
 - The six items of §12, in their order. Steps 1 to 10 do not wait for them: until they land, a
   report's criteria carry no Zensu ref and link to no requirement row.
 
-Dependencies: step 1 before steps 2 and 4, step 2 before steps 3 and 10; step 5 before steps 6
+Dependencies: step 1 before steps 2 and 4, step 2 before steps 3, 3b and 10; step 5 before steps 6
 and 7, step 7 before step 8; step 9 after steps 1 to 3, with each port's summary after step 4 and
 its upload after step 8. Step 11 runs alongside; the write-back of decision 9 needs it.
 
 ## 10. Decisions
 
-Decisions 1 to 4 were taken on 2026-11-04 and decisions 5 to 8 on 2026-11-07. Each names what it
-costs and what it rejected.
+Decisions 1 to 4 were taken on 2026-11-04, decisions 5 to 8 on 2026-11-07 and decision 10 on
+2026-12-02. Each names what it costs and what it rejected.
 
 1. **Zensu viewer: native rendering from the manifest.** No code from an upload ever runs on the
    Zensu origin, runs can be compared over time, and criteria link in place. It costs a viewer in
@@ -939,6 +1005,24 @@ costs and what it rejected.
    earlier agent verdict but never a manual one. It costs a service write path that does not
    exist yet (§12). Rejected: only proposing a verdict for a person to confirm, which turns every
    run into review work; and never writing back, which leaves the rows unverified.
+10. **Showing a report: its export page in the project, handed to the host's file viewer.** After
+    every render that wrote the report, the run writes the export page into the run root of the
+    project and hands it to the viewer the host offers, or prints the command that opens it
+    (§6.6). The person who asked for the run reads the evidence without leaving the conversation,
+    and the bundle stays the source of truth. It costs a copy of the evidence inside the project:
+    up to 5 pages in a directory git must ignore, which a cleanup of ignored files removes, and
+    which a tool that does not read `.gitignore` still sees (§11). It
+    also costs reach: the desktop app's tool description says that a file it sends proactively
+    can reach the user's phone. The run sends the page as a reply instead, and whether a reply can
+    reach another device was not measured. Either way every image in the page already went to the
+    model when the run inspected it, and the page goes to no forge and no Zensu, so no publish step
+    of §6.10 is involved. Rejected: an inline widget in the conversation, whose markup would have
+    to pass through the model's output, where the images do not fit, and whose retyped report
+    would lose the renderer's deterministic content and the digests that bind it; the session's
+    scratchpad, which only one host has and which a reboot or a routine cleanup can clear; a copy
+    that the skill text makes with the shell, which would skip the ignore check and the link
+    refusal the core applies; and handing on the store's `index.html`, which the desktop app's
+    pane does not open and which loads its images from the bundle's `files/` directory.
 
 ## 11. Known gaps
 
@@ -972,6 +1056,26 @@ costs and what it rejected.
   enforcement on the service's object store, and Windows paths. On Windows that includes the WebP
   transcode, which is therefore switched off there, and the viewer's policy, a `file:` URL with a
   host among it; the policy was measured on macOS only.
+- **The hand-off is skill text.** No hook checks that a run exported its page and handed it on. A
+  host without a viewer tool shows only a command that a person runs, and the Linux and Windows
+  commands were not run. No driver observes what the desktop app's side panel shows of the page;
+  a person checks it (Appendix A).
+- **The page needs an ignored run root.** A work tree that does not ignore
+  `.zensu/verify-feature-runs/` under the session's project root gets no page, only the command
+  for the store's `index.html`, which the desktop app's pane does not open; a session recorded
+  below the top of its work tree needs the anchored line the refusal names, beside the one for
+  the run directories. The page is a session-writable copy, and nothing compares it with the
+  bundle after the write.
+- **The page is ignored by git only.** The newest 5 pages stay in the project tree, where a tool
+  that does not read `.gitignore` still finds them: by their documentation, not measured here, a
+  container build context follows `.dockerignore`, a package publish follows `.npmignore` where
+  that file exists, and a deploy that copies the project or a web server rooted there follows
+  neither. On Windows the modes 0600 and 0700 do not apply, so the page is as readable as the
+  project directory; that was not measured either. The core checks the run root once per path
+  segment and again once the write ends. A link or another directory still in place when the
+  write ends makes the export exit 2 and remove nothing, while the page may already lie
+  elsewhere; one swapped in and back between the two checks goes unseen, and the export then
+  succeeds although its page went elsewhere.
 - **A report is a snapshot.** It shows what held on its tree. The summary names head and tree, so
   a reader can tell it from the current state.
 - **Codex and Kiro wait** for their verify-feature ports before they can produce a report.
@@ -1106,3 +1210,21 @@ Of 2026-11-24 and 2026-11-25, the basis of build step 3, on macOS 26.7.2:
   host is a unique origin that permits nothing; in Chromium's `csp_source.cc`, a source without a
   host matches by scheme alone.
 - Windows was not measured: neither the transcode nor the policy.
+
+Of 2026-11-25 and 2026-12-02, the basis of build step 3b, in the Claude desktop app on macOS:
+
+- On 2026-11-25 the location line's `index.html`, which lies in plugin data, did not open in the
+  app's file pane. A single-file copy of a real report, its 15 images inlined as `data:` URIs
+  (1.8 MB), written into the session's scratchpad and sent with `SendUserFile` with display
+  `render`, opened in the side panel with every image, which a person confirmed.
+- On 2026-12-02, on macOS 26.7.2 with the app at 6.28899.6 and git 2.51.0, `SendUserFile` with
+  display `render` answered `1 file delivered to user.` for an export page of 9,709 bytes at
+  `.zensu/verify-feature-runs/` in the session's worktree, which git reported ignored through the
+  repository's `.zensu/*` line. The page was the corpus case `render-matrix-pass` rendered for
+  export, its one image replaced by a 480 by 200 PNG of coloured stripes, under the export
+  policy. No driver observed what the side panel then showed: the desktop driver drives only a
+  build it launches itself, never the user's own app, so that check is a person's.
+- `git check-ignore` answers for a path below directories that do not exist yet, so the export
+  asks about the page's path before it creates the run root.
+- Read, not measured: the app's tool description says that its file pane opens files inside the
+  session's folders only, and that a file sent proactively can reach the user's phone.

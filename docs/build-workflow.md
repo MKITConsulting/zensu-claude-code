@@ -675,8 +675,13 @@ that commits the audit trail carries this rule itself:
 .zensu/verify-feature-runs/
 ```
 
-`.zensu/verify-feature-runs/` holds the captures of `/zensu:verify-feature` runs, and an evidence
-report refuses a run directory that git does not ignore, so its captures can never be committed.
+`.zensu/verify-feature-runs/` holds the captures of `/zensu:verify-feature` runs and the report
+pages a run shows you, and an evidence report refuses a run directory or a page that git does not
+ignore, so neither can be committed. The runs write their directories at the top of the work tree
+and the pages under the session's project root, so a session recorded below the top needs the
+anchored line the refusal names as well. The pages stay after a run, so list the directory in the
+exclusions of every tool that does not read `.gitignore`, such as `.dockerignore`, an
+`.npmignore` and the file list of a deploy that copies the project.
 
 `.zensu/reviews/` holds the inputs of the review chain: the `review-packet-v1.js create`
 input with its model-written summaries, and the `finding-verify-v1.js --input` file with the

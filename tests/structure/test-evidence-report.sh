@@ -432,10 +432,10 @@ DOC_COUNT="$(node -e '
   const fence = /^```bash\n([\s\S]*?)^```$/gm;
   let match;
   while ((match = fence.exec(fs.readFileSync(file, "utf8"))) !== null) {
-    if (/--report-(begin|add|step|render)\b/.test(match[1])) blocks.push(match[1]);
+    if (/--report-(begin|add|step|render|export)\b/.test(match[1])) blocks.push(match[1]);
   }
-  const verbs = blocks.map((block) => /--report-(begin|add|step|render)\b/.exec(block)[1]).join(",");
-  if (verbs !== "begin,add,add,step,render") {
+  const verbs = blocks.map((block) => /--report-(begin|add|step|render|export)\b/.exec(block)[1]).join(",");
+  if (verbs !== "begin,add,add,step,render,export") {
     process.stdout.write(`unexpected blocks: ${verbs}`);
     process.exit(0);
   }
@@ -452,11 +452,12 @@ DOC_COUNT="$(node -e '
 DOC_RCS=""
 DOC_ID=""
 DOC_HTML=""
-if [ "$DOC_COUNT" = 5 ]; then
+DOC_PAGE=""
+if [ "$DOC_COUNT" = 6 ]; then
   (cd "$WORK" && bash "$DOC_BLOCKS/1.sh") >"$OUT" 2>"$ERRF" </dev/null
   DOC_RCS="$?"
   DOC_ID="$(sed -n 's/^zensu evidence report: begun \(vr1_[0-9]*_[0-9a-f]*\) .*/\1/p' "$OUT")"
-  for n in 2 3 4 5; do
+  for n in 2 3 4 5 6; do
     [ -n "$DOC_ID" ] || break
     SCRIPT="$(cat "$DOC_BLOCKS/$n.sh")"
     printf '%s\n' "${SCRIPT//<id>/$DOC_ID}" > "$DOC_BLOCKS/$n.sh"
@@ -466,20 +467,26 @@ if [ "$DOC_COUNT" = 5 ]; then
     fi
     (cd "$WORK" && bash "$DOC_BLOCKS/$n.sh") >"$OUT" 2>"$ERRF" </dev/null
     DOC_RCS="$DOC_RCS $?"
+    if [ "$n" = 5 ]; then
+      DOC_HTML="$(sed -n 's/^Evidence report: \(.*\/index\.html\)$/\1/p' "$OUT")"
+    fi
   done
-  DOC_HTML="$(sed -n 's/^Evidence report: \(.*\/index\.html\)$/\1/p' "$OUT")"
+  DOC_PAGE="$(sed -n 's/^zensu evidence report: exported vr1_[0-9]*_[0-9a-f]* | [0-9]* bytes | \(.*\)$/\1/p' "$OUT")"
 fi
-if [ "$DOC_RCS" = "0 0 0 0 0" ] && [ -n "$DOC_HTML" ] && [ -f "$DOC_HTML" ] && node -e '
+if [ "$DOC_RCS" = "0 0 0 0 0 0" ] && [ -n "$DOC_HTML" ] && [ -f "$DOC_HTML" ] && node -e '
   const m = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
   const states = m.coverage.criteria.map((c) => `${c.id}:${c.state}`).join(",");
   const ok = m.verdict === "PASS" && states === "AC-001:pass" && m.steps.length === 1
     && Object.keys(m.evidence).join(",") === "e1,e2" && m.sections.consent.length === 1
     && m.sections.limitations.length >= 1 && m.sections.resources.length === 1;
   process.exit(ok ? 0 : 1);
-' "$(dirname "$DOC_HTML")/manifest.json"; then
-  check "R22 the rules/report.md command blocks run as written, from outside the project, and render the report" PASS
+' "$(dirname "$DOC_HTML")/manifest.json" \
+  && [ "$DOC_PAGE" = "$PROJ/.zensu/verify-feature-runs/$DOC_ID.html" ] && [ -f "$DOC_PAGE" ] \
+  && grep -qF "img-src data:;" "$DOC_PAGE" && grep -qF '<img src="data:image/' "$DOC_PAGE" \
+  && [ ! -e "$(dirname "$DOC_HTML")/export.html" ]; then
+  check "R22 the rules/report.md command blocks run as written, from outside the project, render the report and export its page into the project" PASS
 else
-  check "R22 the rules/report.md command blocks run as written, from outside the project, and render the report (blocks=$DOC_COUNT, rc=$DOC_RCS)" FAIL
+  check "R22 the rules/report.md command blocks run as written, from outside the project, render the report and export its page into the project (blocks=$DOC_COUNT, rc=$DOC_RCS, page=$DOC_PAGE)" FAIL
   show
 fi
 
@@ -497,8 +504,8 @@ DOC_GATES="$(node -e '
     };
   };
   const out = [];
-  const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((name) => /^[1-5]\.sh$/.test(name)).sort() : [];
-  if (files.length !== 5) out.push(`${files.length} filled blocks`);
+  const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((name) => /^[1-6]\.sh$/.test(name)).sort() : [];
+  if (files.length !== 6) out.push(`${files.length} filled blocks`);
   for (const name of files) {
     const verdict = judge(fs.readFileSync(path.join(dir, name), "utf8"));
     if (verdict.consent !== "none" || verdict.guard !== false) out.push(`${name}: consent ${verdict.consent}, guard ${verdict.guard ? "deny" : "allow"}`);

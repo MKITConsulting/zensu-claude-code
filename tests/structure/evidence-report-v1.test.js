@@ -1419,6 +1419,303 @@ test('export writes a self-contained page and refuses an unrendered report or on
   assert.doesNotMatch(html, /src="files\//);
 });
 
+function renderedReport(fx) {
+  const started = begin(fx);
+  addImage(fx, started.id);
+  ok(step(fx, started.id, { criteria: 'AC-001', evidence: 'e1' }));
+  ok(call(fx, 'render', { report: started.id, verdict: 'PARTIAL' }));
+  return started;
+}
+
+function projectPage(fx, id) {
+  return path.join(fx.root, '.zensu', 'verify-feature-runs', `${id}.html`);
+}
+
+test('export --to-project writes the page into the run root of the project root, byte-identical to the bundle export, and writes no export.html', () => {
+  const fx = fixture();
+  const { id, bundle } = renderedReport(fx);
+  const page = projectPage(fx, id);
+  refused(call(fx, 'export', { report: id, 'to-project': '1' }, '', { limits: { maxExportBytes: 10 } }), /above the export cap of 10; no page is written, so open its index\.html instead$/);
+  assert.equal(fs.existsSync(page), false);
+  const projected = ok(call(fx, 'export', { report: id, 'to-project': '1' }));
+  assert.equal(projected.target, page);
+  assert.equal(fs.existsSync(path.join(bundle, 'export.html')), false);
+  const html = fs.readFileSync(page, 'utf8');
+  assert.deepEqual(projected.lines, [`zensu evidence report: exported ${id} | ${Buffer.byteLength(html)} bytes | ${page}`]);
+  assert.deepEqual(projected.removed, []);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(page).mode & 0o777, 0o600);
+  assert.deepEqual(fs.readdirSync(path.dirname(page)).filter((name) => name.endsWith('.tmp')), []);
+  const bundled = ok(call(fx, 'export', { report: id }));
+  assert.equal(html, fs.readFileSync(bundled.target, 'utf8'));
+  assert.match(html, /img-src data:;/);
+  assert.match(html, /<img src="data:image\/png;base64,/);
+});
+
+test('export --to-project writes into the project root of the calling session and creates a missing run root', () => {
+  const fx = fixture();
+  const { id } = renderedReport(fx);
+  const sibling = path.join(tempDir('sibling'), 'wt');
+  git(fx.root, 'worktree', 'add', '-q', sibling, '-b', 'sibling');
+  const moved = { ...fx, root: fs.realpathSync.native(sibling) };
+  assert.equal(fs.existsSync(path.join(moved.root, '.zensu')), false);
+  const projected = ok(call(moved, 'export', { report: id, 'to-project': '1' }));
+  assert.equal(projected.target, projectPage(moved, id));
+  assert.ok(fs.lstatSync(projected.target).isFile());
+  assert.equal(fs.existsSync(projectPage(fx, id)), false);
+  if (process.platform !== 'win32') {
+    assert.equal(fs.statSync(path.join(moved.root, '.zensu')).mode & 0o777, 0o700);
+    assert.equal(fs.statSync(path.join(moved.root, '.zensu', 'verify-feature-runs')).mode & 0o777, 0o700);
+  }
+});
+
+test('export --to-project refuses a page git does not ignore, names the anchored ignore line and creates nothing', () => {
+  const fx = fixture({ ignore: '.zensu/verify-feature-runs/r1/\n' });
+  const { id } = renderedReport(fx);
+  const notIgnored = (tree, prefix) => [`git does not ignore ${prefix}.zensu/verify-feature-runs/${id}.html in the work tree ${tree}, so the page is not written there; have git ignore ${prefix}.zensu/verify-feature-runs/, for example with the line /${prefix}.zensu/verify-feature-runs/ in the repository's .gitignore, or export without --to-project`];
+  assert.deepEqual(refused(call(fx, 'export', { report: id, 'to-project': '1' }), /does not ignore/).errors, notIgnored(fx.root, ''));
+  assert.equal(fs.existsSync(projectPage(fx, id)), false);
+  const sibling = path.join(tempDir('sibling'), 'wt');
+  git(fx.root, 'worktree', 'add', '-q', sibling, '-b', 'sibling');
+  const moved = { ...fx, root: fs.realpathSync.native(sibling) };
+  assert.deepEqual(refused(call(moved, 'export', { report: id, 'to-project': '1' }), /does not ignore/).errors, notIgnored(moved.root, ''));
+  assert.equal(fs.existsSync(path.join(moved.root, '.zensu')), false);
+  const top = repo({ label: 'mono', ignore: 'apps/site/.zensu/verify-feature-runs/r1/\n' });
+  const siteRoot = path.join(top, 'apps', 'site');
+  fs.mkdirSync(siteRoot, { recursive: true });
+  const site = fixture({ root: siteRoot });
+  const nested = renderedReport(site);
+  assert.deepEqual(refused(call(site, 'export', { report: nested.id, 'to-project': '1' }), /does not ignore/).errors, [`git does not ignore apps/site/.zensu/verify-feature-runs/${nested.id}.html in the work tree ${top}, so the page is not written there; have git ignore apps/site/.zensu/verify-feature-runs/, for example with the line /apps/site/.zensu/verify-feature-runs/ in the repository's .gitignore, or export without --to-project`]);
+  assert.equal(fs.existsSync(projectPage(site, nested.id)), false);
+  const marked = { ...site, root: path.join(top, 'apps', 'site\u200e') };
+  fs.mkdirSync(marked.root);
+  assert.deepEqual(refused(call(marked, 'export', { report: nested.id, 'to-project': '1' }), /does not ignore/).errors, [`git does not ignore apps/site\u200e/.zensu/verify-feature-runs/${nested.id}.html in the work tree ${top}, so the page is not written there; have git ignore apps/site\u200e/.zensu/verify-feature-runs/, or export without --to-project`]);
+  assert.equal(fs.existsSync(path.join(marked.root, '.zensu')), false);
+});
+
+test('export --to-project asks the work tree that holds the run root, so a .zensu or run root that is a repository of its own decides', () => {
+  const notIgnored = (tree, id) => [`git does not ignore verify-feature-runs/${id}.html in the work tree ${tree}, so the page is not written there; have git ignore verify-feature-runs/, for example with the line /verify-feature-runs/ in the repository's .gitignore, or export without --to-project`];
+  const plain = fixture({ root: tempDir('plain-nested') });
+  const outside = renderedReport(plain);
+  const plainInner = path.join(plain.root, '.zensu');
+  git(plainInner, 'init', '-q');
+  assert.deepEqual(refused(call(plain, 'export', { report: outside.id, 'to-project': '1' }), /does not ignore/).errors, notIgnored(plainInner, outside.id));
+  assert.equal(fs.existsSync(projectPage(plain, outside.id)), false);
+  fs.writeFileSync(path.join(plainInner, '.gitignore'), 'verify-feature-runs/\n');
+  assert.equal(ok(call(plain, 'export', { report: outside.id, 'to-project': '1' })).target, projectPage(plain, outside.id));
+  const fx = fixture();
+  const inside = renderedReport(fx);
+  const inner = path.join(fx.root, '.zensu');
+  git(inner, 'init', '-q');
+  assert.deepEqual(refused(call(fx, 'export', { report: inside.id, 'to-project': '1' }), /does not ignore/).errors, notIgnored(inner, inside.id));
+  assert.equal(fs.existsSync(projectPage(fx, inside.id)), false);
+  const own = fixture();
+  const topped = renderedReport(own);
+  const runRoot = path.join(own.root, '.zensu', 'verify-feature-runs');
+  git(runRoot, 'init', '-q');
+  assert.deepEqual(refused(call(own, 'export', { report: topped.id, 'to-project': '1' }), /is the top of the git work tree/).errors, [`.zensu/verify-feature-runs/ in the project root is the top of the git work tree ${runRoot}, which cannot ignore it, so the page is not written there; make it a plain directory of the project, or export without --to-project`]);
+  assert.equal(fs.existsSync(projectPage(own, topped.id)), false);
+});
+
+test('export --to-project exits 2 when git places the page directory outside every work tree while a .git entry lies above it, and writes nothing', (t) => {
+  const fx = fixture();
+  const { id } = renderedReport(fx);
+  const runRoot = path.join(fx.root, '.zensu', 'verify-feature-runs');
+  const topRead = evr.workTreeTop;
+  t.mock.method(evr, 'workTreeTop', (directory, limits) => (directory === runRoot ? { top: null, reason: null } : topRead(directory, limits)));
+  const gitRead = evr.git;
+  const probes = [];
+  t.mock.method(evr, 'git', (root, args, options) => {
+    probes.push(args[0]);
+    return gitRead(root, args, options);
+  });
+  assert.deepEqual(refused(call(fx, 'export', { report: id, 'to-project': '1' }), /could not be determined/, 2).errors, [`whether ${runRoot} lies in a git work tree could not be determined (git places it outside every work tree, yet ${path.join(fx.root, '.git')} exists)`]);
+  assert.equal(fs.existsSync(projectPage(fx, id)), false);
+  assert.ok(!probes.includes('check-ignore'), probes.join(','));
+});
+
+test('export --to-project writes outside git without an ignore probe', (t) => {
+  const fx = fixture({ root: tempDir('plain-page') });
+  const { id } = renderedReport(fx);
+  const gitRead = evr.git;
+  const probes = [];
+  t.mock.method(evr, 'git', (root, args, options) => {
+    probes.push(args[0]);
+    return gitRead(root, args, options);
+  });
+  const projected = ok(call(fx, 'export', { report: id, 'to-project': '1' }));
+  assert.equal(projected.target, projectPage(fx, id));
+  assert.ok(fs.lstatSync(projected.target).isFile());
+  assert.ok(!probes.includes('check-ignore'), probes.join(','));
+});
+
+test('export --to-project exits 2 when git cannot place the page directory or answer the ignore probe, and writes nothing', (t) => {
+  const fx = fixture();
+  const { id } = renderedReport(fx);
+  const runRoot = path.join(fx.root, '.zensu', 'verify-feature-runs');
+  const gitRead = evr.git;
+  const probe = t.mock.method(evr, 'git', (root, args, options) => (args[0] === 'check-ignore' && args.includes(`./.zensu/verify-feature-runs/${id}.html`) ? { ok: false, status: 128, reason: 'git check-ignore failed: fatal: probe refused' } : gitRead(root, args, options)));
+  assert.deepEqual(refused(call(fx, 'export', { report: id, 'to-project': '1' }), /could not be determined/, 2).errors, [`whether git ignores .zensu/verify-feature-runs/${id}.html in the work tree ${fx.root} could not be determined (git check-ignore failed: fatal: probe refused)`]);
+  probe.mock.restore();
+  const topRead = evr.workTreeTop;
+  const top = t.mock.method(evr, 'workTreeTop', (directory, limits) => (directory === runRoot ? { top: null, reason: 'git rev-parse failed: fatal: probe refused' } : topRead(directory, limits)));
+  assert.deepEqual(refused(call(fx, 'export', { report: id, 'to-project': '1' }), /could not be determined/, 2).errors, [`whether ${runRoot} lies in a git work tree could not be determined (git rev-parse failed: fatal: probe refused)`]);
+  top.mock.restore();
+  assert.equal(fs.existsSync(projectPage(fx, id)), false);
+});
+
+test('export --to-project refuses a .zensu or run root that is not a directory and writes nothing', () => {
+  const fx = fixture();
+  const { id } = renderedReport(fx);
+  const blocked = (entry, kind) => [`.zensu/verify-feature-runs/ in the project root cannot hold the page, because ${entry} there ${kind} with a directory, or export without --to-project`];
+  const runRoot = path.join(fx.root, '.zensu', 'verify-feature-runs');
+  fs.rmSync(runRoot, { recursive: true });
+  fs.writeFileSync(runRoot, 'not a directory\n');
+  assert.deepEqual(refused(call(fx, 'export', { report: id, 'to-project': '1' }), /cannot hold the page/).errors, blocked('.zensu/verify-feature-runs', 'is not a directory; replace it'));
+  assert.equal(fs.readFileSync(runRoot, 'utf8'), 'not a directory\n');
+  fs.rmSync(path.join(fx.root, '.zensu'), { recursive: true });
+  fs.writeFileSync(path.join(fx.root, '.zensu'), 'not a directory\n');
+  assert.deepEqual(refused(call(fx, 'export', { report: id, 'to-project': '1' }), /cannot hold the page/).errors, blocked('.zensu', 'is not a directory; replace it'));
+  assert.equal(fs.readFileSync(path.join(fx.root, '.zensu'), 'utf8'), 'not a directory\n');
+});
+
+test('export --to-project refuses a .zensu or run root that is a symbolic link and writes nothing through it', { skip: NOT_ON_WINDOWS }, () => {
+  const fx = fixture();
+  const { id } = renderedReport(fx);
+  const blocked = (entry) => [`.zensu/verify-feature-runs/ in the project root cannot hold the page, because ${entry} there is a symbolic link; replace that link with a directory, or export without --to-project`];
+  const decoy = tempDir('decoy');
+  const runRoot = path.join(fx.root, '.zensu', 'verify-feature-runs');
+  fs.rmSync(runRoot, { recursive: true });
+  fs.symlinkSync(decoy, runRoot);
+  assert.deepEqual(refused(call(fx, 'export', { report: id, 'to-project': '1' }), /cannot hold the page/).errors, blocked('.zensu/verify-feature-runs'));
+  fs.rmSync(path.join(fx.root, '.zensu'), { recursive: true });
+  fs.symlinkSync(decoy, path.join(fx.root, '.zensu'));
+  assert.deepEqual(refused(call(fx, 'export', { report: id, 'to-project': '1' }), /cannot hold the page/).errors, blocked('.zensu'));
+  assert.deepEqual(fs.readdirSync(decoy), []);
+});
+
+test('export --to-project keeps the newest report pages, leaves every other entry of the run root alone and names a removal that failed', (t) => {
+  const fx = fixture();
+  const { id } = renderedReport(fx);
+  const runRoot = path.join(fx.root, '.zensu', 'verify-feature-runs');
+  const now = Date.now();
+  const older = [1, 2, 3].map((n) => `vr1_${String(now - n * 1000).padStart(13, '0')}_${'c'.repeat(11)}${n}.html`);
+  older.forEach((name, index) => {
+    fs.writeFileSync(path.join(runRoot, name), '<!doctype html>\n');
+    const when = new Date(now - (index + 1) * 100000);
+    fs.utimesSync(path.join(runRoot, name), when, when);
+  });
+  const lookalike = `vr1_${String(now).padStart(13, '0')}_${'d'.repeat(12)}.html`;
+  fs.mkdirSync(path.join(runRoot, lookalike));
+  fs.writeFileSync(path.join(runRoot, 'notes.html'), 'kept\n');
+  const stale = new Date(now - 1000000);
+  fs.utimesSync(path.join(runRoot, 'notes.html'), stale, stale);
+  const untouched = ['r1', lookalike, 'notes.html'];
+  if (process.platform !== 'win32') {
+    const target = path.join(tempDir('decoy'), 'page.html');
+    fs.writeFileSync(target, 'decoy\n');
+    const linked = `vr1_${String(now).padStart(13, '0')}_${'e'.repeat(12)}.html`;
+    fs.symlinkSync(target, path.join(runRoot, linked));
+    untouched.push(linked);
+  }
+  const projected = ok(call(fx, 'export', { report: id, 'to-project': '1' }, '', { limits: { keptPages: 2 } }));
+  assert.deepEqual(projected.removed, [older[1], older[2]]);
+  assert.deepEqual(projected.lines.length, 1);
+  assert.deepEqual(fs.readdirSync(runRoot).sort(), [...untouched, `${id}.html`, older[0]].sort());
+  const unlink = fs.unlinkSync;
+  const failing = t.mock.method(fs, 'unlinkSync', (target) => {
+    if (path.basename(target) === older[0]) {
+      const error = new Error('operation not permitted');
+      error.code = 'EPERM';
+      throw error;
+    }
+    return unlink(target);
+  });
+  const kept = ok(call(fx, 'export', { report: id, 'to-project': '1' }, '', { limits: { keptPages: 1 } }));
+  failing.mock.restore();
+  assert.deepEqual(kept.removed, []);
+  assert.deepEqual(kept.lines.slice(1), [`zensu evidence report: 1 older page(s) in ${runRoot} could not be removed: ${older[0]} (EPERM)`]);
+  assert.ok(fs.existsSync(path.join(runRoot, older[0])));
+  const readdir = fs.readdirSync;
+  const listing = t.mock.method(fs, 'readdirSync', (target, ...rest) => {
+    if (target === runRoot) {
+      const error = new Error('permission denied');
+      error.code = 'EACCES';
+      throw error;
+    }
+    return readdir(target, ...rest);
+  });
+  const unchecked = ok(call(fx, 'export', { report: id, 'to-project': '1' }, '', { limits: { keptPages: 1 } }));
+  listing.mock.restore();
+  assert.deepEqual(unchecked.lines.slice(1), [`zensu evidence report: older pages in ${runRoot} were not checked (EACCES)`]);
+  assert.deepEqual(fs.readdirSync(runRoot).sort(), [...untouched, `${id}.html`, older[0]].sort());
+});
+
+test('export --to-project removes a stale leftover temporary page, keeps a fresh one and skips a page rewritten after it was listed', (t) => {
+  const fx = fixture();
+  const { id } = renderedReport(fx);
+  const runRoot = path.join(fx.root, '.zensu', 'verify-feature-runs');
+  const now = Date.now();
+  const other = `vr1_${String(now - 5000).padStart(13, '0')}_${'f'.repeat(12)}`;
+  const staleTemp = `.${other}.html.${'a'.repeat(12)}.tmp`;
+  const freshTemp = `.${other}.html.${'b'.repeat(12)}.tmp`;
+  const victim = `${other}.html`;
+  const old = new Date(now - 3600000);
+  for (const name of [staleTemp, freshTemp, victim]) fs.writeFileSync(path.join(runRoot, name), 'partial\n');
+  fs.utimesSync(path.join(runRoot, staleTemp), old, old);
+  fs.utimesSync(path.join(runRoot, victim), old, old);
+  const lstat = fs.lstatSync;
+  let reads = 0;
+  const rewriting = t.mock.method(fs, 'lstatSync', (target, ...rest) => {
+    if (target === path.join(runRoot, victim)) {
+      reads += 1;
+      if (reads === 2) {
+        const swap = path.join(runRoot, 'rewrite');
+        fs.writeFileSync(swap, 'rewritten\n');
+        fs.renameSync(swap, target);
+      }
+    }
+    return lstat(target, ...rest);
+  });
+  const projected = ok(call(fx, 'export', { report: id, 'to-project': '1' }, '', { limits: { keptPages: 1 } }));
+  rewriting.mock.restore();
+  assert.equal(reads, 2);
+  assert.deepEqual(projected.removed, [staleTemp]);
+  assert.deepEqual(projected.lines.length, 1);
+  assert.equal(fs.readFileSync(path.join(runRoot, victim), 'utf8'), 'rewritten\n');
+  assert.ok(fs.existsSync(path.join(runRoot, freshTemp)));
+  assert.equal(fs.existsSync(path.join(runRoot, staleTemp)), false);
+});
+
+test('export --to-project exits 2 and removes no older page when the directory of the page moved during the export', (t) => {
+  const fx = fixture();
+  const { id } = renderedReport(fx);
+  const runRoot = path.join(fx.root, '.zensu', 'verify-feature-runs');
+  const older = `vr1_${String(Date.now() - 9000).padStart(13, '0')}_${'9'.repeat(12)}.html`;
+  fs.writeFileSync(path.join(runRoot, older), '<!doctype html>\n');
+  const changed = [`the directory ${runRoot} of the page changed during the export, so the page may lie elsewhere and no older page was removed`];
+  const elsewhere = tempDir('moved');
+  const native = fs.realpathSync.native;
+  const resolving = t.mock.method(fs.realpathSync, 'native', (target, ...rest) => (target === runRoot ? elsewhere : native(target, ...rest)));
+  assert.deepEqual(refused(call(fx, 'export', { report: id, 'to-project': '1' }, '', { limits: { keptPages: 1 } }), /changed during the export/, 2).errors, changed);
+  resolving.mock.restore();
+  assert.ok(fs.existsSync(path.join(runRoot, older)));
+  const movedRoot = path.join(tempDir('moved-root'), 'runs');
+  const rename = fs.renameSync;
+  const moving = t.mock.method(fs, 'renameSync', (from, to) => {
+    rename(from, to);
+    if (to === path.join(runRoot, `${id}.html`)) {
+      rename(runRoot, movedRoot);
+      fs.mkdirSync(runRoot);
+    }
+  });
+  assert.deepEqual(refused(call(fx, 'export', { report: id, 'to-project': '1' }, '', { limits: { keptPages: 1 } }), /changed during the export/, 2).errors, changed);
+  moving.mock.restore();
+  assert.equal(fs.realpathSync.native(runRoot), runRoot);
+  assert.deepEqual(fs.readdirSync(runRoot), []);
+  assert.ok(fs.existsSync(path.join(movedRoot, older)));
+  assert.ok(fs.existsSync(path.join(movedRoot, `${id}.html`)));
+});
+
 test('every write is atomic and an output path that is not a regular file is refused', () => {
   const fx = fixture();
   const { id, bundle } = begin(fx);

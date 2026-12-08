@@ -6,7 +6,7 @@ versioned `manifest.json`, the captures it names and a static `index.html`
 (`<absolute-plugin-root>/docs/verify-feature-evidence-report-spec.md`). It shows what the run
 observed and adds no evidence of its own, though a refusal at render can lower the stated verdict
 (section 4). It needs no Zensu account, no network and no forge CLI, and nothing in this file
-sends it anywhere.
+sends it anywhere but to the host's own file viewer (section 4).
 
 Every verb runs bound to this session and its project root, so it takes no `cd` prefix, in chain
 mode either. Copy the report id that `--report-begin` prints literally into every later call. Free
@@ -213,6 +213,27 @@ applies. When render still refuses after it, name the cause under Limitations an
 `Evidence report: none — <cause>` as the location line; the verdict stays as the Phase 5 rules give
 it.
 
+After a render that wrote the report, show it where the user is. Export it into the project; the
+call reads no stdin:
+
+```bash
+CLAUDE_PLUGIN_DATA="<absolute-plugin-data>" bash "<absolute-plugin-root>/hooks/lib/zensu-log.sh" --report-export --report <id> --to-project
+```
+
+It prints `zensu evidence report: exported <id> | <bytes> bytes | <page>`, where `<page>` is
+`.zensu/verify-feature-runs/<id>.html` in the project root: the whole report as one file, every
+image inlined, at a place git ignores. When one of your tools shows a file to the user in the
+host's own viewer, such as `SendUserFile` with display `render` and status `normal` in the Claude
+desktop app, send `<page>` with it. Otherwise print one command that opens `<page>` on this
+session's platform, in a `bash` block right above the location line: `open "<page>"` on macOS,
+`xdg-open "<page>"` on Linux and `start "" "<page>"` on Windows. Print that command as well when
+the viewer tool reports an error or no delivery, or when `<page>` lies outside this session's
+working directory, as it does after `/zensu:adopt-session` moved the session to another worktree.
+When the export exits
+non-zero, name its cause in one line and print that command for the `index.html` of the location
+line instead. Never edit `.gitignore`, `.git/info/exclude` or any other file to satisfy its
+remedy; applying it is the user's step, and neither outcome changes the verdict.
+
 ## 5. The report to the user
 
 Use this format:
@@ -245,10 +266,12 @@ Use this format:
 
 The location line, `Evidence report: <path>/index.html` as section 4 printed it or
 `Evidence report: none — <cause>`, stands right above the final verdict line, which follows the
-`SKILL.md` Phase 5 rules. A run whose reports are switched off has no location line.
+`SKILL.md` Phase 5 rules. A run whose reports are switched off has no location line. A command
+that opens the report (section 4) stands right above the location line.
 
 ## 6. Earlier reports
 
 Only when the user asks: `--report-list [--limit <n>]` lists this repository's reports, newest
 first, with their state, verdict and location, and `--report-export --report <id>` writes one
-shareable `export.html` into a rendered report, every image inlined. Neither reads stdin.
+shareable `export.html` into a rendered report, every image inlined. Neither reads stdin. To show
+the user an earlier report, export it with `--to-project` and hand the page on as section 4 says.
