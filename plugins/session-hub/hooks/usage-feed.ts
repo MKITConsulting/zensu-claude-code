@@ -9,7 +9,7 @@ type RateLimitReading = {
 const SCHEMA_VERSION = 1
 const USAGE_DIRECTORY = 'zensu/session-hub/v1/usage'
 const MAX_RATE_LIMITS = 8
-const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const KIND = /^[a-z][a-z0-9_]{0,31}$/
 const RESETS_AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/
 
@@ -49,17 +49,27 @@ async function configRoot($: EngineInterface): Promise<string | undefined> {
   return home?.startsWith('/') ? `${home.replace(/\/+$/, '')}/.claude` : undefined
 }
 
+async function writerAccount($: EngineInterface): Promise<string | null> {
+  try {
+    const account = (await $.env.get('CLAUDE_CODE_ACCOUNT_UUID'))?.trim().toLowerCase()
+    return account !== undefined && UUID.test(account) ? account : null
+  } catch {
+    return null
+  }
+}
+
 async function writeReading($: EngineInterface, rateLimits: readonly RateLimitReading[], observedAt: number): Promise<boolean> {
   if (rateLimits.length === 0) return false
   const sessionId = await $.session.id()
-  if (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) return false
+  if (typeof sessionId !== 'string' || !UUID.test(sessionId)) return false
   const root = await configRoot($)
   if (root === undefined) return false
   const directory = `${root}/${USAGE_DIRECTORY}`
   if (!(await $.fs.exists(directory))) return false
   const stat = await $.fs.stat(directory)
   if (stat.kind !== 'dir' || stat.isLink) return false
-  const record = { schemaVersion: SCHEMA_VERSION, sessionId, observedAt, rateLimits }
+  const accountUuid = await writerAccount($)
+  const record = { schemaVersion: SCHEMA_VERSION, sessionId, observedAt, rateLimits, accountUuid }
   await $.fs.write(`${directory}/${sessionId}.json`, `${JSON.stringify(record)}\n`)
   return true
 }

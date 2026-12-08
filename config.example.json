@@ -29,6 +29,7 @@
     "incrementalReviewRounds": true,
     "aspectActivation": true,
     "reviewPanel": "lean",
+    "reviewModel": "inherit",
     "reviewConvergence": true,
     "criticalReproduction": true,
     "externalReviewImport": true,

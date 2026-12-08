@@ -1854,6 +1854,11 @@ step 4b requires one. Two helpers and the post-review hook carry it.
   round. A reset that fails prints `REVIEW GATE RESET UNAVAILABLE` and leaves the transition in
   place. A consume review with no packet block and no reviewer run
   recorded in the generation claims its ticket as before.
+- **Reviewer models.** While `hooks.reviewModel` names a model, `create` and `show` print the
+  round's `Reviewer models this round:` line outside the block, and the gate writes one model
+  observation per observed reviewer spawn beside its records. An observation is never a
+  reviewer record, and a spawn off the announced model is never refused: it is counted, and an
+  aspect or judge spawn is also noted ([Reviewer models](review-chain.md#reviewer-models)).
 - **Escape.** `hooks.reviewPacketGate: false` records nothing and checks nothing. It is a
   config key, not a ledgered environment escape.
 

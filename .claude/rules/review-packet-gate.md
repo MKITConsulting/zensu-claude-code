@@ -198,7 +198,9 @@ from a prompt arrival, and reads the report only when the verdict asks for it, s
 stops at the chain state parses nothing. `consumeVerdict` refuses in a fixed order (the supplied
 packet, the tree and the receipt, the reviewer identities, the primary judge) and writes nothing.
 `recordConsumeLaunch` writes the only record, once a PostToolUse consume launch has passed, so a
-refusal, an arrival and a completed consume run leave the store as it was. A refusal names a
+refusal, an arrival and a completed consume run leave the store's records as they were; a
+passing PostToolUse check may add one model observation beside them
+(`.claude/rules/review-model.md`). A refusal names a
 reviewer through `describe`, which spells a judge run without the word run, because every
 template appends it.
 

@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.44.0] - 2026-12-04
+
+### Added
+
+- **session-hub**: Name the Claude account in each usage-feed record (#713)
+- **review**: Choose the model each reviewer role runs on (#702)
+
+### Changed
+
+- **changelog**: List #706 and #707 in the 0.43.2 section (#709)
+
+### Fixed
+
+- **gate**: Classify the zensu-cli commands the CLI write-gate let through (#711)
+
 ## [0.43.2] - 2026-11-30
 
 ### Added
