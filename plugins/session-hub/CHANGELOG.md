@@ -8,6 +8,12 @@ and this plugin adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-08
+
+### Added
+
+- **session-hub**: Ship the courier launcher and the interaction contract for the Session Hub channel (#698)
+
 ## [1.2.0] - 2026-12-04
 
 ### Added
