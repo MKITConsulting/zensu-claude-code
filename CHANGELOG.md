@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.44.1] - 2026-12-08
+
+### Added
+
+- **verify-feature**: Show the evidence report where the user is (#717)
+- **session-hub**: Ship the courier launcher and the interaction contract for the Session Hub channel (#698)
+
+### Changed
+
+- **hooks**: Run the Stop, reminder and lineage supervisors through one owner (#700)
+
 ## [0.44.0] - 2026-12-04
 
 ### Added
