@@ -1459,7 +1459,7 @@ case "${1:-}" in
     while [ $# -gt 0 ]; do
       erp_flag="$1"
       case "$erp_flag" in
-        --attach|--authenticated)
+        --attach|--authenticated|--to-project)
           erp_value="1"
           shift
           ;;

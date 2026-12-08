@@ -16,9 +16,10 @@ paths:
 
 Build steps 1 to 3 of `docs/verify-feature-evidence-report-spec.md` §9: the host-agnostic core,
 its six verbs and the conformance corpus, the wiring that has `/zensu:verify-feature` call the
-verbs on every run that creates its run directory (§"The skill wiring" below), and the verified
+verbs on every run that creates its run directory (§"The skill wiring" below), the verified
 lossless WebP transcode with the viewer's Content-Security-Policy (§"The WebP transcode" and
-§"The viewer's policy" below).
+§"The viewer's policy" below), and step 3b, the page a run writes into the project and hands to
+the host's file viewer (§"The project page" below).
 
 **One owner, host-agnostic (AC-018).** The module owns the manifest schema (`MANIFEST_KEYS` and one
 exact key set per object), the binding sidecar (`BINDING_SCHEMA`), the ids (`vr1_…`), the store
@@ -64,7 +65,7 @@ flag that is unknown, repeated, missing or malformed (`usage()`), and 1 on a ref
 well-formed call, as `docs/configuration.md` §Evidence Reports promises.
 
 **Store and bundle.** `<store>/<repository key>/<id>/` holds `files/<sha256>.<ext>`, then
-`manifest.json` and `index.html` at render and `export.html` on export. `<id>.binding.json`
+`manifest.json` and `index.html` at render and `export.html` on an export without `--to-project`. `<id>.binding.json`
 (session key, project root, the physical run directory, the draft) and the report lock sit beside the
 bundle and are never published. `<store>/scratch/webp-<random>/` is the private directory of one
 transcode. The default store is `<plugin data>/evidence-report/v1`, and a
@@ -361,6 +362,42 @@ version that begins to apply the policy to local files would otherwise hide a re
 Measure Firefox through WebDriver BiDi and never through its headless `--screenshot` mode, which
 captured pages before their images were painted; that looked like a policy block and was none.
 
+**The project page (build step 3b).** The store's `index.html` lies in plugin data, which the
+Claude desktop app's file pane does not open, so `--report-export --to-project` writes the export
+page as `RUN_ROOT<id>.html` in the SESSION's project root (`options.projectRoot`), never the
+binding's, because export serves any session and the page belongs where the asking session is.
+`projectPageRoot` decides the placement before anything is rendered: `runRootObstacle` refuses a
+linked or non-directory `.zensu` or `RUN_ROOT` first, with the clause `obstacleClause` shares with
+`runRootRemedy`. `pageBase` then takes the deepest of the root, `.zensu` and `RUN_ROOT` that
+exists, and `workTreeTop` of that directory places the page, so a `.zensu` or `RUN_ROOT` that is a
+repository of its own answers for its pages, as a run directory's own work tree answers for it in
+`checkRunDirectory`; asking the work tree of the project root alone let a page land unignored in
+such a nested repository. A `RUN_ROOT` that is the top of a work tree is refused, because that tree
+cannot ignore it. Inside a work tree one `checkIgnore` probe asks about the page's own path spelled
+from that work tree's top, which git answers below directories that do not exist yet (measured,
+git 2.51.0). A page git does not ignore (its exit 1) is refused with the anchored line `ignoreLine`
+builds for the directory, left out when the spelling holds a control character; any other answer,
+and a work-tree probe that fails, is `unavailable` (exit 2). Outside every work tree there is no
+probe, as for run directories, unless `gitEntryAbove` finds a `.git` entry in that directory or
+above it: `workTreeTop` reads a host without `git` as outside git (`.claude/rules/evidence-runner.md`),
+and the page outlives the run, so that case is `unavailable` rather than an unchecked write.
+`projectPageDirectory` creates the missing `RUN_ROOT_SEGMENTS` through `ensureDirectory` (0700) and
+returns the directory with its `lstat`; `writeAtomic` writes the page at 0600, and `samePlace` then
+requires the same device, inode and real path before the sweep, else the export is `unavailable`
+and removes nothing, because the page may have been written through a link swapped in meanwhile.
+`sweepPages` keeps `LIMITS.keptPages` (5) pages, the new one included: it lists the directory,
+considers only names matching `PAGE_NAME_RE` (`ID_RE` plus `.html`, derived, so a new id shape
+moves both) that `lstat` reports as regular files, sorts them newest first by mtime and then by
+name, and unlinks the rest. It also unlinks a regular file matching `PAGE_TEMP_RE`, the temporary
+name `writeAtomic` gives a page, once it is older than `LIMITS.scratchStaleMs`, so an interrupted
+export leaves no copy behind and a write in progress is never touched. Right before each unlink it
+reads the entry again and skips one whose inode or mtime changed, so a page another export replaced
+after the listing stays. A listing fault and every unlink fault but `ENOENT` add an output line and
+leave the exit 0, because the page the user asked for was written. The export cap refuses a
+`--to-project` call with the store's `index.html` as its remedy. The first output line keeps the
+bundle export's shape, `zensu evidence report: exported <id> | <bytes> bytes | <target>`, which the
+skill parses.
+
 **Retention (AC-011)** runs at begin. In the calling repository alone it deletes the reports beyond
 the newest `keep`, so one repository's `keep` never trims another's; then, store-wide and oldest
 first, it deletes until the store fits `maxBytes`. It spares the new report, a report whose lock
@@ -406,7 +443,16 @@ the run directory enters, so a host tool's in-conversation screenshot needs a fi
 it; the capture commands are in `rules/drivers.md` §8 and `rules/browser-verification.md` §5, and
 a browser screenshot is 1440 by 900 at scale 1 after `resize` (measured, spec Appendix A). Rule
 files spell `<absolute-plugin-root>` and `<absolute-plugin-data>`, which the Phase 2 pointer
-defines, because only `SKILL.md` is substituted. No core change was needed.
+defines, because only `SKILL.md` is substituted. No core change was needed. Step 3b adds the
+hand-off to `rules/report.md` §4: after a render that wrote the report, `--report-export --report
+<id> --to-project`, then `SendUserFile` with display `render` and status `normal` where the host
+has such a tool, else one `open`, `xdg-open` or `start ""` command in a `bash` block above the
+location line, which the run also prints when the viewer tool reports an error or no delivery or
+the page lies outside the session's working directory, as after `/zensu:adopt-session
+--reanchor`; a non-zero export names its cause and gives that command for the store's
+`index.html`, never edits `.gitignore`, `.git/info/exclude` or any other file and never changes
+the verdict. §5 places the command and §6 shows an earlier report the same way. `SKILL.md` did not
+grow.
 
 **Coupled sites.** The verb arm and `_zensu_report_native_dir` / `_zensu_report_native_file` in
 `zensu-log.sh`; `zensu_evidence_report_config_json` in `zensu-config.sh`; §Evidence Reports and the
@@ -471,6 +517,22 @@ plain add line on Git Bash, where the lookup answers no pair, and that host bran
 only native-Windows marker, which its `excluded` entry in
 `tests/profiles/windows-native-structure.v1.json` records.
 
+**Coupled sites of step 3b.** `--to-project` in `VERB_ARGUMENTS.export` and on the boolean line
+`--attach|--authenticated|--to-project)` of the report arm in `zensu-log.sh`, which `P11b` reads by
+its `--attach` prefix, so a new boolean flag joins that line rather than a line of its own, and
+which keeps the line count the multi-repo citations read; `LIMITS.keptPages` with "How many stay"
+in spec §6.6, the `--report-export` row of `docs/configuration.md` and the "Where you see it"
+bullet of `docs/verify-feature.md` section 7; `PAGE_NAME_RE` with `ID_RE`, and `PAGE_TEMP_RE` with
+it and with the temporary name in `writeAtomic`; `LIMITS.scratchStaleMs`, which the sweep of
+leftover temporary pages shares with `sweepScratch`; `RUN_ROOT` and `RUN_ROOT_SEGMENTS`, under which
+the pages go at the project root while the run directories go at the top of the work tree, with
+the ignore block's sentences in `docs/build-workflow.md`; the export block of `rules/report.md`
+§4, which `R22` runs as the sixth block and whose page it checks for `img-src data:;` and an
+inlined image, and which `R22a` judges with the other five; the hand-off sentences of
+`rules/report.md` §4 to §6, which `P11j` pins in `tests/structure/test-verify-feature-skill.sh`;
+spec §6.1, §6.6, §6.9, the viewer row of §7.1, step 3b of §9, decision 10, §11 and Appendix A; and
+the project-page cases of the unit file.
+
 **Version: `patch`.** A new module, new verbs, a new private store and sidecar, and a new config
 subtree read permissively. No context-record or workflow-state field moves, no strict key set an
 earlier reader knows changes (the manifest, the binding and the store ship for the first time, so
@@ -483,7 +545,11 @@ a stored WebP uses the `image/webp` type and the `source_sha256` field the manif
 already had, so no key set moves and an installation of the same lineage that predates the
 transcode reads and renders such a report; `evidence.report.webp` is read permissively; the policy
 element changes a rendered page, which no reader validates; and no hook, matcher or attestation
-moves. That the module now starts two programs is not on the breaking list.
+moves. That the module now starts two programs is not on the breaking list. Step 3b is `patch` on
+the same walk: a boolean flag on an existing verb and a page in a directory the plugin already
+writes; no schema field, key set an earlier reader knows, hook, matcher, config key or
+attestation moves, and the skill text that names the flag reaches only a runtime of the same or a
+newer installation of the lineage.
 
 **Known gaps.**
 
@@ -531,8 +597,9 @@ moves. That the module now starts two programs is not on the breaking list.
 - Chain mode needs an edit-landing receipt, like the acceptance verbs.
 - The sidecar and the store are session-writable files, like every plugin store: the integrity
   checks catch an altered evidence file, not a rewritten binding.
-- Windows is unmeasured: ten unit cases skip there, four for symlinks, hard links and FIFOs,
-  whose portable halves run on every host, and six for stand-in tools, and the driver runs only
+- Windows is unmeasured: eleven unit cases skip there, five for symlinks, hard links, FIFOs and
+  the linked run root of the project page, whose portable halves run on every host, and six for
+  stand-in tools, and the driver runs only
   on the weekly Windows Safety structure shard. The short-name tolerance of `linkFree` rests on how `fs.realpathSync` walks a
   path; the unit case drives its win32 branch on every host, but no Windows run has measured an
   8.3 spelling.
@@ -550,4 +617,21 @@ moves. That the module now starts two programs is not on the breaking list.
   have a row in the report being rendered is a core change, not built.
 - The page labels `run.authenticated` `Manual login`, although a recipe login sets it too. Renaming
   the label moves every rendering digest of the corpus, so it waits for a core change.
+- The hand-off of step 3b is skill text: no hook checks that a run exported and handed on its page.
+  No driver observes what the desktop app's side panel shows of the page, because the desktop
+  driver drives only a build it launches itself; a person checks it. The `xdg-open` and
+  `start ""` commands were not run.
+- The project page is a session-writable copy outside the plugin-data guard, and nothing compares
+  it with the bundle after the write. The sweep judges modification times, so a page touched by
+  hand stays longer, and it never looks below the run root.
+- Git alone ignores the project page. A tool that does not read `.gitignore`, such as a container
+  build context, a package publish with its own ignore file or a deploy that copies the project,
+  still finds the newest 5 pages; `docs/build-workflow.md` tells the user to exclude the
+  directory there. On Windows the modes 0600 and 0700 do not apply, so the page is as readable as
+  the project directory; neither was measured.
+- The run root is checked once per segment before the write and once after it. A link or another
+  directory still in place after the write makes the export exit 2 and remove nothing, while the
+  page may lie elsewhere; one swapped in and back between the two checks goes unseen, and the
+  export succeeds with its page elsewhere. The re-read before each unlink of the sweep narrows the
+  race with another export to the moment between that read and the unlink.
 - No ports were included.

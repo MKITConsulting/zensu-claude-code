@@ -17,6 +17,8 @@ const STORE_VERSION = 'v1';
 const STORE_SEGMENTS = Object.freeze(['evidence-report', STORE_VERSION]);
 const VERBS = Object.freeze(['begin', 'add', 'step', 'render', 'list', 'export']);
 const ID_RE = /^vr1_[0-9]{13}_[0-9a-f]{12}$/;
+const PAGE_NAME_RE = new RegExp(`${ID_RE.source.replace(/\$$/, '')}\\.html$`);
+const PAGE_TEMP_RE = new RegExp(`^\\.${PAGE_NAME_RE.source.slice(1, -1)}\\.[0-9a-f]{12}\\.tmp$`);
 const SESSION_KEY_RE = /^scv1_[0-9a-f]{64}$/;
 const SHA_RE = /^[0-9a-f]{64}$/;
 const COMMIT_RE = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
@@ -65,6 +67,7 @@ const COOKIE_VALUE_MIN = 16;
 const NAME_CHARACTER_RE = /[A-Za-z0-9_.-]/;
 const OUTSIDE_GIT = 'not a git work tree';
 const RUN_ROOT = '.zensu/verify-feature-runs/';
+const RUN_ROOT_SEGMENTS = Object.freeze(RUN_ROOT.split('/').filter((segment) => segment !== ''));
 const TREE_FAILURE_RE = /^(?:work tree: )?(more than \d+ untracked files|untracked files exceed \d+ MiB|git timed out|not a git work tree)$/;
 const TREE_CAUSE_RE = /^(?:more than \d+ untracked files|untracked files exceed \d+ MiB|git timed out|not a git work tree|git failed)$/;
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -133,7 +136,7 @@ const VERB_ARGUMENTS = Object.freeze({
   step: Object.freeze(['report', 'priority', 'driver', 'result', 'criteria', 'evidence', 'authenticated']),
   render: Object.freeze(['report', 'verdict', 'console', 'network', 'log']),
   list: Object.freeze(['limit']),
-  export: Object.freeze(['report']),
+  export: Object.freeze(['report', 'to-project']),
 });
 
 const LIMITS = Object.freeze({
@@ -154,6 +157,7 @@ const LIMITS = Object.freeze({
   maxConsent: 200,
   maxSectionLines: 100,
   maxExportBytes: 64 * 1024 * 1024,
+  keptPages: 5,
   maxListed: 1000,
   defaultListed: 20,
   defaultKeep: 30,
@@ -2338,18 +2342,21 @@ function ignoreLine(spelled) {
 
 function runRootObstacle(root) {
   if (!isString(root)) return null;
-  const segments = RUN_ROOT.split('/').filter((segment) => segment !== '');
-  for (let count = 1; count <= segments.length; count += 1) {
+  for (let count = 1; count <= RUN_ROOT_SEGMENTS.length; count += 1) {
     let stat;
     try {
-      stat = fs.lstatSync(path.join(root, ...segments.slice(0, count)), { throwIfNoEntry: false });
+      stat = fs.lstatSync(path.join(root, ...RUN_ROOT_SEGMENTS.slice(0, count)), { throwIfNoEntry: false });
     } catch {
       return null;
     }
     if (stat === undefined) return null;
-    if (stat.isSymbolicLink() || !stat.isDirectory()) return { entry: segments.slice(0, count).join('/'), link: stat.isSymbolicLink() };
+    if (stat.isSymbolicLink() || !stat.isDirectory()) return { entry: RUN_ROOT_SEGMENTS.slice(0, count).join('/'), link: stat.isSymbolicLink() };
   }
   return null;
+}
+
+function obstacleClause(obstacle) {
+  return `${obstacle.link ? 'is a symbolic link; replace that link' : 'is not a directory; replace it'} with a directory`;
 }
 
 function runRootHint(runDirectory, projectRoot) {
@@ -2364,7 +2371,7 @@ function runRootRemedy(tree, projectRoot) {
   const outside = !isString(tree);
   const obstacle = runRootObstacle(outside ? projectRoot : tree);
   if (obstacle !== null) {
-    const blocked = `${RUN_ROOT} cannot hold it, because ${obstacle.entry} ${outside ? 'in the project root' : 'at the top of the work tree'} ${obstacle.link ? 'is a symbolic link; replace that link' : 'is not a directory; replace it'} with a directory`;
+    const blocked = `${RUN_ROOT} cannot hold it, because ${obstacle.entry} ${outside ? 'in the project root' : 'at the top of the work tree'} ${obstacleClause(obstacle)}`;
     return outside
       ? `${blocked}, or create the run directory in another directory of the project root that lies outside every git work tree`
       : `${blocked} and, unless git already ignores ${RUN_ROOT}, add the line /${RUN_ROOT} to the repository's .gitignore, or create the run directory in another directory of the work tree that git ignores`;
@@ -3016,19 +3023,156 @@ function list(options) {
   return { code: 0, lines, reports };
 }
 
+function pageBase(root) {
+  let base = root;
+  for (const segment of RUN_ROOT_SEGMENTS) {
+    const next = path.join(base, segment);
+    let stat;
+    try {
+      stat = fs.lstatSync(next, { throwIfNoEntry: false });
+    } catch (error) {
+      unavailable(`${next} is unavailable (${error.code || error.message})`);
+    }
+    if (stat === undefined) break;
+    base = next;
+  }
+  return base;
+}
+
+function gitEntryAbove(directory) {
+  for (let current = directory; ; current = path.dirname(current)) {
+    const entry = path.join(current, '.git');
+    try {
+      if (fs.lstatSync(entry, { throwIfNoEntry: false }) !== undefined) return entry;
+    } catch {
+      return entry;
+    }
+    if (path.dirname(current) === current) return null;
+  }
+}
+
+function projectPageRoot(projectRoot, name) {
+  const root = physicalPath(projectRoot);
+  const obstacle = runRootObstacle(root);
+  if (obstacle) {
+    refuse(`${RUN_ROOT} in the project root cannot hold the page, because ${obstacle.entry} there ${obstacleClause(obstacle)}, or export without --to-project`);
+  }
+  const base = pageBase(root);
+  const top = evidenceRun.workTreeTop(base);
+  if (top.reason) unavailable(`whether ${base} lies in a git work tree could not be determined (${top.reason})`);
+  if (top.top === null) {
+    const entry = gitEntryAbove(base);
+    if (entry !== null) unavailable(`whether ${base} lies in a git work tree could not be determined (git places it outside every work tree, yet ${entry} exists)`);
+    return root;
+  }
+  const tree = top.top;
+  const directory = path.relative(tree, path.join(root, RUN_ROOT)).split(path.sep).join('/');
+  if (directory === '') {
+    refuse(`${RUN_ROOT} in the project root is the top of the git work tree ${tree}, which cannot ignore it, so the page is not written there; make it a plain directory of the project, or export without --to-project`);
+  }
+  const spelled = `${directory}/${name}`;
+  const probe = checkIgnore(tree, spelled);
+  if (probe.ignored === true) return root;
+  if (probe.ignored === false) {
+    const line = SINGLE_LINE_FORBIDDEN_RE.test(directory) ? '' : `, for example with the line ${ignoreLine(`${directory}/`)} in the repository's .gitignore`;
+    refuse(`git does not ignore ${spelled} in the work tree ${tree}, so the page is not written there; have git ignore ${directory}/${line}, or export without --to-project`);
+  }
+  unavailable(`whether git ignores ${spelled} in the work tree ${tree} could not be determined (${probe.reason})`);
+}
+
+function projectPageDirectory(root) {
+  let directory = root;
+  for (const segment of RUN_ROOT_SEGMENTS) {
+    directory = ensureDirectory(directory, segment, 'the directory of the project page');
+  }
+  return { directory, pinned: assertRealDirectory(directory, 'the directory of the project page') };
+}
+
+function samePlace(directory, pinned) {
+  let stat;
+  try {
+    stat = fs.lstatSync(directory);
+  } catch {
+    return false;
+  }
+  if (stat.isSymbolicLink() || !stat.isDirectory() || stat.dev !== pinned.dev || stat.ino !== pinned.ino) return false;
+  const real = realDirectory(directory);
+  return real !== null && samePath(real, directory);
+}
+
+function sweepPages(directory, limits, kept) {
+  let names;
+  try {
+    names = fs.readdirSync(directory);
+  } catch (error) {
+    return { removed: [], failed: [], listing: error.code || error.message };
+  }
+  const now = Date.now();
+  const pages = [];
+  const leftovers = [];
+  for (const name of names) {
+    const page = PAGE_NAME_RE.test(name);
+    if (name === kept || (!page && !PAGE_TEMP_RE.test(name))) continue;
+    let stat;
+    try {
+      stat = fs.lstatSync(path.join(directory, name));
+    } catch {
+      continue;
+    }
+    if (!stat.isFile()) continue;
+    const entry = { name, mtime: stat.mtimeMs, ino: stat.ino };
+    if (page) pages.push(entry);
+    else if (now - stat.mtimeMs > limits.scratchStaleMs) leftovers.push(entry);
+  }
+  pages.sort((left, right) => right.mtime - left.mtime || (left.name < right.name ? 1 : -1));
+  const removed = [];
+  const failed = [];
+  for (const entry of [...pages.slice(Math.max(limits.keptPages - 1, 0)), ...leftovers]) {
+    const target = path.join(directory, entry.name);
+    let current;
+    try {
+      current = fs.lstatSync(target);
+    } catch {
+      continue;
+    }
+    if (!current.isFile() || current.ino !== entry.ino || current.mtimeMs !== entry.mtime) continue;
+    try {
+      fs.unlinkSync(target);
+      removed.push(entry.name);
+    } catch (error) {
+      if (error.code !== 'ENOENT') failed.push(`${entry.name} (${error.code || error.message})`);
+    }
+  }
+  return { removed, failed, listing: null };
+}
+
 function exportReport(options) {
-  return withReport(options, 'export', ({ limits, reportId, where }) => {
+  return withReport(options, 'export', ({ limits, args, reportId, where }) => {
     const loaded = loadManifest(where.bundle, options.limits);
     if (loaded.faults) return { code: 1, errors: faultLines(loaded.faults) };
     const total = Object.values(isPlainObject(loaded.manifest) && isPlainObject(loaded.manifest.files) ? loaded.manifest.files : {}).reduce((sum, entry) => sum + (Number.isInteger(entry && entry.bytes) ? entry.bytes : 0), 0);
+    const toProject = args.has('to-project');
     if (total > limits.maxExportBytes) {
-      refuse(`the report holds ${total} bytes of files, above the export cap of ${limits.maxExportBytes}; share it through the review summary or Zensu instead`);
+      refuse(`the report holds ${total} bytes of files, above the export cap of ${limits.maxExportBytes}; ${toProject ? 'no page is written, so open its index.html instead' : 'share it through the review summary or Zensu instead'}`);
     }
+    const page = `${reportId}.html`;
+    const root = toProject ? projectPageRoot(options.projectRoot, page) : null;
     const rendered = renderBundle(loaded.manifest, where.bundle, { mode: 'export', limits: options.limits });
     if (rendered.faults) return { code: 1, errors: faultLines(rendered.faults) };
-    writeAtomic(where.bundle, 'export.html', rendered.html);
-    const target = path.join(where.bundle, 'export.html');
-    return { code: 0, lines: [`zensu evidence report: exported ${reportId} | ${Buffer.byteLength(rendered.html)} bytes | ${target}`], target };
+    const place = root === null ? { directory: where.bundle, pinned: null } : projectPageDirectory(root);
+    const { directory } = place;
+    const file = root === null ? 'export.html' : page;
+    writeAtomic(directory, file, rendered.html);
+    const target = path.join(directory, file);
+    const lines = [`zensu evidence report: exported ${reportId} | ${Buffer.byteLength(rendered.html)} bytes | ${target}`];
+    if (root === null) return { code: 0, lines, target };
+    if (!samePlace(directory, place.pinned)) {
+      unavailable(`the directory ${directory} of the page changed during the export, so the page may lie elsewhere and no older page was removed`);
+    }
+    const swept = sweepPages(directory, limits, page);
+    if (swept.listing !== null) lines.push(`zensu evidence report: older pages in ${directory} were not checked (${swept.listing})`);
+    if (swept.failed.length > 0) lines.push(`zensu evidence report: ${swept.failed.length} older page(s) in ${directory} could not be removed: ${swept.failed.join(', ')}`);
+    return { code: 0, lines, target, removed: swept.removed };
   });
 }
 

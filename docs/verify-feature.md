@@ -744,12 +744,25 @@ Every run that creates its run directory writes one evidence report, for PASS, F
 alike: a bundle with a versioned `manifest.json`, the captures it names and a static `index.html`
 that shows, per criterion and per matrix row, what was exercised, what was observed and which
 capture backs it. It is written locally, needs no Zensu account, no network and no forge CLI, and
-the run sends it nowhere ([the evidence report spec](verify-feature-evidence-report-spec.md)).
+the run sends it nowhere but to your own screen
+([the evidence report spec](verify-feature-evidence-report-spec.md)).
 
 - **Where it is.** The report to you names it on the line right above the final verdict line, as
   `Evidence report: <path>/index.html`. The store is `evidence-report/v1/` in the plugin's data
   directory, unless your user configuration's `evidence.report.dir` names another directory
   ([Evidence Reports](configuration.md#evidence-reports)).
+- **Where you see it.** After the render the run writes the whole report as one page, every image
+  inlined, to `.zensu/verify-feature-runs/<id>.html` in your project and shows it to you: in the
+  Claude desktop app the page opens in the side panel, and elsewhere the report to you carries a
+  command that opens it, right above the location line. You get that command in the desktop app
+  too when the panel cannot show the page, for example after `/zensu:adopt-session --reanchor`
+  moved the session to another worktree. The page is written only where the work tree that holds
+  that directory ignores it, so a project below the top of its repository needs an ignore line of
+  its own, which the run names. When git does not ignore the page, or the report is above the
+  64 MiB export cap, the run names the cause and gives the command for the store's `index.html`
+  instead. The newest 5 pages stay, and each export removes older ones. The page is a copy: the
+  report in the store stays the original. Tools that do not read `.gitignore`, such as a container
+  build, still see it.
 - **How long it stays.** The store keeps the newest 30 reports of each repository
   (`evidence.report.keep`) and at most 2 GiB in all (`evidence.report.maxBytes`); each
   `--report-begin` deletes the oldest reports beyond those limits, sparing an unrendered report
@@ -803,4 +816,5 @@ the run sends it nowhere ([the evidence report spec](verify-feature-evidence-rep
   [the build workflow](build-workflow.md#publication-safety-of-the-plan-and-log).
 - **Earlier reports.** Ask for them: `--report-list` lists this repository's reports, newest
   first, and `--report-export --report <id>` writes one shareable `export.html` with every image
-  inlined.
+  inlined. Asked to show you an earlier report, the run exports it with `--to-project` and shows
+  that page as above.

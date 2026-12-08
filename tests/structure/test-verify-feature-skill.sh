@@ -1443,6 +1443,19 @@ if grep -qF '**Exit 0**: begun.' <<<"$REPORT_FLAT" \
 else
   check "P11d a run whose report cannot begin goes on with its verdict, names the cause and edits no ignore file, a begin that puts PASS out of reach tells the user at once, and the criteria lines follow the mode" FAIL
 fi
+if grep -qF -- '--report-export --report <id> --to-project' <<<"$REPORT_FLAT" \
+  && grep -qF "When one of your tools shows a file to the user in the host's own viewer, such as \`SendUserFile\` with display \`render\` and status \`normal\` in the Claude desktop app, send \`<page>\` with it." <<<"$REPORT_FLAT" \
+  && grep -qF "Otherwise print one command that opens \`<page>\` on this session's platform, in a \`bash\` block right above the location line: \`open \"<page>\"\` on macOS, \`xdg-open \"<page>\"\` on Linux and \`start \"\" \"<page>\"\` on Windows." <<<"$REPORT_FLAT" \
+  && grep -qF "Print that command as well when the viewer tool reports an error or no delivery, or when \`<page>\` lies outside this session's working directory, as it does after \`/zensu:adopt-session\` moved the session to another worktree." <<<"$REPORT_FLAT" \
+  && grep -qF 'When the export exits non-zero, name its cause in one line and print that command for the `index.html` of the location line instead.' <<<"$REPORT_FLAT" \
+  && grep -qF "Never edit \`.gitignore\`, \`.git/info/exclude\` or any other file to satisfy its remedy; applying it is the user's step, and neither outcome changes the verdict." <<<"$REPORT_FLAT" \
+  && grep -qF 'A command that opens the report (section 4) stands right above the location line.' <<<"$REPORT_FLAT" \
+  && grep -qF 'To show the user an earlier report, export it with `--to-project` and hand the page on as section 4 says.' <<<"$REPORT_FLAT" \
+  && ! grep -qF 'Never edit `.gitignore` to satisfy its remedy' <<<"$REPORT_FLAT"; then
+  check "P11j the export after a render hands the page to the host viewer, prints the open command right above the location line when no viewer can show it or the export refuses, edits no ignore file to satisfy its remedy, and shows an earlier report the same way" PASS
+else
+  check "P11j the export after a render hands the page to the host viewer, prints the open command right above the location line when no viewer can show it or the export refuses, edits no ignore file to satisfy its remedy, and shows an earlier report the same way" FAIL
+fi
 P11_REMEDIES="$(node -e '
   const src = require("fs").readFileSync(process.argv[1], "utf8");
   const found = [...src.matchAll(/addFault\(faults, \x27(verdict\.[a-z-]+)\x27,[^\n]*, \x27([^\x27]*)\x27\);$/gm)];
