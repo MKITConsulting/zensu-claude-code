@@ -173,6 +173,21 @@ if [ "$(printf '%s' "$RECOVER_DENY_OUT" | classify)" = DENY ] \
 else
   check "B65j capture deny reason for a child (got '$(printf '%s' "$RECOVER_DENY_OUT" | cut -c1-240)')" FAIL
 fi
+run "B70a capture report in direct mode" "zensu ai-work report --session scv1_key --kind signal --activity testing" '' ALLOW
+run "B70b capture report with its facts on stdin denied to child" "cat facts.jsonl | zensu ai-work report --session scv1_key --batch" general-purpose DENY
+run "B70c capture report sends a request, so a localhost --api-url keeps the localhost reading for a child" "zensu --api-url http://localhost:8090 ai-work report --session scv1_key --kind signal --activity testing" general-purpose ALLOW
+run "B70d status read by work id in direct mode" "zensu ai-work status 0b7f0e52-6d8e-4d3a-9a51-2f0c6e1b9a10" '' ALLOW
+run "B70e status read by capture key passes for a child" "zensu ai-work status --session scv1_key" general-purpose ALLOW
+REPORT_DENY_OUT="$(payload "zensu ai-work report --session scv1_key --kind signal --activity testing" general-purpose gate-test | env CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR" ZENSU_CONFIG="$CFG_ON" bash "$HOOK" 2>/dev/null)"
+if [ "$(printf '%s' "$REPORT_DENY_OUT" | classify)" = DENY ] \
+   && printf '%s' "$REPORT_DENY_OUT" | grep -qF "maps to 'report_ai_work_progress'" \
+   && printf '%s' "$REPORT_DENY_OUT" | grep -qF 'Capture commands are reserved for the interactive main thread, which runs them directly, without a skill window. Do not retry this command' \
+   && ! printf '%s' "$REPORT_DENY_OUT" | grep -qF 'capture key' \
+   && ! printf '%s' "$REPORT_DENY_OUT" | grep -qF '/zensu:'; then
+  check "B70f a child's capture report is denied with the capture reason, which names report_ai_work_progress, leaves the command to the main thread and names no skill route" PASS
+else
+  check "B70f capture report deny reason for a child (got '$(printf '%s' "$REPORT_DENY_OUT" | cut -c1-240)')" FAIL
+fi
 
 run "B5 read (features get)"                "zensu features get f1"                                      '' ALLOW
 run "B6 freelance mutation (classify)"      "zensu security classify f1 --classification confidential"   '' DENY
@@ -1010,6 +1025,7 @@ while IFS='|' read -r m_noun m_verb m_third m_tool m_class; do
     elif zensu_is_human_decision_tool "$m_got"; then m_cls=human
     elif zensu_is_work_order_tool "$m_got"; then m_cls=workorder
     elif zensu_is_ci_upload_tool "$m_got"; then m_cls=ciupload
+    elif zensu_tool_in_list "$m_got" "$ZENSU_AI_WORK_CAPTURE_TOOL_NAMES"; then m_cls=capture
     elif zensu_is_mutation_tool "$m_got"; then m_cls=mutation
     else m_cls=unclassified
     fi
@@ -1080,8 +1096,16 @@ auth|status|||none
 update|||update_cli|human
 update|--check||check_cli_update|read
 update|channel|||none
+ai-work|context||get_ai_work_capture_context|read
+ai-work|get||get_ai_work_capture|read
+ai-work|status||get_ai_work_status|read
+ai-work|bind||bind_ai_work_product|capture
+ai-work|start||start_ai_work_capture|capture
+ai-work|submit||submit_ai_work_result|capture
+ai-work|report||report_ai_work_progress|capture
+ai-work|recover||recover_ai_work_capture|capture
 MAP
-[ "$MAP_FAIL" -eq 0 ] && check "B41 every v0.10.0 mocks, design, journeys-step, work and plan verb, the wiki images verbs, the zensu-cli 0.23.0 ci verbs, the auth verbs, update with its --check form and the meta scaffold-agent stub map to their tool and class, with the third word for work policy, work repositories|repos, plan followup and wiki images" PASS \
+[ "$MAP_FAIL" -eq 0 ] && check "B41 every v0.10.0 mocks, design, journeys-step, work and plan verb, the wiki images verbs, the zensu-cli 0.23.0 ci verbs, the auth verbs, update with its --check form, the meta scaffold-agent stub and every ai-work verb, the zensu-cli 0.24.0 report and status included, map to their tool and class, with the third word for work policy, work repositories|repos, plan followup and wiki images" PASS \
   || check "B41 map and class coverage ($MAP_FAIL)" FAIL
 
 unset ZENSU_SESSION_TOKEN
