@@ -724,9 +724,10 @@ whether browser verification is enforced, not only when a row is red.
   Owned by THIS session, or with the owner not established, the row names no
   release command, and you must not suggest one: a release applies a real `CANCEL`,
   so against your own live generation it ends the work you are doing. Owned by
-  ANOTHER session, report it and offer `/zensu:autopilot-adopt` first — it continues the
-  run under this session — and `/zensu:autopilot-release` only if the user wants the run
-  cancelled instead, each only after the user says yes; both skills are the guided forms and
+  ANOTHER session, offer `/zensu:autopilot-settle` first if the row names it: it asks
+  nothing and ends only a run whose pull request is merged. Else offer
+  `/zensu:autopilot-adopt` first — it continues the run under this session — and
+  `/zensu:autopilot-release` only if the user wants the run cancelled instead, each only after the user says yes; both skills are the guided forms and
   ask for the confirmation themselves. Adoption comes first because a cancel cannot be undone.
   Never run the bare `zensu-log.sh --autopilot-adopt … --confirm` or
   `zensu-log.sh --autopilot-release … --confirm` on their behalf.
@@ -736,9 +737,9 @@ whether browser verification is enforced, not only when a row is red.
   what you offer, while an arm saying its side could not be ESTABLISHED does NOT — an
   unsettled side is relayed with its caveat, because withholding on it would leave the
   irreversible cancel as the only thing on the table. Relay the remedy the row printed
-  rather than reconstructing one: it is rendered from the same judgement, and it also
+  rather than reconstructing one: it comes from the same judgement and also
   carries obstacles the clause does not word, such as adoption's exit-4 refusal while
-  this session owns a nonterminal run of its own. Worked examples, which are examples and not the whole set: a
+  this session owns a nonterminal run of its own. Worked examples, not the whole set: a
   `live inner build chain` means adoption refuses that run with exit 3 before it reads
   anything, so only the release is left; `both verbs abort on this beacon with exit 2`
   leaves neither, so report the beacon instead — and note that a release-only exit-2
@@ -758,16 +759,15 @@ whether browser verification is enforced, not only when a row is red.
   When the row says it `accepted the record on its SHAPE`, relay that too: the owner
   validates more than this row checks, and a record that fails the stricter check
   makes every Autopilot verb fail closed for the whole project — so the document
-  itself is the finding. That clause sits in the ROW, not in one remedy, so it
+  itself is the finding. That clause sits in the ROW, so it
   reaches you whoever owns the run. Report it; do not retry the release and do not
   edit the document. A run carrying that clause never renders green.
-  Two facts in the row are there because both are routinely got wrong, so relay
-  them rather than paraphrasing: the hash in the active-pointer filename is
+  Relay two facts verbatim, as both are routinely got wrong: the hash in the active-pointer filename is
   `sha256` of the OWNING SESSION id and not of the project path, and the hold comes
   from path containment between the two trees in EITHER direction, not from a
   shared git directory. `BLOCKED` is NOT terminal — only `DONE` and `CANCELLED`
   are — so a run parked at `BLOCKED` holds the tree indefinitely. This row is
-  read-only like every other; Phase 3 below remains the report's only write and
+  read-only; Phase 3 below remains the report's only write and
   never touches a run document.
 - **✅ autopilot: nonterminal durable run `<id>` … owned by THIS session** → the green form of
   the same row, and deliberately NOT a finding. The row calls such a run an

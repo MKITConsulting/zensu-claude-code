@@ -432,6 +432,8 @@ _autopilot_node() {
     apply) path_indexes=(0 1 2 7) ;;
     release) path_indexes=(0 1 4 6) ;;
     release-work-order) path_indexes=(0 1 4) ;;
+    settle-candidates) path_indexes=(0 1) ;;
+    settle) path_indexes=(0 1 4 6) ;;
     adopt) path_indexes=(0 1 3 5 8) ;;
     team-review-receipt-meta) path_indexes=(0) ;;
     increment-budget|increment-budget-capped) path_indexes=(0 1 2 5) ;;
@@ -488,6 +490,8 @@ const projectRootIndex = Object.freeze({
   apply: 7,
   release: 4,
   "release-work-order": 4,
+  "settle-candidates": 1,
+  settle: 4,
   adopt: 3,
   "increment-budget": 5,
   "increment-budget-capped": 5,
@@ -1764,9 +1768,15 @@ if (mode === "begin") {
     // copy must not offer it either. `S7v` pins the withheld wording in both places.
     const holderPending = workspaceHolder.stage === "BLOCKED" && workspaceHolder.blocked
       ? String(workspaceHolder.blocked.from || "") : workspaceHolder.stage;
+    const holderPrNumber = workspaceHolder.evidence && workspaceHolder.evidence.pr
+      ? workspaceHolder.evidence.pr.number : null;
+    const holderSettleWhen = holderPending === "TDD_RUNNING"
+      ? " and, because its inner build chain is open, once the session of that chain has been quiet for the release window" : "";
+    const holderSettleLead = Number.isSafeInteger(holderPrNumber) && holderPrNumber > 0 && holderPrNumber < 1000000000
+      ? `it records pull request #${holderPrNumber}; first run /zensu:autopilot-settle, which ends it without a question once the forge reports that pull request merged${holderSettleWhen}, and otherwise ` : "";
     if (holderPending !== "TDD_RUNNING") {
       fail(4, `workspace held by nonterminal run ${workspaceHolder.runId} (stage ${workspaceHolder.stage}); `
-        + `report it to the user and, only after they say yes, run `
+        + `${holderSettleLead}report it to the user and, only after they say yes, run `
         + `/zensu:autopilot-adopt to continue it here, or /zensu:autopilot-release to cancel it`);
     }
     // The forgeability bound, spelled out rather than shared, and the honest reason is
@@ -1783,7 +1793,7 @@ if (mode === "begin") {
     fail(4, `workspace held by nonterminal run ${workspaceHolder.runId} (stage ${workspaceHolder.stage}); `
       + `adoption is not an exit for this run, because its inner build chain is live and the session driving it may still be running`
       + ` — that stage is read from the run document, which is an ordinary file any session in this project can write; `
-      + `report it to the user and, only after they say yes, run /zensu:autopilot-release to cancel it`);
+      + `${holderSettleLead}report it to the user and, only after they say yes, run /zensu:autopilot-release to cancel it`);
   }
 
   const existing = inventory.find(candidate => candidate.runId === runId);
@@ -2057,6 +2067,87 @@ if (mode === "release-work-order") {
     fail(4, `eventId conflict: ${eventId}`);
   }
   if (TERMINAL.has(state.stage)) process.exit(10);
+  if (state.events.length >= MAX_EVENTS) fail(4, "event ledger exhausted");
+  const fromStage = state.stage;
+  transition(state, "CANCEL", payload);
+  state.events.push({ eventId, eventType: "CANCEL", payloadDigest, payload, fromStage, toStage: state.stage });
+  if (!stateValid(state)) fail(2, "transition produced invalid state");
+  writeOutput(runOutput, state);
+  process.exit(0);
+}
+
+const SETTLE_EVENT_PREFIX = "pr-merged-";
+const SETTLE_PR_URL = /^https:\/\/[A-Za-z0-9._-]+(?::[0-9]{1,5})?\/[A-Za-z0-9._\-/]+\/(pull|merge_requests)\/([0-9]{1,9})$/;
+const settleTarget = pr => {
+  const match = pr ? SETTLE_PR_URL.exec(pr.url) : null;
+  if (!match || match[2] !== String(pr.number)) return null;
+  return { url: pr.url, provider: match[1] === "pull" ? "github" : "gitlab" };
+};
+
+if (mode === "settle-candidates") {
+  const [stateDir, expectedProjectRoot] = args;
+  if (!nonEmpty(stateDir, 4096) || !nonEmpty(expectedProjectRoot, 4096)) {
+    fail(3, "invalid settle candidate arguments");
+  }
+  const renderable = value => !/[\u0000-\u001f\u007f-\u009f\u2028\u2029`]/.test(value);
+  const bound = value => (value.length > 200 ? `${value.slice(0, 200)}… (elided)` : value);
+  const lines = readRunInventory(stateDir, expectedProjectRoot).map(state => {
+    const pending = state.stage === "BLOCKED" ? state.blocked.from : state.stage;
+    const pr = state.evidence.pr;
+    const target = settleTarget(pr);
+    const settled = state.events.some(event => event.eventType === "CANCEL"
+      && event.eventId.startsWith(SETTLE_EVENT_PREFIX));
+    const workspace = typeof state.workspaceRoot === "string" ? state.workspaceRoot : state.projectRoot;
+    return [state.runId, state.stage, pending || "-", pr ? String(pr.number) : "-",
+      target ? target.provider : (pr ? "unreadable" : "-"), target ? target.url : "-",
+      settled ? "settled" : "-", renderable(workspace) ? bound(workspace) : "-", workspace].join("\t");
+  });
+  process.stdout.write(lines.length ? `${lines.join("\n")}\n` : "");
+  process.exit(0);
+}
+
+if (mode === "settle") {
+  const [runFile, runOutput, runId, eventId, expectedProjectRoot, callerSessionId, stateDir,
+    expectedPrNumber, expectedPrUrl, ownerActivityTtlHours] = args;
+  if (!identifier(runId) || !identifier(eventId) || !eventId.startsWith(SETTLE_EVENT_PREFIX)
+    || !sessionIdentifier(callerSessionId) || !nonEmpty(stateDir, 4096)
+    || !/^[1-9][0-9]{0,8}$/.test(String(expectedPrNumber)) || !nonEmpty(expectedPrUrl, 2048)
+    || !/^[0-9]{1,4}$/.test(String(ownerActivityTtlHours))) {
+    fail(3, "invalid settle arguments");
+  }
+  const state = readState(runFile);
+  if (state.runId !== runId || state.projectRoot !== expectedProjectRoot) {
+    fail(2, "run file identity or physical project root mismatch");
+  }
+  const payload = {};
+  const payloadDigest = digest(payload);
+  const prior = state.events.find(event => event.eventId === eventId);
+  if (prior) {
+    if (prior.eventType === "CANCEL" && prior.payloadDigest === payloadDigest) process.exit(10);
+    fail(4, `eventId conflict: ${eventId}`);
+  }
+  if (TERMINAL.has(state.stage)) fail(3, `run ${runId} already ended as ${state.stage}, so there is nothing to settle`);
+  const target = settleTarget(state.evidence.pr);
+  if (!target || String(state.evidence.pr.number) !== String(expectedPrNumber) || target.url !== expectedPrUrl) {
+    fail(4, `run ${runId} no longer records the pull request whose merge was checked; run the settle again`);
+  }
+  const pending = state.stage === "BLOCKED" ? state.blocked.from : state.stage;
+  if (pending === "TDD_RUNNING") {
+    const chainSession = state.tdd.sessionId || state.ownerSessionId;
+    if (callerSessionId === chainSession || callerSessionId === state.ownerSessionId) {
+      fail(7, `run ${runId} still has an open build chain in this session; close that chain first, then settle the run again`);
+    }
+    const liveness = ownerLiveness(stateDir, chainSession, ownerActivityTtlHours);
+    if (liveness.verdict === "fresh") {
+      fail(7, `run ${runId} still has an open build chain whose session looks active, and settling the run would strand that chain; settle it again once that session has been quiet for the release window (hooks.autopilotReleaseOwnerActivityTtlHours, ${ownerActivityTtlHours} h)`);
+    } else if (liveness.verdict === "future") {
+      fail(7, `run ${runId} still has an open build chain, and that session's workflow document is dated in the future, so its age bounds nothing; ask that session to close the chain`);
+    } else if (liveness.verdict === "absent") {
+      process.stderr.write("[zensu-autopilot-state] chain liveness unchecked: no workflow document for the session of the open build chain\n");
+    } else if (liveness.verdict === "disabled") {
+      process.stderr.write(`[zensu-autopilot-state] chain liveness unchecked: autopilotReleaseOwnerActivityTtlHours is ${ownerActivityTtlHours}\n`);
+    }
+  }
   if (state.events.length >= MAX_EVENTS) fail(4, "event ledger exhausted");
   const fromStage = state.stage;
   transition(state, "CANCEL", payload);
@@ -2936,7 +3027,7 @@ autopilot_apply_event() {
   # entry. The CLI arm refuses it as well, but this writer is reachable directly
   # and a forged entry there would make an ordinary CANCEL indistinguishable
   # from an audited release in the ledger.
-  case "$event_id" in release-*) return 3 ;; esac
+  case "$event_id" in release-*|pr-merged-*) return 3 ;; esac
   if [ -n "$caller_session_id" ]; then
     _autopilot_identifier_ok "$caller_session_id" || return 3
   fi
@@ -3126,6 +3217,64 @@ autopilot_release_work_order_run() {
   _autopilot_read_storage_ready "$root" "$run_id" || return $?
   _autopilot_locked_run "$root" "$run_id" _autopilot_release_work_order_critical \
     "$root" "$run_id" "work-order-release-${below_attempt}" "$order_id" "$below_attempt"
+}
+
+_autopilot_settle_critical() {
+  local root="$1" run_id="$2" event_id="$3" caller_session_id="$4"
+  local pr_number="$5" pr_url="$6" ttl_hours="$7"
+  local state_dir="$root/.zensu/state"
+  local run_file="$state_dir/autopilot-run-${run_id}.json"
+  local run_tmp rc
+  run_tmp="$(_autopilot_mktemp_beside "$run_file")" || return 5
+  _autopilot_node settle "$run_file" "$run_tmp" "$run_id" "$event_id" "$root" "$caller_session_id" \
+    "$state_dir" "$pr_number" "$pr_url" "$ttl_hours"
+  rc=$?
+  if [ "$rc" -eq 10 ]; then
+    rm -f "$run_tmp"
+    return 0
+  fi
+  if [ "$rc" -ne 0 ]; then
+    rm -f "$run_tmp"
+    return "$rc"
+  fi
+  _tdd_atomic_replace_regular "$run_tmp" "$run_file" || { rm -f "$run_tmp"; return 5; }
+}
+
+autopilot_settle_run() {
+  local run_id="${1:-}" event_id="${2:-}" root caller_session_id="${4:-}"
+  local pr_number="${5:-}" pr_url="${6:-}" ttl_hours
+  [ "$#" -eq 6 ] || return 3
+  _autopilot_identifier_ok "$run_id" && _autopilot_identifier_ok "$event_id" || return 3
+  case "$event_id" in pr-merged-?*) ;; *) return 3 ;; esac
+  _autopilot_session_id_ok "$caller_session_id" || return 3
+  case "$pr_number" in ''|0*|*[!0-9]*) return 3 ;; esac
+  [ "${#pr_number}" -le 9 ] && [ -n "$pr_url" ] || return 3
+  root="$(_autopilot_project_root "${3:-${CLAUDE_PROJECT_DIR:-.}}")" || return 2
+  ttl_hours="$(zensu_autopilot_release_owner_activity_ttl_hours 2>/dev/null)" || ttl_hours=""
+  case "$ttl_hours" in *[!0-9]*|'') ttl_hours=6 ;; esac
+  _autopilot_read_storage_ready "$root" "$run_id" || return $?
+  _autopilot_locked_run "$root" "$run_id" _autopilot_settle_critical \
+    "$root" "$run_id" "$event_id" "$caller_session_id" "$pr_number" "$pr_url" "$ttl_hours"
+}
+
+autopilot_settle_candidates() {
+  local root rc=0
+  [ "$#" -le 1 ] || return 3
+  root="$(_autopilot_project_root "${1:-${CLAUDE_PROJECT_DIR:-.}}")" || return 2
+  _autopilot_read_storage_ready "$root" "" || rc=$?
+  [ "$rc" -eq 1 ] && return 0
+  [ "$rc" -eq 0 ] || return "$rc"
+  _autopilot_node settle-candidates "$root/.zensu/state" "$root"
+}
+
+autopilot_run_id_ok() {
+  [ "$#" -eq 1 ] || return 3
+  _autopilot_identifier_ok "$1"
+}
+
+autopilot_shell_path() {
+  [ "$#" -eq 1 ] || return 3
+  _autopilot_shell_path "$1"
 }
 
 _autopilot_claim_basename() {
@@ -4366,6 +4515,14 @@ _autopilot_workspace_refusal() {
     const pendingStage = stage === "BLOCKED" && RENDERABLE_STAGES.has(blockedFrom)
       ? blockedFrom : stage;
     const adoptable = pendingStage !== "TDD_RUNNING";
+    const prNumber = value && value.evidence && value.evidence.pr ? value.evidence.pr.number : null;
+    const settleWhen = adoptable ? ""
+      : " and, because its inner build chain is open, once the session of that chain has been quiet for the release window";
+    const settleLead = Number.isSafeInteger(prNumber) && prNumber > 0 && prNumber < 1000000000
+      ? `it records pull request #${prNumber}; first run /zensu:autopilot-settle, which ends it without a question once the forge reports that pull request merged${settleWhen}, and otherwise ` : "";
+    const operatorSettle = settleLead
+      ? `it records pull request #${prNumber}; once the forge reports that pull request merged${settleWhen}, settle it with:\n`
+        + `zensu-log.sh --autopilot-settle --run ${runId}\notherwise ` : "";
     // The clause every arm that WITHHOLDS the constructive verb has to carry, named
     // once rather than inlined per arm: this renderer already tracks a hand-copy
     // family, and a fourth member spelled three times is how the next reword leaves
@@ -4453,11 +4610,11 @@ _autopilot_workspace_refusal() {
       if (!adoptable) {
         process.stdout.write(`workspace held by nonterminal run ${runId} (stage ${stage}); `
           + `adoption is not an exit for this run, because its inner build chain is live and the session driving it may still be running${forgeableStage}; `
-          + `report it to the user and, only after they say yes, run /zensu:autopilot-release to cancel it\n`);
+          + `${settleLead}report it to the user and, only after they say yes, run /zensu:autopilot-release to cancel it\n`);
         return;
       }
       process.stdout.write(`workspace held by nonterminal run ${runId} (stage ${stage}); `
-        + `report it to the user and, only after they say yes, run `
+        + `${settleLead}report it to the user and, only after they say yes, run `
         + `/zensu:autopilot-adopt to continue it here, or /zensu:autopilot-release to cancel it\n`);
       return;
     }
@@ -4466,7 +4623,7 @@ _autopilot_workspace_refusal() {
       // and keeps the release one, which is the exit that remains.
       process.stdout.write(`workspace held by nonterminal run ${runId} (stage ${stage}); `
         + `adoption is not an exit for this run, because its inner build chain is live and the session driving it may still be running${forgeableStage}; `
-        + `ask that session to hand it over or finish it, or once it is idle cancel it with:\n`
+        + `${operatorSettle}ask that session to hand it over or finish it, or once it is idle cancel it with:\n`
         + `zensu-log.sh --autopilot-release --run ${runId} --confirm\n`);
       return;
     }
@@ -4475,7 +4632,7 @@ _autopilot_workspace_refusal() {
     // spelling of this renderer produced `--confirm.` that way. Both lead-ins sit
     // AHEAD of their command so nothing trails one.
     process.stdout.write(`workspace held by nonterminal run ${runId} (stage ${stage}); `
-      + `ask that session to hand it over, or once it is idle take it over with:\n`
+      + `${operatorSettle}ask that session to hand it over, or once it is idle take it over with:\n`
       + `zensu-log.sh --autopilot-adopt --run ${runId} --confirm\n`
       + `or cancel it with:\n`
       + `zensu-log.sh --autopilot-release --run ${runId} --confirm\n`);

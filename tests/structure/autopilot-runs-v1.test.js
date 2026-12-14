@@ -451,6 +451,33 @@ test('release blocks on an owned run with a route per layout, and never on a ter
   assert.ok(byRun.run_tdd.text.includes('Its inner build chain is still running, so adoption refuses it'));
 });
 
+test('a run that records a pull request names /zensu:autopilot-settle first in the section and in its release blocker, a third session included, and no other run does', () => {
+  const folder = folderOf();
+  writeRun(folder, 'run_pr');
+  writeRun(folder, 'run_chain', { stage: 'TDD_RUNNING', nextActionCode: 'AWAIT_TDD_CHAIN' });
+  writeRun(folder, 'run_nopr', { evidence: { pr: null } });
+  writeRun(folder, 'run_third', { ownerSessionId: OTHER });
+  const state = mod.readAutopilotRuns([folder], KEY);
+  const lines = mod.autopilotRunLines(state, { pathText: (p) => `<${p}>` });
+  const text = lines.join('\n');
+  const routeOf = (id) => lines.slice(lines.indexOf(`### Run \`${id}\``)).find((line) => line.startsWith('- route: '));
+  assert.ok(routeOf('run_pr').startsWith(`- route: its pull request [#238](${URL_238}) is recorded, so first run \`/zensu:autopilot-settle\` with \`<${folder}>\` as its argument: it asks nothing and ends the run once the forge reports that pull request merged, and a run it ends needs no other route. If the run stays, its record lives in the worktree \`<${folder}>\``), routeOf('run_pr'));
+  assert.ok(routeOf('run_chain').includes('While its inner build chain is open, the settle refuses until the session of that chain has been quiet for the release window, six hours by default. If the run stays, its inner build chain is still running'), routeOf('run_chain'));
+  assert.ok(!routeOf('run_nopr').includes('autopilot-settle'), routeOf('run_nopr'));
+  assert.ok(text.includes('A run whose block names its pull request goes to `/zensu:autopilot-settle` first, after the plan confirmation and before anything else carries it over'));
+  assert.ok(text.includes('Its pull request is recorded, so it ends without a question through `/zensu:autopilot-settle` with that tree as its argument, once the forge reports that pull request merged.'));
+  const byRun = Object.fromEntries(mod.autopilotReleaseBlockers(state, (p) => p).map((b) => [b.text.match(/Autopilot run (\S+) at stage/)[1], b.text]));
+  assert.ok(byRun.run_pr.includes(`Its pull request #238 is recorded, so first run /zensu:autopilot-settle with ${folder}: it asks nothing, ends the run once the forge reports that pull request merged, and release then no longer counts it. Otherwise: Carry it over first:`), byRun.run_pr);
+  assert.ok(byRun.run_chain.includes('six hours by default. Otherwise: Its inner build chain is still running, so adoption refuses it'), byRun.run_chain);
+  assert.ok(!byRun.run_nopr.includes('autopilot-settle'), byRun.run_nopr);
+  assert.ok(byRun.run_third.includes(`Its pull request #238 is recorded, so first run /zensu:autopilot-settle with ${folder}:`), byRun.run_third);
+  assert.ok(byRun.run_third.includes('Otherwise: Ask the user which session drives it'), byRun.run_third);
+  const bare = folderOf();
+  writeRun(bare, 'run_nopr', { evidence: { pr: null } });
+  writeRun(bare, 'run_third', { ownerSessionId: OTHER, evidence: {} });
+  for (const line of allText(mod.readAutopilotRuns([bare], KEY))) assert.ok(!line.includes('autopilot-settle'), line);
+});
+
 test('a relocation claim is read as an interrupted move whoever owns it, and release refuses while it is there', () => {
   const folder = folderOf();
   const claimOf = (file, runId) => {

@@ -499,7 +499,7 @@ worst case               → still a reviewed, tested PR — minus the live proo
 - `rules/validate.md` — step 6: acceptance records and `--autopilot-validate`.
 - `rules/work-order.md` — work-order mode: branch, plan file, spec binding, push and PR helpers.
 - `rules/conventions.md` — the repository's commit style, language, attribution and PR body order.
-- `rules/pr-open.md` — the head check before the push, a requested PR/MR, the body refresh, the bound.
+- `rules/pr-open.md` — the head check, a requested or merged PR/MR, the body refresh, the bound.
 
 ## Critical Conventions
 
@@ -512,8 +512,8 @@ worst case               → still a reviewed, tested PR — minus the live proo
   `chmod 600`, deleted after the run, never logged or printed).
 - **Never auto-merge / auto-deploy.** Stop at a ready PR. The merge is the human's.
 - **Never push to a merged/closed branch.** Re-check `bash "$VCS" --pr-state --provider "$PROVIDER" <n>`
-  immediately before every push; if it returns `MERGED`/`CLOSED`, branch off `origin/<base>` and
-  open a fresh PR/MR.
+  before every push and on resume after `OPEN_PR` (`rules/pr-open.md` §6): `MERGED` settles the
+  run, `CLOSED` blocks it.
 - **The repository's conventions.** Commits and PR text follow `rules/conventions.md`.
 - **iac never against prod.** Default plan/dry-run + kind/localstack/throwaway target;
   `apply` only to a disposable environment (see `rules/drivers.md`).

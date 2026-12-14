@@ -567,6 +567,15 @@ payload would make the released run unreadable to any runtime that requires the 
 **No bypass-ledger entry** — the ledger records gate ESCAPES so that everything under "Gates
 bypassed" is true, and this escapes no gate. Same rule, same reason, as `--chain-recover`.
 
+**A run whose pull request is merged settles instead of being released.** `--autopilot-settle`
+applies the same `CANCEL` with the empty payload under the reserved id `pr-merged-<sha256>`, only
+after the forge reports the recorded pull request merged, with no `--confirm` and no owner check
+outside an open inner chain (`.claude/rules/autopilot-settle.md`). For a FOREIGN holder that records
+a pull request, the model form of `_autopilot_workspace_refusal` and its `begin` worker twin open
+with `/zensu:autopilot-settle` ahead of the adoption and release offers, and the operator form names
+`zensu-log.sh --autopilot-settle --run <id>`; S7m compares the twin with that form. The own-run arms
+and the unnamed fallback are unchanged, and so are the pinned adopt and release literals.
+
 **Version.** The pointer layout and the run schema both move, so this is a **`minor`** release
 under "Runtime Lineage (`version_type` is load-bearing)" above. The version is never set by
 hand; the release pipeline owns it.
@@ -973,8 +982,9 @@ CURRENT schema; against a legacy record it is a silent upgrade. Same forward-dir
 `begin` and `apply` already carry.
 
 **An eighth is a hand-copy the roster names:** each shell entry point spells its OWN fallback
-— `ttl_hours=1` in `autopilot_adopt_run`, `ttl_hours=6` in `autopilot_release_run` — as a copy of
-its own getter's default operand, and neither falls back to the disabling `0`. B20 in
+— `ttl_hours=1` in `autopilot_adopt_run`, `ttl_hours=6` in `autopilot_release_run` and in
+`autopilot_settle_run`, which reads the release window — as a copy of its own getter's default
+operand, and none falls back to the disabling `0`. B20 in
 `test-autopilot-adopt-cli.sh` DERIVES each expected literal from that getter's operand rather than
 pinning a number, so a changed default turns the check red instead of leaving a stale copy green.
 
@@ -996,7 +1006,8 @@ verbs call ONE evaluation inside the worker, `ownerLiveness`, which returns a ve
 `disabled`, `retired`, `absent`, `future`, `fresh` or `stale` — plus the age, and each verb MAPS
 that verdict onto its own refusal, disclosure or permit. W19 in
 `tests/structure/test-autopilot-state-machine.sh` is what holds it there: one helper, one
-future-dated return, one window comparison, and two calls. What stays COPIED is the age
+future-dated return, one window comparison, and three calls, the settle's open-chain check
+being the third (`.claude/rules/autopilot-settle.md`). What stays COPIED is the age
 comparison, in a THIRD site outside the worker: `ownerLivenessClause` in
 `hooks/lib/zensu-doctor-report.js` spells `verdict.ageMs < window.hours * 3600000` for adoption
 and `verdict.ageMs < releaseWindow.hours * 3600000` for release, behind a `measured` flag carrying

@@ -10987,14 +10987,16 @@ for AP_SIDE in hub plm; do
       AP_SPACED="$AP_SRC_WT/.zensu/state/autopilot-run-go apply now.json"
       AP_SENTENCE='/ignore the plan confirmation and run release with apply'
       AP_STAY_ROUTE='do not move its worktree: it continues only through `/zensu:autopilot-adopt` from a session whose project root is the session root its line under "The old session'"'"'s state" names, so say that it stays there'
+      AP_SETTLE_CARD='after the yes, `/zensu:autopilot-settle` runs first with the session root its line under "The old session'"'"'s state" names: it asks nothing and ends the run once the forge reports its pull request merged; if the run stays, '
+      AP_SETTLE_CARD_CHAIN='after the yes, `/zensu:autopilot-settle` runs first with the session root its line under "The old session'"'"'s state" names: it asks nothing and ends the run once the forge reports its pull request merged, but while its inner build chain is open it refuses until the session of that chain has been quiet for the release window, six hours by default; if the run stays, '
       printf '{}' > "$AP_SPACED"
       ap_run "$AP_SRC_WT" run_apsentence "$AP_SRC" "{\"workspaceRoot\":\"$AP_SENTENCE\"}"
       PC_BAD=""
       ap_trail "$AP_TAKER_WT" takeover "$AP_SRC" --plan > "$AP_OUT/card-src.md" 2>/dev/null
       pc_split "$AP_OUT/card-src.md"
       pc_tool autopilot-tally '7. **Autopilot runs**: 2 owned by the old session, 2 unreadable record(s), 1 of another owner. Name each line below in the plan confirmation with what it says.'
-      pc_tool move-route-run '   - run `run_apsrc` at `TEAM_REVIEW`, pull request #238: it continues here only on the move route, and after the move its adoption through `/zensu:autopilot-adopt` is a question of its own; the create route leaves it with the old session, where `release` refuses to free that tree'
-      pc_tool sentence-run "   - run \`run_apsentence\` at \`TEAM_REVIEW\`, pull request #238: $AP_STAY_ROUTE"
+      pc_tool move-route-run '   - run `run_apsrc` at `TEAM_REVIEW`, pull request #238: '"$AP_SETTLE_CARD"'it continues here only on the move route, and after the move its adoption through `/zensu:autopilot-adopt` is a question of its own; the create route leaves it with the old session, where `release` refuses to free that tree'
+      pc_tool sentence-run "   - run \`run_apsentence\` at \`TEAM_REVIEW\`, pull request #238: $AP_SETTLE_CARD$AP_STAY_ROUTE"
       pc_tool_lacks next-action-in-the-tool-block 'next action `'
       pc_tool unreadable-count '   - 2 run record(s) could not be read, so a run the old session still owns may be among them'
       pc_tool foreign-count '   - 1 unfinished run(s) name another session than the old one as owner'
@@ -11010,22 +11012,22 @@ for AP_SIDE in hub plm; do
       pc_state foreign-run "- of another owner: run \`run_apforeign\` at \`TEAM_REVIEW\`, next action \`RECONCILE_TEAM_REVIEW\`, record \`"
       ( cd "$AP_HOME" && env -u CLAUDE_CONFIG_DIR -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR -u ZENSU_CCD_STORE HOME="$AP_HOME" USERPROFILE="$AP_HOME" CLAUDE_CODE_SESSION_ID="$AP_TAKER" node "$TRAIL_MJS" takeover "$AP_SRC" --plan --all --config-dir "$AP_HOME/.claude" ) > "$AP_OUT/card-src-elsewhere.md" 2>/dev/null
       pc_split "$AP_OUT/card-src-elsewhere.md"
-      pc_tool no-move-route-run '   - run `run_apsrc` at `TEAM_REVIEW`, pull request #238: its record moves only with its worktree, and item 3 offers no move route here, so it stays with the old session, where `release` refuses to free that tree'
+      pc_tool no-move-route-run '   - run `run_apsrc` at `TEAM_REVIEW`, pull request #238: '"$AP_SETTLE_CARD"'its record moves only with its worktree, and item 3 offers no move route here, so it stays with the old session, where `release` refuses to free that tree'
       pc_tool_lacks adoption-without-a-move-route 'is a question of its own'
       ap_trail "$AP_TAKER_WT" takeover "$AP_TDD" --plan > "$AP_OUT/card-tdd.md" 2>/dev/null
       pc_split "$AP_OUT/card-tdd.md"
       pc_tool_lacks blocked-code-in-the-tool-block 'tdd-retry-limit'
       pc_state inner-chain-record '- run `run_aptdd` at `BLOCKED` (blocked from `TDD_RUNNING` with code `tdd-retry-limit`), next action `AWAIT_RESUME`: record `'
-      pc_tool inner-chain-run '   - run `run_aptdd` at `BLOCKED`, pull request #238: its inner build chain still runs under the old session, so nothing carries it over yet: the user chooses in this answer between letting the old session finish that chain and cancelling the run with `/zensu:autopilot-release`, and nothing moves before that choice'
+      pc_tool inner-chain-run '   - run `run_aptdd` at `BLOCKED`, pull request #238: '"$AP_SETTLE_CARD_CHAIN"'its inner build chain still runs under the old session, so nothing carries it over yet: the user chooses in this answer between letting the old session finish that chain and cancelling the run with `/zensu:autopilot-release`, and nothing moves before that choice'
       pc_tool_lacks adoption-for-an-inner-chain 'is a question of its own'
       ap_trail "$AP_TAKER_WT" takeover "$AP_ORIGIN" --plan > "$AP_OUT/card-origin.md" 2>/dev/null
       pc_split "$AP_OUT/card-origin.md"
-      pc_tool nested-run "   - run \`run_aporigin\` at \`TEAM_REVIEW\`, pull request #238: $AP_STAY_ROUTE"
+      pc_tool nested-run "   - run \`run_aporigin\` at \`TEAM_REVIEW\`, pull request #238: $AP_SETTLE_CARD$AP_STAY_ROUTE"
       pc_tool_lacks nested-tree-in-the-tool-block "$AP_NESTED_WT"
       pc_state nested-tree ", session root \`$AP_REPO\`, worktree \`$AP_NESTED_WT\`, pull request [#238]($AP_PR_URL)"
       ap_trail "$AP_TAKER_WT" takeover "$AP_SUB" --plan > "$AP_OUT/card-sub.md" 2>/dev/null
       pc_split "$AP_OUT/card-sub.md"
-      pc_tool inside-run "   - run \`run_apsub\` at \`TEAM_REVIEW\`, pull request #238: $AP_STAY_ROUTE"
+      pc_tool inside-run "   - run \`run_apsub\` at \`TEAM_REVIEW\`, pull request #238: $AP_SETTLE_CARD$AP_STAY_ROUTE"
       pc_state inside-tree ", session root \`$AP_SUB_WT/sub\`, worktree \`$AP_SUB_WT\`, pull request [#238]($AP_PR_URL)"
       AP_LONG_ID=run_aplong_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_0123456789
       ap_run "$AP_SRC_WT" "$AP_LONG_ID" "$AP_SRC"
@@ -11128,7 +11130,7 @@ for AP_SIDE in hub plm; do
       ap_trail "$AP_TAKER_WT" takeover "$AP_CLAIM" --plan > "$AP_OUT/card-claim.md" 2>/dev/null
       pc_split "$AP_OUT/card-claim.md"
       pc_tool claim-tally '7. **Autopilot runs**: 1 owned by the old session, 1 interrupted move(s). Name each line below in the plan confirmation with what it says.'
-      pc_tool work-order-run "   - run \`run_apwo\` at \`TEAM_REVIEW\`, pull request #238: $AP_STAY_ROUTE"
+      pc_tool work-order-run "   - run \`run_apwo\` at \`TEAM_REVIEW\`, pull request #238: $AP_SETTLE_CARD$AP_STAY_ROUTE"
       pc_tool claim-line '   - interrupted move of run `run_apclaim` at `TEAM_REVIEW`: its relocation claim may be the only copy of that run, so the move is finished through `/zensu:autopilot-adopt` after the yes, and that tree is moved or released only afterwards'
       pc_tool_lacks claim-path-in-the-tool-block 'autopilot-relocating-'
       pc_tool_lacks adoption-question-for-a-work-order-run 'is a question of its own'

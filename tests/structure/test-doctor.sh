@@ -5247,6 +5247,31 @@ if printf '%s' "$AP_CHAINBLOCKED_OUT" | grep -qF 'before it reads any beacon' \
 else
   check "P1nkd pending-stage adoption half (got: $AP_CHAINBLOCKED_OUT)" FAIL
 fi
+RUN_PATCH_JSON='{"evidence":{"pr":{"number":42,"url":"https://github.com/acme/repo/pull/42"}}}' \
+  ap_run run_settle_pr TEAM_REVIEW "$AP_FOREIGN" "/w/settle-pr"
+RUN_PATCH_JSON='{"evidence":{"pr":{"number":43,"url":"https://github.com/acme/repo/pull/43"}}}' \
+  ap_run run_settle_chain TDD_RUNNING "$AP_FOREIGN" "/w/settle-chain"
+ap_run run_settle_nopr TEAM_REVIEW "$AP_FOREIGN" "/w/settle-nopr"
+RUN_PATCH_JSON='{"evidence":{"pr":{"number":"44","url":"https://github.com/acme/repo/pull/44"}}}' \
+  ap_run run_settle_badpr TEAM_REVIEW "$AP_FOREIGN" "/w/settle-badpr"
+RUN_PATCH_JSON='{"evidence":{"pr":{"number":45,"url":"https://github.com/acme/repo/pull/45"}}}' \
+  ap_run run_settle_own TEAM_REVIEW "$AP_OWN" "/w/settle-own"
+AP_SETTLE_OUT="$(ap_report_win 3 6 bound "$AP_OWN")"
+rm -f "$AP_STATE"/autopilot-run-run_settle_*.json
+ap_settle_row() { printf '%s\n' "$AP_SETTLE_OUT" | grep -F "autopilot: nonterminal durable run $1 at stage"; }
+AP_SETTLE_PR_ROW="$(ap_settle_row run_settle_pr)"
+AP_SETTLE_PR_HEAD="${AP_SETTLE_PR_ROW%%/zensu:autopilot-adopt*}"
+if printf '%s' "$AP_SETTLE_PR_ROW" | grep -qF 'it records pull request #42; first run /zensu:autopilot-settle, which ends it without a question once the forge reports that pull request merged, and otherwise ' \
+  && printf '%s' "$AP_SETTLE_PR_ROW" | grep -qF '/zensu:autopilot-adopt' \
+  && printf '%s' "$AP_SETTLE_PR_HEAD" | grep -qF '/zensu:autopilot-settle' \
+  && ap_settle_row run_settle_chain | grep -qF "it records pull request #43; first run /zensu:autopilot-settle, which ends it without a question once the forge reports that pull request merged and, because its inner build chain is open, once that chain's session has been quiet for the release window, and otherwise " \
+  && [ -n "$(ap_settle_row run_settle_nopr)" ] && ! ap_settle_row run_settle_nopr | grep -qF 'autopilot-settle' \
+  && [ -n "$(ap_settle_row run_settle_badpr)" ] && ! ap_settle_row run_settle_badpr | grep -qF 'autopilot-settle' \
+  && [ -n "$(ap_settle_row run_settle_own)" ] && ! ap_settle_row run_settle_own | grep -qF 'autopilot-settle'; then
+  check "P1nps a foreign run that records a pull request names /zensu:autopilot-settle before adoption, and no other run does" PASS
+else
+  check "P1nps settle clause on the autopilot row (got: $AP_SETTLE_OUT)" FAIL
+fi
 # P1nky — the forgeability bound is a HAND COPY across two files. The library owns the
 # source clause and states it in three renderers of its own; this report states the
 # identical sentence over the identical fact. Nothing compared them, so a reword on

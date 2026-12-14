@@ -52,10 +52,15 @@ each convergence fix, and step 3 only pushes and follows `skills/autopilot/rules
 full `git rev-parse HEAD` in every event, a head check before the push that sends an ungated head
 or uncommitted work outside `.zensu/` back to step 2, the takeover of a PR/MR the run already
 requested, and one re-gate per open request before a `BLOCK` with `PR_HEAD_GATE_MISMATCH`. The
-takeover runs `--locate-pr` before any push and blocks without pushing when that PR/MR is merged
-or closed (`PR_NOT_OPEN`) or the lookup fails (`PR_LOOKUP_FAILED`); it reads the forge's
-`head_sha` from `--diff-refs`, applies the body again and persists `PR_OPENED` on the recorded
-key. Only local work the gates never tested goes back to step 2. A forge head that still differs
+takeover runs `--locate-pr` before any push and blocks without pushing when that PR/MR is closed
+or names another branch (`PR_NOT_OPEN`) or the lookup fails (`PR_LOOKUP_FAILED`); it reads the
+forge's `head_sha` from `--diff-refs`, applies the body again and persists `PR_OPENED` on the
+recorded key. A merged PR/MR of the run's own branch is recorded without a push and then settles
+the run through `--autopilot-settle`, or blocks with `PR_NOT_OPEN` when its forge head is not the
+gated head, a run that then ends only through its own session's `CANCEL` on the user's explicit
+word or another session's release after the release window (sections 3 and 6 of the rules file,
+`.claude/rules/autopilot-settle.md`). Only local
+work the gates never tested goes back to step 2. A forge head that still differs
 from the gated head after a bounded re-read blocks instead, because step 2 would test the head the
 gates already recorded and the state machine refuses that gate event.
 `skills/autopilot/rules/work-order.md` overrides step 3 for work-order mode, runs the same head
