@@ -212,7 +212,10 @@ the settle case of `autopilot-runs-v1.test.js` and the route needles of `PC17` a
 - `T9` pins the session-trail prose of the release window's default to its config getter; the
   `docs/` prose that names the same default is not pinned.
 - Windows is unmeasured: `T8g` drives the drive-letter conversion against a `cygpath` stub that
-  hands every other call to a real `cygpath` where one exists. `zensu-codex`, `zensu-kiro` and
+  hands every other call to a real `cygpath` where one exists. The suite runs on no blocking
+  Windows shard: `tests/profiles/windows-native-structure.v1.json` excludes it, because a shard
+  would have to be paid for by moving another suite off, and the weekly Windows Safety structure
+  shard runs it through `ciStructureTests`. `zensu-codex`, `zensu-kiro` and
   `zensu-antigravity` were not included.
 
 **Version: `patch`** for Zensu PLM, walked against `.claude/rules/runtime-lineage.md`: no event
