@@ -41,13 +41,18 @@ again, which the forge refuses for a branch that has a PR/MR. Instead:
      the feature branch is the run's own open, already merged: push nothing, take steps 2 and 4
      below without step 3, then settle the run as section 6 says. When step 2 still finds its
      `head_sha` apart from `git rev-parse HEAD`, the run can record no PR/MR, so no settle can end
-     it: persist `BLOCK` with code `PR_NOT_OPEN` instead of `PR_HEAD_GATE_MISMATCH`, report every
-     local commit the PR/MR does not carry (`git -C "$REPO" log --oneline <head_sha>..HEAD`) and
-     how the run ends, and halt. Only a cancel ends it: this session persists `CANCEL`, with the
-     empty payload, only once the user explicitly asks for it, because `/zensu:autopilot-release`
-     refuses the session that owns the run; another session can run that verb once this one has
-     been quiet for the release window. For every other answer of this kind, persist `BLOCK` with
-     code `PR_NOT_OPEN` and halt.
+     it: persist `BLOCK` with code `PR_NOT_OPEN` instead of `PR_HEAD_GATE_MISMATCH`, report what
+     the two heads do not share and how the run ends, and halt. What they do not share depends on
+     `git -C "$REPO" cat-file -e "<head_sha>^{commit}"`. When it succeeds, `head_sha` is a local
+     commit: report every local commit the PR/MR does not carry
+     (`git -C "$REPO" log --oneline <head_sha>..HEAD`) and every commit it carries that HEAD does
+     not reach (`git -C "$REPO" log --oneline HEAD..<head_sha>`). When it fails, this checkout never
+     received that commit: report that the PR/MR carries commits this checkout lacks and name `head_sha`,
+     with no `git log` over it. Only a cancel ends the run: this session persists `CANCEL`, with
+     the empty payload, only once the user explicitly asks for it, because
+     `/zensu:autopilot-release` refuses the session that owns the run; another session can run
+     that verb once this one has been quiet for the release window. For every other answer of
+     this kind, persist `BLOCK` with code `PR_NOT_OPEN` and halt.
    - Exit 3: the branch has no PR/MR, so the earlier open never happened. Push, call `--open-pr`
      once, and go on as section 2 says after its push, with the recorded `operationKey`.
    - Any other exit: the lookup failed. Persist `BLOCK` with code `PR_LOOKUP_FAILED` and halt.
@@ -111,9 +116,15 @@ first; read it at the stage the chain returns to.
   `CLAUDE_PLUGIN_DATA="…" bash "$LOG" --autopilot-settle --run "$RUN_ID"`. The verb asks the forge
   again and ends the run as `CANCELLED` under the event id `pr-merged-<sha256 of the run id>`.
   Then stop and report the settle line and every local commit the PR/MR does not carry
-  (`git -C "$REPO" log --oneline <PR head>..HEAD`): those need a new PR/MR, which a new run or the
-  user opens, never this branch. A settle that does not print `SETTLED <run id>` is a blocker:
-  halt and report its line and exit code.
+  (`git -C "$REPO" log --oneline <PR head>..HEAD`). `<PR head>` is the `head_sha` that
+  `bash "$VCS" --diff-refs --provider "$PROVIDER" <n>` prints for the merged PR/MR (GitLab also
+  takes `--repo-id` with the `repo=` value of `$DETECT`), or the `headSha` of `evidence.pr` when
+  that lookup fails, and the report names which of the two it used. List the commits only once
+  `git -C "$REPO" cat-file -e "<PR head>^{commit}"` has proved it a local commit; when that check
+  fails, name `<PR head>` and report that the PR/MR carries commits this checkout lacks instead.
+  Those commits need a new PR/MR, which a new run or the user opens, never this branch.
+  A settle that does not print `SETTLED <run id>` is a blocker: halt and report its line and exit
+  code.
 - `CLOSED`: persist `BLOCK` with code `PR_NOT_OPEN` and halt.
 - Any other answer: the lookup failed. Persist `BLOCK` with code `PR_LOOKUP_FAILED` and halt.
 

@@ -137,12 +137,16 @@ PLAN_SHA="$(printf 'settle plan' | node -e 'let s="";process.stdin.on("data",c=>
 RUN=settle_run
 OWNER_RAW=settle_owner
 OWNER_KEY="$(session_key "$OWNER_RAW")"
+T11_OWNER_RAW=settle_owner_t11
+T11_OWNER_KEY="$(session_key "$T11_OWNER_RAW")"
+T12_OWNER_RAW=settle_owner_t12
+T12_OWNER_KEY="$(session_key "$T12_OWNER_RAW")"
 TEMPLATE="$TMP/template"
 TEMPLATES="$TMP/templates"
 mkdir -p "$TEMPLATES"
 
 template_run_to_pr() {
-  local project="$1" pr_url="$2" nopr_copy="${3:-}" key="$OWNER_KEY"
+  local project="$1" pr_url="$2" nopr_copy="${3:-}" key="${4:-$OWNER_KEY}"
   autopilot_begin_run "$RUN" "$key" "$project" >/dev/null || return 1
   autopilot_apply_event "$RUN" settle.plan PLAN_APPROVED "{\"approvedPlanSha256\":\"$PLAN_SHA\"}" "$project" >/dev/null \
     || return 1
@@ -202,6 +206,16 @@ build_gitlab_template() {
   cp "$project/.zensu/state/autopilot-run-$RUN.json" "$TEMPLATES/review-gitlab.json"
 }
 
+build_owned_template() {
+  local name="$1" remote="$2" pr_url="$3" owner_key="$4" project="$TMP/template-$1"
+  unset ZENSU_PROJECT_ROOT ZENSU_SESSION_KEY ZENSU_SESSION_CONTEXT
+  make_repo "$project" "$remote" || return 1
+  project="$(cd "$project" && pwd -P)"
+  export CLAUDE_PROJECT_DIR="$project"
+  template_run_to_pr "$project" "$pr_url" "" "$owner_key" || return 1
+  cp "$project/.zensu/state/autopilot-run-$RUN.json" "$TEMPLATES/$name.json"
+}
+
 stamp_run() {
   local kind="$1" project="$2"
   mkdir -p "$project/.zensu/state" && chmod 700 "$project/.zensu" "$project/.zensu/state" || return 1
@@ -217,17 +231,29 @@ stamp_run() {
   '
 }
 
+plant_pointer() {
+  local project="$1" owner_key="$2" content="${3:-}" name
+  name="$(OWNER="$owner_key" node -e 'process.stdout.write(`autopilot-active-${require("crypto").createHash("sha256").update(process.env.OWNER).digest("hex")}.json`)')" \
+    || return 1
+  [ -n "$content" ] || content="{\"schemaVersion\":1,\"runId\":\"$RUN\"}"
+  rm -f "$project/.zensu/state/$name" || return 1
+  printf '%s\n' "$content" > "$project/.zensu/state/$name" && chmod 600 "$project/.zensu/state/$name"
+}
+
 new_project() {
   local dir="$1" remote="${2:-https://github.com/acme/repo.git}"
   make_repo "$dir" "$remote" || return 1
   cd "$dir" && pwd -P
 }
 
-if ! { ( build_templates ) && ( build_gitlab_template ); } >/dev/null 2>"$TMP/template.err"; then
+if ! { ( build_templates ) && ( build_gitlab_template ) \
+  && ( build_owned_template review-t11 https://github.com/acme/repo.git https://github.com/acme/repo/pull/712 "$T11_OWNER_KEY" ) \
+  && ( build_owned_template review-unchecked https://bitbucket.org/acme/repo.git https://bitbucket.org/acme/repo/pull-requests/712 "$T12_OWNER_KEY" ); } \
+  >/dev/null 2>"$TMP/template.err"; then
   check "T0 the template runs could not be built through the state library ($(tail -n 3 "$TMP/template.err" | tr '\n' ' '))" FAIL
   finish; exit 1
 fi
-for kind in nopr review fixing review-gitlab; do
+for kind in nopr review fixing review-gitlab review-t11 review-unchecked; do
   if [ ! -s "$TEMPLATES/$kind.json" ]; then
     check "T0 template $kind is missing" FAIL
     finish; exit 1
@@ -236,8 +262,10 @@ done
 if json_ok "$TEMPLATES/nopr.json" "value.stage === 'AWAIT_TDD' && value.evidence.pr === null" \
   && json_ok "$TEMPLATES/review.json" "value.stage === 'TEAM_REVIEW' && value.evidence.pr.number === 712" \
   && json_ok "$TEMPLATES/fixing.json" "value.stage === 'TDD_RUNNING' && value.evidence.pr.number === 712 && value.tdd.sessionId === '$OWNER_KEY'" \
-  && json_ok "$TEMPLATES/review-gitlab.json" "value.stage === 'TEAM_REVIEW' && value.evidence.pr.number === 712 && value.evidence.pr.url === 'https://gitlab.com/acme/repo/-/merge_requests/712'"; then
-  check "T0 the template runs reach AWAIT_TDD without a pull request, TEAM_REVIEW on GitHub and on GitLab, and TDD_RUNNING through the state library" PASS
+  && json_ok "$TEMPLATES/review-gitlab.json" "value.stage === 'TEAM_REVIEW' && value.evidence.pr.number === 712 && value.evidence.pr.url === 'https://gitlab.com/acme/repo/-/merge_requests/712'" \
+  && json_ok "$TEMPLATES/review-t11.json" "value.stage === 'TEAM_REVIEW' && value.evidence.pr.number === 712 && value.ownerSessionId === '$T11_OWNER_KEY'" \
+  && json_ok "$TEMPLATES/review-unchecked.json" "value.stage === 'TEAM_REVIEW' && value.evidence.pr.number === 712 && value.evidence.pr.url === 'https://bitbucket.org/acme/repo/pull-requests/712' && value.ownerSessionId === '$T12_OWNER_KEY'"; then
+  check "T0 the template runs reach AWAIT_TDD without a pull request, TEAM_REVIEW on GitHub, on GitLab and at an address no forge check reads, and TDD_RUNNING through the state library" PASS
 else
   check "T0 template run stages" FAIL
   finish; exit 1
@@ -540,11 +568,35 @@ settle_with_fault() {
     export CLAUDE_PROJECT_DIR="$project"
     source "$SETTLE_LIB"
     eval "$(declare -f autopilot_settle_run | sed '1s/^autopilot_settle_run/t8e_real_settle_run/')"
-    if [ "$mode" = landed ]; then
-      autopilot_settle_run() { t8e_real_settle_run "$@"; return 1; }
-    else
-      autopilot_settle_run() { return 1; }
-    fi
+    case "$mode" in
+      landed)
+        autopilot_settle_run() { t8e_real_settle_run "$@"; return 1; }
+        ;;
+      landed-double)
+        autopilot_settle_run() {
+          t8e_real_settle_run "$@"
+          printf '[zensu-autopilot-state] chain liveness unchecked: t8h disclosure\n' >&2
+          printf '[zensu-tdd-phase] t8h lease cause\n' >&2
+          return 1
+        }
+        ;;
+      unlanded-double)
+        autopilot_settle_run() {
+          printf '[zensu-autopilot-state] t8h worker line\n' >&2
+          printf '[zensu-tdd-phase] t8h lease cause\n' >&2
+          return 1
+        }
+        ;;
+      unlanded-disclosure)
+        autopilot_settle_run() {
+          printf '[zensu-autopilot-state] chain liveness unchecked: t8j disclosure\n' >&2
+          return 5
+        }
+        ;;
+      *)
+        autopilot_settle_run() { return 1; }
+        ;;
+    esac
     cd "$project" && FAKE_GH_STATE=MERGED autopilot_settle_cli "$project" "$T8E_KEY" "" ""
   )
 }
@@ -562,6 +614,49 @@ if [ "$T8E_RC" -eq 0 ] \
   check "T8e a lease fault after the settle landed still reports SETTLED, and one before it lands exits 5 with the record unchanged" PASS
 else
   check "T8e lease fault around the write (rc=$T8E_RC/$T8F_RC out=$T8E_OUT / $T8F_OUT err=$(cat "$TMP/t8e.err"))" FAIL
+fi
+
+P8H="$(new_project "$TMP/double-landed")" && stamp_run review "$P8H" \
+  || { check "T8h fixture could not be stamped" FAIL; finish; exit 1; }
+P8I="$(new_project "$TMP/double-unlanded")" && stamp_run review "$P8I" \
+  || { check "T8h second fixture could not be stamped" FAIL; finish; exit 1; }
+RUN8I_FILE="$P8I/.zensu/state/$RUN_FILE_NAME"
+BEFORE_T8I="$(digest "$RUN8I_FILE")"
+T8H_OUT="$(settle_with_fault "$P8H" landed-double 2>"$TMP/t8h.err")"
+T8H_RC=$?
+T8I_OUT="$(settle_with_fault "$P8I" unlanded-double 2>"$TMP/t8i.err")"
+T8I_RC=$?
+T8H_NOTE="$(grep -F "the settle of $RUN landed, then the project lease reported a fault" "$TMP/t8h.err")"
+if [ "$T8H_RC" -eq 0 ] \
+  && printf '%s\n' "$T8H_OUT" | grep -qF "SETTLED $RUN — pull request #712 is merged" \
+  && printf '%s\n' "$T8H_NOTE" | grep -qF "reported a fault (exit 1): t8h lease cause" \
+  && ! printf '%s\n' "$T8H_NOTE" | grep -qF 't8h disclosure' \
+  && grep -qxF '[zensu-autopilot-state] chain liveness unchecked: t8h disclosure' "$TMP/t8h.err" \
+  && [ "$T8I_RC" -eq 5 ] \
+  && printf '%s\n' "$T8I_OUT" | grep -qF "NOT SETTLED $RUN — t8h lease cause; run the settle again." \
+  && ! printf '%s\n' "$T8I_OUT" | grep -qF 't8h worker line' \
+  && grep -qxF '[zensu-autopilot-state] t8h worker line' "$TMP/t8i.err" \
+  && ! grep -qF '[zensu-tdd-phase] t8h lease cause' "$TMP/t8i.err" \
+  && [ "$(digest "$RUN8I_FILE")" = "$BEFORE_T8I" ]; then
+  check "T8h after a lease status 1 the lease's own cause wins over a worker line, in the landed note and in the NOT SETTLED line, and the worker's lines still reach stderr" PASS
+else
+  check "T8h lease cause after a double fault (rc=$T8H_RC/$T8I_RC out=$T8H_OUT / $T8I_OUT err=$(cat "$TMP/t8h.err" "$TMP/t8i.err"))" FAIL
+fi
+
+P8J="$(new_project "$TMP/disclosure-unlanded")" && stamp_run review "$P8J" \
+  || { check "T8j fixture could not be stamped" FAIL; finish; exit 1; }
+RUN8J_FILE="$P8J/.zensu/state/$RUN_FILE_NAME"
+BEFORE_T8J="$(digest "$RUN8J_FILE")"
+T8J_OUT="$(settle_with_fault "$P8J" unlanded-disclosure 2>"$TMP/t8j.err")"
+T8J_RC=$?
+if [ "$T8J_RC" -eq 5 ] \
+  && printf '%s\n' "$T8J_OUT" | grep -qF "NOT SETTLED $RUN — the run record could not be updated (exit 5)." \
+  && ! printf '%s\n' "$T8J_OUT" | grep -qF 't8j disclosure' \
+  && grep -qxF '[zensu-autopilot-state] chain liveness unchecked: t8j disclosure' "$TMP/t8j.err" \
+  && [ "$(digest "$RUN8J_FILE")" = "$BEFORE_T8J" ]; then
+  check "T8j a liveness disclosure is never the stated cause of a failed write: the line names the record update and the disclosure stays on stderr" PASS
+else
+  check "T8j disclosure before a failed write (rc=$T8J_RC out=$T8J_OUT err=$(cat "$TMP/t8j.err"))" FAIL
 fi
 
 T8G_REAL_CYGPATH="$(command -v cygpath 2>/dev/null || true)"
@@ -648,6 +743,79 @@ else
   check "T10 GitLab settle (rc=$T10_OPEN_RC/$T10_RC out=$T10_OPEN / $T10_OUT calls=$(printf '%s' "$T10_CALLS" | tr '\n' '|') err=$(cat "$TMP/t10-open.err" "$TMP/t10.err"))" FAIL
 fi
 
+P11="$(new_project "$TMP/t11-main")" && stamp_run review-t11 "$P11" \
+  || { check "T11 fixture could not be stamped" FAIL; finish; exit 1; }
+git -C "$P11" worktree add -q "$TMP/t11-sibling" -b t11-sibling >/dev/null 2>&1 \
+  || { check "T11 fixture sibling worktree could not be created" FAIL; finish; exit 1; }
+S11="$(cd "$TMP/t11-sibling" && pwd -P)"
+RUN11_FILE="$P11/.zensu/state/$RUN_FILE_NAME"
+BEFORE_T11="$(digest "$RUN11_FILE")"
+T11_CLOSED="NOT SETTLED $RUN — pull request #712 was closed without a merge;"
+T11_UNPOINTED_HINT="its run record names this session as its owner, but no owner pointer designates it, so --autopilot-event refuses it: /zensu:autopilot-adopt repairs that pointer, and then, once the user asks for it, this session cancels it through --autopilot-event --event CANCEL."
+T11_OWN_HINT="its run record names this session as its owner: once the user asks for it, this session cancels it through --autopilot-event --event CANCEL."
+T11_FOREIGN_HINT="/zensu:autopilot-release, run from a session in $P11, cancels the run."
+T11_UNKNOWN_HINT="its run record names this session as its owner, but its owner pointer cannot be read safely, so no cancel acts on it yet: /zensu:doctor reports that pointer as unreadable."
+T11_UNPOINTED="$(FAKE_GH_STATE=CLOSED run_verb "$P11" "$T11_OWNER_RAW" --autopilot-settle 2>/dev/null)"
+T11_UNPOINTED_RC=$?
+plant_pointer "$P11" "$T11_OWNER_KEY" || { check "T11 owner pointer could not be planted" FAIL; finish; exit 1; }
+T11_OWN="$(FAKE_GH_STATE=CLOSED run_verb "$P11" "$T11_OWNER_RAW" --autopilot-settle 2>/dev/null)"
+T11_OWN_RC=$?
+T11_FOREIGN="$(FAKE_GH_STATE=CLOSED run_verb "$S11" settle_actor_t11 --autopilot-settle --root "$P11" 2>/dev/null)"
+T11_FOREIGN_RC=$?
+plant_pointer "$P11" "$T11_OWNER_KEY" 'not json' || { check "T11 broken owner pointer could not be planted" FAIL; finish; exit 1; }
+T11_UNKNOWN="$(FAKE_GH_STATE=CLOSED run_verb "$P11" "$T11_OWNER_RAW" --autopilot-settle 2>/dev/null)"
+T11_UNKNOWN_RC=$?
+if [ "$T11_UNPOINTED_RC" -eq 1 ] && [ "$T11_OWN_RC" -eq 1 ] && [ "$T11_FOREIGN_RC" -eq 1 ] && [ "$T11_UNKNOWN_RC" -eq 1 ] \
+  && printf '%s\n' "$T11_UNPOINTED" | grep -qF "$T11_CLOSED $T11_UNPOINTED_HINT" \
+  && ! printf '%s\n' "$T11_UNPOINTED" | grep -qF 'autopilot-release' \
+  && printf '%s\n' "$T11_OWN" | grep -qF "$T11_CLOSED $T11_OWN_HINT" \
+  && ! printf '%s\n' "$T11_OWN" | grep -qF 'autopilot-release' \
+  && ! printf '%s\n' "$T11_OWN" | grep -qF 'autopilot-adopt' \
+  && printf '%s\n' "$T11_FOREIGN" | grep -qF "$T11_CLOSED $T11_FOREIGN_HINT" \
+  && printf '%s\n' "$T11_UNKNOWN" | grep -qF "$T11_CLOSED $T11_UNKNOWN_HINT" \
+  && ! printf '%s\n' "$T11_UNKNOWN" | grep -qF -e 'autopilot-release' -e 'autopilot-adopt' -e '--event CANCEL' \
+  && [ "$(digest "$RUN11_FILE")" = "$BEFORE_T11" ]; then
+  check "T11 a closed pull request names /zensu:autopilot-adopt then the run's own CANCEL for an owner without a pointer, the own CANCEL alone once its pointer designates the run, /zensu:doctor and no cancel for a pointer that cannot be read, and /zensu:autopilot-release, with the folder, for another session through --root" PASS
+else
+  check "T11 closed pull request hints (rc=$T11_UNPOINTED_RC/$T11_OWN_RC/$T11_FOREIGN_RC/$T11_UNKNOWN_RC out=$T11_UNPOINTED / $T11_OWN / $T11_FOREIGN / $T11_UNKNOWN)" FAIL
+fi
+
+P12="$(new_project "$TMP/unchecked" https://bitbucket.org/acme/repo.git)" && stamp_run review-unchecked "$P12" \
+  || { check "T12 fixture could not be stamped" FAIL; finish; exit 1; }
+git -C "$P12" worktree add -q "$TMP/unchecked-sibling" -b unchecked-sibling >/dev/null 2>&1 \
+  || { check "T12 fixture sibling worktree could not be created" FAIL; finish; exit 1; }
+S12="$(cd "$TMP/unchecked-sibling" && pwd -P)"
+RUN12_FILE="$P12/.zensu/state/$RUN_FILE_NAME"
+BEFORE_T12="$(digest "$RUN12_FILE")"
+CALLS_T12="$(gh_calls)"
+T12_UNCHECKED="NOT SETTLED $RUN — the pull request it records is not a GitHub or GitLab pull request URL this verb can check, so no settle ends it;"
+T12_OWNED="its run record names this session as its owner and lies in $P12"
+T12_UNPOINTED_HINT="$T12_OWNED, but no owner pointer designates it, so --autopilot-event refuses it: /zensu:autopilot-adopt repairs that pointer while this session is anchored in that folder, and then, once the user asks for it, this session cancels it through --autopilot-event --event CANCEL."
+T12_OWN_ROOT_HINT="$T12_OWNED: once the user asks for it, this session cancels it through --autopilot-event --event CANCEL while this session is anchored in that folder."
+T12_UNKNOWN_HINT="$T12_OWNED, but its owner pointer cannot be read safely, so no cancel acts on it yet: /zensu:doctor reports that pointer as unreadable while this session is anchored in that folder."
+T12_FOREIGN="$(FAKE_GH_STATE=MERGED run_verb "$P12" settle_actor_t12 --autopilot-settle 2>/dev/null)"
+T12_FOREIGN_RC=$?
+T12_UNPOINTED="$(FAKE_GH_STATE=MERGED run_verb "$S12" "$T12_OWNER_RAW" --autopilot-settle --root "$P12" --run "$RUN" 2>/dev/null)"
+T12_UNPOINTED_RC=$?
+plant_pointer "$P12" "$T12_OWNER_KEY" || { check "T12 owner pointer could not be planted" FAIL; finish; exit 1; }
+T12_OWN_ROOT="$(FAKE_GH_STATE=MERGED run_verb "$S12" "$T12_OWNER_RAW" --autopilot-settle --root "$P12" --run "$RUN" 2>/dev/null)"
+T12_OWN_ROOT_RC=$?
+plant_pointer "$P12" "$T12_OWNER_KEY" 'not json' || { check "T12 broken owner pointer could not be planted" FAIL; finish; exit 1; }
+T12_UNKNOWN="$(FAKE_GH_STATE=MERGED run_verb "$S12" "$T12_OWNER_RAW" --autopilot-settle --root "$P12" --run "$RUN" 2>/dev/null)"
+T12_UNKNOWN_RC=$?
+if [ "$T12_FOREIGN_RC" -eq 8 ] && [ "$T12_UNPOINTED_RC" -eq 8 ] && [ "$T12_OWN_ROOT_RC" -eq 8 ] && [ "$T12_UNKNOWN_RC" -eq 8 ] \
+  && printf '%s\n' "$T12_FOREIGN" | grep -qF "$T12_UNCHECKED /zensu:autopilot-release cancels the run." \
+  && printf '%s\n' "$T12_UNPOINTED" | grep -qF "$T12_UNCHECKED $T12_UNPOINTED_HINT" \
+  && printf '%s\n' "$T12_OWN_ROOT" | grep -qF "$T12_UNCHECKED $T12_OWN_ROOT_HINT" \
+  && printf '%s\n' "$T12_UNKNOWN" | grep -qF "$T12_UNCHECKED $T12_UNKNOWN_HINT" \
+  && ! printf '%s\n' "$T12_UNPOINTED$T12_OWN_ROOT$T12_UNKNOWN" | grep -qF 'autopilot-release' \
+  && [ "$(gh_calls)" = "$CALLS_T12" ] \
+  && [ "$(digest "$RUN12_FILE")" = "$BEFORE_T12" ]; then
+  check "T12 a recorded address no forge check reads exits 8 without a forge call and names the cancel that ends the run: the release for another session, and for the owner through --root the adoption first without a pointer, its own CANCEL with one and /zensu:doctor for one that cannot be read" PASS
+else
+  check "T12 unchecked address (rc=$T12_FOREIGN_RC/$T12_UNPOINTED_RC/$T12_OWN_ROOT_RC/$T12_UNKNOWN_RC out=$T12_FOREIGN / $T12_UNPOINTED / $T12_OWN_ROOT / $T12_UNKNOWN)" FAIL
+fi
+
 SETTLE_SKILL="$PLUGIN_DIR/skills/autopilot-settle/SKILL.md"
 T7_OK=true
 [ -f "$SETTLE_SKILL" ] || T7_OK=false
@@ -662,6 +830,11 @@ for t7_needle in \
   '- `NOT SETTLED <run> — …`' \
   '- `NOTHING TO SETTLE — …`' \
   '- `4` or `5` ' \
+  'with `/zensu:autopilot-adopt` (continue it) or the cancel its line names (end it, on the user' \
+  '`--autopilot-event --event CANCEL` while its owner pointer designates it, because' \
+  'refuses it, so the line names `/zensu:autopilot-adopt` first, which repairs the pointer. For' \
+  'the run records an address that is no GitHub or GitLab pull request URL the verb can check.' \
+  'verb cannot check never settles, whatever the login: only a cancel ends that run, and its line' \
   'Say a run ended only when its line reads `SETTLED`.'; do
   grep -qF -- "$t7_needle" "$SETTLE_SKILL" || T7_OK=false
 done
@@ -670,7 +843,7 @@ for t7_code in 0 1 2 3 6 7 8; do
 done
 grep -qF '"./skills/autopilot-settle"' "$PLUGIN_DIR/.claude-plugin/plugin.json" || T7_OK=false
 if [ "$T7_OK" = true ]; then
-  check "T7 /zensu:autopilot-settle asks no question, runs the verb for the project root, a named folder or a run id, and names every outcome line and exit code" PASS
+  check "T7 /zensu:autopilot-settle asks no question, runs the verb for the project root, a named folder or a run id, names every outcome line and exit code, and names both cancels for a closed or unchecked pull request" PASS
 else
   check "T7 the settle skill text, its exit codes or its plugin registration is missing a pinned part" FAIL
 fi

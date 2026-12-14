@@ -39,8 +39,21 @@ settle root when that tree is gone: a run's recorded tree lies at, below or arou
 so the root is mostly a checkout of the same repository, and the URL comparison refuses an answer
 about any other one. Under the lock the worker re-reads the record and refuses unless the run is still
 nonterminal and records the same number and URL. Only `MERGED` settles. `OPEN` changes nothing;
-`CLOSED` changes nothing and names `/zensu:autopilot-release`; a run that records no pull request
-and a lookup that fails or answers another URL change nothing, each with its own line.
+a run that records no pull request and a lookup that fails or answers another URL change nothing,
+each with its own line. `CLOSED` changes nothing and names the cancel that ends the run, and so
+does a recorded address no forge check reads. For a run whose record names the caller as its owner
+that is its own `CANCEL` through `--autopilot-event --event CANCEL` once the user asks for it,
+while its owner pointer designates the run, because the release verb refuses the owner with exit 4
+exactly then; without such a pointer the event path refuses with exit 4 and the release verb would
+accept the owner, so the line names `/zensu:autopilot-adopt` first, which repairs the pointer, as
+the workspace refusal's own-run arm does; a pointer that cannot be read safely refuses both, so the
+line names no cancel, only `/zensu:doctor`, which reports that pointer as unreadable without a cause,
+and only for a session anchored in the run's folder, the clause the line adds under `--root`,
+because the doctor scans the caller's own project root. For another session's run it is `/zensu:autopilot-release`, with the
+folder when `--root` names another worktree. The `settle-candidates` listing carries the owner as
+its tenth field and the owner pointer's state as its eleventh, `designated`, `unknown` or `-`, read
+with `guardedRead` so one damaged pointer never fails the listing; the ladder copies
+`activePointerFileFor`, the owner-keyed pointer first and the legacy one only when it is absent.
 
 **No confirmation, one wait.** Closing a run whose pull request is merged loses nothing, so the
 verb takes no `--confirm` and no owner-activity window. The one exception is a run whose pending
@@ -80,7 +93,15 @@ acquisition and also for a release that failed after the worker wrote. After any
 CLI reads the record again, unlocked, through `settle-candidates`: a record that already carries the
 `pr-merged-` `CANCEL` is `SETTLED`, with the fault on stderr, and every other status 1 is
 `NOT SETTLED` with the lease's own `[zensu-tdd-phase]` cause and exit 5, the code of a write that did
-not land. A worker refusal keeps its own `[zensu-autopilot-state]` line.
+not land. A worker refusal keeps its own `[zensu-autopilot-state]` line. After status 1 the lease's
+cause wins over a worker line, in the `NOT SETTLED` line and in the landed note on stderr, because
+that status is the lease's; after every other status the worker's line wins. A
+`chain liveness unchecked:` line is a disclosure of a settle the worker approved, never a refusal,
+so it is never the stated cause: a record replace that fails after it reads as `the run record
+could not be updated (exit 5)`. Every stderr line of the call that is not the stated cause reaches
+stderr on every outcome, so the disclosure survives a lease fault after the write and a worker
+refusal survives a lease fault around it. The disclosure filter keys on that text, a hand copy of
+the two `process.stderr.write` calls of the `settle` mode.
 
 **The CLI calls the library through public verbs alone.** Its helpers are `_zensu_settle_*`, and it
 reaches the state library through `autopilot_settle_candidates`, `autopilot_settle_run`,
@@ -98,7 +119,14 @@ in the brief's route, the release blocker and the companion's plan card; and the
 settles its own run on `MERGED` (`skills/autopilot/rules/pr-open.md` §3 and §6), where it used to
 block with `PR_NOT_OPEN`. A merged pull request whose forge head is not the run's gated head still
 blocks with `PR_NOT_OPEN`, because the run can record no pull request for it and so no settle can
-end it. Only a cancel ends that run, and the rules file names both: the run's own session persists
+end it. Only after `git cat-file -e` proves the forge head a local commit does it list the local
+commits that pull request does not carry and the commits it carries that HEAD does not reach, both
+directions, because the proof shows the object exists, not that HEAD reaches it; otherwise it
+reports that the pull request carries commits this checkout lacks and names that head, because a
+`git log` over a commit the checkout never received fails. §6 applies the same proof to the head
+`--diff-refs` reports for the merged pull request, and to the recorded `evidence.pr` head only
+when that lookup fails, because the recorded head lags the forge between a push and its
+`PR_HEAD_UPDATED`. Only a cancel ends that run, and the rules file names both: the run's own session persists
 `CANCEL` once the user explicitly asks for it, because the release verb refuses the session that
 owns the run with exit 4, and another session runs `/zensu:autopilot-release` once the owner has
 been quiet for the release window, which the verb otherwise refuses with exit 7. An own run's arms
@@ -115,13 +143,15 @@ verb settles only a run whose address matches `SETTLE_PR_URL` with the recorded 
 address of `PR_URL_SHAPE` that ends in it; the workspace refusal, its `begin` twin and the doctor row
 offer it for any positive number below 10^9. A record with a number and an address outside the
 verb's shape is therefore offered the settle and answers `NOT SETTLED` with exit 8 and its own line,
-and nothing is written. The Autopilot records the address its forge driver returned, so the
+and nothing is written. That line names the same cancel as a closed pull request, because neither a
+settle nor a forge login ends such a run, and the skill's exit-8 row keeps it apart from the login
+remedy. The Autopilot records the address its forge driver returned, so the
 divergence needs an address outside the shapes of both forges. Aligning every offer on
 `settleTarget` would put that expression into the renderer's program, the doctor and the companion;
 it is the standing fix if such records appear.
 
 **Coupled sites.** `SETTLE_EVENT_PREFIX`, `SETTLE_PR_URL`, `settleTarget`, the `settle-candidates`
-mode with its display field and the `settle` mode, their `path_indexes` and `projectRootIndex`
+mode with its display and owner fields and the `settle` mode, their `path_indexes` and `projectRootIndex`
 entries, `autopilot_settle_run`, `_autopilot_settle_critical`, `autopilot_settle_candidates`,
 `autopilot_run_id_ok`, `autopilot_shell_path`, the reservation in `autopilot_apply_event`,
 `holderSettleWhen`, `holderSettleLead` and the `settleWhen`, `settleLead` and `operatorSettle` texts
@@ -141,13 +171,24 @@ of `.claude/rules/session-hub-companion.md`; the settle paragraph of `docs/build
 release-window row of `docs/configuration.md`. Pins, in `tests/structure/test-autopilot-settle-cli.sh`
 against `gh` and `glab` stubs and real worktrees: `T0` to `T6b`; `T8` for a run whose tree is gone,
 `T8b` for a tree path that is not echoed, `T8c` for the segment refusal, `T8d` for a held project
-lease, `T8e` for a lease fault before and after the write, `T8g` for a drive-letter folder against a
+lease, `T8e` for a lease fault before and after the write, `T8h` for the lease's cause winning over
+a worker line after status 1, landed and not, with the worker's lines still on stderr, `T8j` for a
+liveness disclosure that is never the stated cause of a failed record replace, `T8g` for a drive-letter folder against a
 `cygpath` stub and for network paths, `T9` for the session-trail prose that quotes the release
-window's default, and `T10` for a GitLab merge request, merged and still opened, whose run the
-template builder records through the state library like the GitHub ones; `T7` and `T7b` for the
-settle skill and the settle step of the adopt and release skills.
+window's default, `T10` for a GitLab merge request, merged and still opened, whose run the
+template builder records through the state library like the GitHub ones, `T11` for the closed line
+of an owner without a pointer, of an owner whose planted pointer designates the run, of an owner
+whose pointer cannot be parsed and of another session through `--root`, and `T12` for a recorded
+address no forge check reads, exit 8 with no
+forge call, for another session and for the owner through `--root` without a pointer, with a
+designating one and with one that cannot be parsed;
+each of the two builds its run for an owner session of its own, because a test session binds one
+project root and the shared owner is bound by `T4`; `T7` and `T7b` for the
+settle skill, its two cancels and its exit-8 row, and the settle step of the adopt and release
+skills.
 Elsewhere: `D18` in `test-autopilot-durable-skill.sh` for the Autopilot's own settle on `MERGED`,
-its head-mismatch block and the two cancels that end it; `S7m` and `S7v` in `test-autopilot-stop-enforcer.sh`, the second for the
+its head-mismatch block, the `git cat-file` proof before both commit directions of §3, the
+`--diff-refs` head of §6 and the two cancels that end it; `S7m` and `S7v` in `test-autopilot-stop-enforcer.sh`, the second for the
 release-window wait; `W19` in `test-autopilot-state-machine.sh`, which counts the settle's
 `ownerLiveness` call as the third; `B20` in `test-autopilot-adopt-cli.sh` for the settle's fallback
 to the release window's default; `P1nps` in `test-doctor.sh`; `H14` in `test-session-hub-plugin.sh`;

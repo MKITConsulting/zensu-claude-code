@@ -19,9 +19,9 @@ the forge and ends every run whose pull request the forge reports merged.
 
 It asks the user nothing. A merged pull request has delivered the run's work, so ending the run
 loses nothing, and the forge decides, never the caller. It escapes no gate and records no
-bypass-ledger entry. It never ends a run whose pull request is open or closed: those stay with
-`/zensu:autopilot-adopt` (continue the run) and `/zensu:autopilot-release` (cancel it, on the
-user's yes).
+bypass-ledger entry. It never ends a run whose pull request is open or closed: such a run stays
+with `/zensu:autopilot-adopt` (continue it) or the cancel its line names (end it, on the user's
+yes).
 
 ## Step 1 — choose the folder and the run
 
@@ -65,8 +65,13 @@ Exit codes, the most severe outcome of all runs:
 
 - `0` every run settled, or nothing to settle.
 - `1` a pull request is still open, was closed without a merge, or a run records no pull request
-  yet. An open one needs nothing. For a closed one the line names `/zensu:autopilot-release`:
-  offer that cancel to the user, never run it from here.
+  yet. An open one needs nothing. For a closed one the line names the cancel that ends the run.
+  For a run whose record names this session as its owner, that is its own `CANCEL` through
+  `--autopilot-event --event CANCEL` while its owner pointer designates it, because
+  `/zensu:autopilot-release` refuses the owner then; without such a pointer `--autopilot-event`
+  refuses it, so the line names `/zensu:autopilot-adopt` first, which repairs the pointer. For
+  another session's run it is `/zensu:autopilot-release`. Offer that cancel to the user, never
+  run it from here.
 - `2` a malformed invocation, or the run state could not be read safely; `/zensu:doctor` names
   the cause.
 - `3` `--run` names no run in that folder, or a run that already ended another way.
@@ -78,9 +83,12 @@ Exit codes, the most severe outcome of all runs:
   quiet for `hooks.autopilotReleaseOwnerActivityTtlHours`. That window is the user's setting, and
   the chain session's workflow document is its only evidence: never edit the window, and never
   create, delete, touch or re-date that document.
-- `8` the forge could not be asked, or it answered with another pull request URL than the run's.
-  Check the forge CLI login (`gh auth status`, `glab auth status`); another URL means the pull
-  request belongs to another repository than this working tree's remote.
+- `8` the forge could not be asked, it answered with another pull request URL than the run's, or
+  the run records an address that is no GitHub or GitLab pull request URL the verb can check. For
+  the first, check the forge CLI login (`gh auth status`, `glab auth status`); another URL means
+  the pull request belongs to another repository than this working tree's remote. An address the
+  verb cannot check never settles, whatever the login: only a cancel ends that run, and its line
+  names the cancel as for a closed pull request. Offer it to the user, never run it from here.
 
 ## Response Style
 

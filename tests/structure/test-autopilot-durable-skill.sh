@@ -181,26 +181,38 @@ else
 fi
 
 D18_SEC6="$(awk '/^## 6\. A PR\/MR merged or closed under the run/{f=1} f' "$D17_RULES")"
+D18_CATFILE="$(grep -nF 'cat-file -e "<head_sha>^{commit}"' "$D17_RULES" | head -1 | cut -d: -f1)"
+D18_LOG="$(grep -nF 'log --oneline <head_sha>..HEAD' "$D17_RULES" | head -1 | cut -d: -f1)"
+D18_LOG2="$(grep -nF 'log --oneline HEAD..<head_sha>' "$D17_RULES" | head -1 | cut -d: -f1)"
 if has "$AUTO" '(`rules/pr-open.md` §6): `MERGED` settles the' \
   && has "$AUTO" '  run, `CLOSED` blocks it.' \
   && has "$D17_RULES" 'below without step 3, then settle the run as section 6 says. When step 2 still finds its' \
   && has "$D17_RULES" '`head_sha` apart from `git rev-parse HEAD`, the run can record no PR/MR, so no settle can end' \
-  && has "$D17_RULES" 'it: persist `BLOCK` with code `PR_NOT_OPEN` instead of `PR_HEAD_GATE_MISMATCH`, report every' \
-  && has "$D17_RULES" 'local commit the PR/MR does not carry (`git -C "$REPO" log --oneline <head_sha>..HEAD`) and' \
-  && has "$D17_RULES" 'how the run ends, and halt. Only a cancel ends it: this session persists `CANCEL`, with the' \
-  && has "$D17_RULES" 'empty payload, only once the user explicitly asks for it, because `/zensu:autopilot-release`' \
-  && has "$D17_RULES" 'refuses the session that owns the run; another session can run that verb once this one has' \
-  && has "$D17_RULES" 'been quiet for the release window. For every other answer of this kind, persist `BLOCK` with' \
+  && has "$D17_RULES" 'it: persist `BLOCK` with code `PR_NOT_OPEN` instead of `PR_HEAD_GATE_MISMATCH`, report what' \
+  && has "$D17_RULES" '`git -C "$REPO" cat-file -e "<head_sha>^{commit}"`. When it succeeds, `head_sha` is a local' \
+  && has "$D17_RULES" '(`git -C "$REPO" log --oneline <head_sha>..HEAD`) and every commit it carries that HEAD does' \
+  && has "$D17_RULES" 'not reach (`git -C "$REPO" log --oneline HEAD..<head_sha>`). When it fails, this checkout never' \
+  && has "$D17_RULES" 'that commit: report that the PR/MR carries commits this checkout lacks and name `head_sha`,' \
+  && has "$D17_RULES" 'with no `git log` over it. Only a cancel ends the run: this session persists `CANCEL`, with' \
+  && has "$D17_RULES" 'the empty payload, only once the user explicitly asks for it, because' \
+  && has "$D17_RULES" '`/zensu:autopilot-release` refuses the session that owns the run; another session can run' \
+  && has "$D17_RULES" 'that verb once this one has been quiet for the release window. For every other answer of' \
+  && [ -n "$D18_CATFILE" ] && [ -n "$D18_LOG" ] && [ "$D18_CATFILE" -lt "$D18_LOG" ] \
+  && [ -n "$D18_LOG2" ] && [ "$D18_CATFILE" -lt "$D18_LOG2" ] \
   && ! has "$D17_RULES" '`/zensu:autopilot-release` and halt.' \
   && has "$D17_RULES" 'code `PR_HEAD_GATE_MISMATCH` and halt, or for a merged PR/MR do what step 1 says.' \
   && [ -n "$D18_SEC6" ] \
   && printf '%s\n' "$D18_SEC6" | grep -qF -- 'the skill resumes the run at a stage after `OPEN_PR`' \
   && printf '%s\n' "$D18_SEC6" | grep -qF -- '- `MERGED`: the run' \
   && printf '%s\n' "$D18_SEC6" | grep -qF -- '`CLAUDE_PLUGIN_DATA="…" bash "$LOG" --autopilot-settle --run "$RUN_ID"`. The verb asks the forge' \
+  && printf '%s\n' "$D18_SEC6" | grep -qF -- '`bash "$VCS" --diff-refs --provider "$PROVIDER" <n>` prints for the merged PR/MR (GitLab also' \
+  && printf '%s\n' "$D18_SEC6" | grep -qF -- 'takes `--repo-id` with the `repo=` value of `$DETECT`), or the `headSha` of `evidence.pr` when' \
+  && printf '%s\n' "$D18_SEC6" | grep -qF -- '`git -C "$REPO" cat-file -e "<PR head>^{commit}"` has proved it a local commit; when that check' \
+  && printf '%s\n' "$D18_SEC6" | grep -qF -- 'fails, name `<PR head>` and report that the PR/MR carries commits this checkout lacks instead.' \
   && printf '%s\n' "$D18_SEC6" | grep -qF -- 'A settle that does not print `SETTLED <run id>` is a blocker:' \
   && printf '%s\n' "$D18_SEC6" | grep -qF -- '- `CLOSED`: persist `BLOCK` with code `PR_NOT_OPEN` and halt.' \
   && ! printf '%s\n' "$D18_SEC6" | grep -qF -- '`MERGED`: persist'; then
-  check "D18 a PR/MR merged under the run settles it through --autopilot-settle before a push and on resume after OPEN_PR, a merged one whose forge head differs blocks with PR_NOT_OPEN and ends only through the owner's CANCEL on the user's word or another session's release after the release window, and a closed one still blocks with PR_NOT_OPEN" PASS
+  check "D18 a PR/MR merged under the run settles it through --autopilot-settle before a push and on resume after OPEN_PR, a merged one whose forge head differs blocks with PR_NOT_OPEN and ends only through the owner's CANCEL on the user's word or another session's release after the release window, its local commits are listed only after git cat-file proves the forge head local, and a closed one still blocks with PR_NOT_OPEN" PASS
 else
   check "D18 the merged-PR settle, its resume check or the closed-PR block is missing from the skill or rules/pr-open.md" FAIL
 fi

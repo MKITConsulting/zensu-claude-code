@@ -2091,6 +2091,25 @@ if (mode === "settle-candidates") {
   }
   const renderable = value => !/[\u0000-\u001f\u007f-\u009f\u2028\u2029`]/.test(value);
   const bound = value => (value.length > 200 ? `${value.slice(0, 200)}… (elided)` : value);
+  const pointerAt = file => {
+    const read = guardedRead(file);
+    if (read.absent) return { absent: true };
+    if (!read.bytes) return { unknown: true };
+    try {
+      const pointer = JSON.parse(read.bytes.toString("utf8"));
+      return pointerValid(pointer) ? { pointer } : { unknown: true };
+    } catch (_) {
+      return { unknown: true };
+    }
+  };
+  const ownerPointerState = (ownerSessionId, runId) => {
+    const own = pointerAt(path.join(stateDir, `${OWNER_POINTER_PREFIX}${rawDigest(ownerSessionId)}.json`));
+    if (own.pointer) return own.pointer.runId === runId ? "designated" : "-";
+    if (own.unknown) return "unknown";
+    const legacy = pointerAt(path.join(stateDir, LEGACY_POINTER_NAME));
+    if (legacy.pointer) return legacy.pointer.runId === runId ? "designated" : "-";
+    return legacy.unknown ? "unknown" : "-";
+  };
   const lines = readRunInventory(stateDir, expectedProjectRoot).map(state => {
     const pending = state.stage === "BLOCKED" ? state.blocked.from : state.stage;
     const pr = state.evidence.pr;
@@ -2100,7 +2119,8 @@ if (mode === "settle-candidates") {
     const workspace = typeof state.workspaceRoot === "string" ? state.workspaceRoot : state.projectRoot;
     return [state.runId, state.stage, pending || "-", pr ? String(pr.number) : "-",
       target ? target.provider : (pr ? "unreadable" : "-"), target ? target.url : "-",
-      settled ? "settled" : "-", renderable(workspace) ? bound(workspace) : "-", workspace].join("\t");
+      settled ? "settled" : "-", renderable(workspace) ? bound(workspace) : "-", workspace,
+      state.ownerSessionId, ownerPointerState(state.ownerSessionId, state.runId)].join("\t");
   });
   process.stdout.write(lines.length ? `${lines.join("\n")}\n` : "");
   process.exit(0);

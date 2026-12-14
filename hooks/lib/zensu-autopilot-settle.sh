@@ -156,11 +156,33 @@ _zensu_settle_landed() {
 
 _zensu_settle_one() {
   local session="$1" run_id="$2" stage="$3" number="$4" provider="$5" url="$6" shown="$7" workspace="$8"
-  local probe probe_text answer forge_url state event err_file message rc release_hint tab
+  local owner="$9" pointer="${10}"
+  local probe probe_text answer forge_url state event err_file message worker_line lease_line rc release_hint tab
+  local owned anchored
   tab="$(printf '\t')"
-  release_hint="/zensu:autopilot-release cancels the run"
-  if [ "$_ZENSU_SETTLE_FOREIGN" = true ]; then
-    release_hint="/zensu:autopilot-release, run from a session in $_ZENSU_SETTLE_ROOT, cancels the run"
+  if [ "$owner" = "$session" ]; then
+    owned="its run record names this session as its owner"
+    anchored=""
+    if [ "$_ZENSU_SETTLE_FOREIGN" = true ]; then
+      owned="$owned and lies in $_ZENSU_SETTLE_ROOT"
+      anchored=" while this session is anchored in that folder"
+    fi
+    case "$pointer" in
+      (designated)
+        release_hint="$owned: once the user asks for it, this session cancels it through --autopilot-event --event CANCEL$anchored"
+        ;;
+      (unknown)
+        release_hint="$owned, but its owner pointer cannot be read safely, so no cancel acts on it yet: /zensu:doctor reports that pointer as unreadable$anchored"
+        ;;
+      (*)
+        release_hint="$owned, but no owner pointer designates it, so --autopilot-event refuses it: /zensu:autopilot-adopt repairs that pointer$anchored, and then, once the user asks for it, this session cancels it through --autopilot-event --event CANCEL"
+        ;;
+    esac
+  else
+    release_hint="/zensu:autopilot-release cancels the run"
+    if [ "$_ZENSU_SETTLE_FOREIGN" = true ]; then
+      release_hint="/zensu:autopilot-release, run from a session in $_ZENSU_SETTLE_ROOT, cancels the run"
+    fi
   fi
   if [ "$number" = "-" ]; then
     printf 'NOT SETTLED %s — it records no pull request yet, so no merge can end it; the run is left as it is.\n' "$run_id"
@@ -168,7 +190,7 @@ _zensu_settle_one() {
     return 0
   fi
   if [ "$provider" != github ] && [ "$provider" != gitlab ]; then
-    printf 'NOT SETTLED %s — the pull request it records is not a GitHub or GitLab pull request URL this verb can check; the run is left as it is.\n' "$run_id"
+    printf 'NOT SETTLED %s — the pull request it records is not a GitHub or GitLab pull request URL this verb can check, so no settle ends it; %s.\n' "$run_id" "$release_hint"
     _zensu_settle_note 8
     return 0
   fi
@@ -213,10 +235,18 @@ _zensu_settle_one() {
     _zensu_settle_in_root autopilot_settle_run "$run_id" "$event" "$_ZENSU_SETTLE_ROOT" "$session" \
       "$number" "$url" 2>"$err_file"
     rc=$?
-    message="$(sed -n 's/^\[zensu-autopilot-state\] //p' "$err_file" 2>/dev/null | tail -n 1)"
-    [ -n "$message" ] || message="$(sed -n 's/^\[zensu-tdd-phase\] //p' "$err_file" 2>/dev/null | tail -n 1)"
-    if [ "$rc" -eq 0 ]; then
+    worker_line="$(sed -n 's/^\[zensu-autopilot-state\] //p' "$err_file" 2>/dev/null \
+      | grep -v '^chain liveness unchecked:' | tail -n 1)"
+    lease_line="$(sed -n 's/^\[zensu-tdd-phase\] //p' "$err_file" 2>/dev/null | tail -n 1)"
+    if [ "$rc" -eq 1 ]; then
+      message="${lease_line:-$worker_line}"
+    else
+      message="${worker_line:-$lease_line}"
+    fi
+    if [ "$rc" -eq 0 ] || [ -z "$message" ]; then
       cat "$err_file" >&2 2>/dev/null
+    else
+      grep -vxF -e "[zensu-autopilot-state] $message" -e "[zensu-tdd-phase] $message" "$err_file" >&2 2>/dev/null
     fi
     rm -f -- "$err_file"
   else
@@ -252,8 +282,8 @@ _zensu_settle_one() {
 autopilot_settle_cli() {
   local caller="$1" session="$2" run_filter="$3" requested_root="$4"
   local listing rc=0 found=false pending_count=0
-  local -a ids=() stages=() numbers=() providers=() urls=() settled=() shown_paths=() workspaces=()
-  local id stage pending number provider url mark shown workspace index
+  local -a ids=() stages=() numbers=() providers=() urls=() settled=() shown_paths=() workspaces=() owners=() pointers=()
+  local id stage pending number provider url mark shown workspace owner pointer index
   _ZENSU_SETTLE_WORST=0
   if [ -n "$run_filter" ] && ! autopilot_run_id_ok "$run_filter"; then
     printf 'zensu-log.sh --autopilot-settle: --run needs a run id, not %s\n' "$run_filter" >&2
@@ -265,10 +295,11 @@ autopilot_settle_cli() {
     printf 'zensu-log.sh --autopilot-settle: the Autopilot run state in %s could not be read safely (exit %s); /zensu:doctor names the cause\n' "$_ZENSU_SETTLE_ROOT" "$rc" >&2
     return 2
   fi
-  while IFS="$(printf '\t')" read -r id stage pending number provider url mark shown workspace; do
+  while IFS="$(printf '\t')" read -r id stage pending number provider url mark shown workspace owner pointer; do
     [ -n "$id" ] || continue
     ids+=("$id"); stages+=("$stage"); numbers+=("$number"); providers+=("$provider")
-    urls+=("$url"); settled+=("$mark"); shown_paths+=("$shown"); workspaces+=("$workspace")
+    urls+=("$url"); settled+=("$mark"); shown_paths+=("$shown"); workspaces+=("$workspace"); owners+=("$owner")
+    pointers+=("$pointer")
   done <<EOF
 $listing
 EOF
@@ -295,7 +326,7 @@ EOF
       *)
         pending_count=$((pending_count + 1))
         _zensu_settle_one "$session" "$id" "$stage" "${numbers[$index]}" "${providers[$index]}" \
-          "${urls[$index]}" "${shown_paths[$index]}" "${workspaces[$index]}"
+          "${urls[$index]}" "${shown_paths[$index]}" "${workspaces[$index]}" "${owners[$index]}" "${pointers[$index]}"
         ;;
     esac
     index=$((index + 1))
