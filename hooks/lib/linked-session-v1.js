@@ -383,13 +383,13 @@ function resolveVerdict(input, detail) {
   if (own.state === 'missing' || own.state === 'unreadable') return verdict(KINDS.UNRESOLVED, REASONS.OWN_RECORD_UNREADABLE);
   if (own.state !== 'read') return verdict(KINDS.NONE, REASONS.OWN_RECORD_REFUSED);
   if (own.record.sessionId !== hostSession) return verdict(KINDS.NONE, REASONS.OWN_RECORD_MISMATCH);
-  const ownCli = own.record.cliSessionId;
-  if (ownCli !== undefined && ownCli !== null && ownCli !== sessionId) {
-    return verdict(KINDS.NONE, REASONS.CLI_SESSION_MISMATCH);
-  }
   const spawnedFrom = own.record.spawnedFrom;
   if (!spawnedFrom || typeof spawnedFrom !== 'object' || Array.isArray(spawnedFrom)) {
     return verdict(KINDS.NONE, REASONS.NOT_LINKED);
+  }
+  const ownCli = own.record.cliSessionId;
+  if (ownCli !== undefined && ownCli !== null && ownCli !== sessionId) {
+    return verdict(KINDS.UNRESOLVED, REASONS.CLI_SESSION_MISMATCH);
   }
   const parentSession = spawnedFrom.sessionId;
   if (typeof parentSession !== 'string' || !HOST_SESSION_RE.test(parentSession) || parentSession === hostSession) {

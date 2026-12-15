@@ -43,8 +43,10 @@ inherited is the snapshot, and the end of the row names it whenever the live ans
 - **⚠️ … is in the same repository, but this session settled its lineage as none on an earlier
   prompt and keeps that answer, so it inherits nothing, while a session started from now on
   resolves its parent** → the hooks answered `none` before the record could be found, for example
-  under a plugin release that did not search this store yet. While this session has no route of
-  its own, the row names
+  under a plugin release that did not search this store yet, or while the record still named
+  another Claude Code session: a plugin release that did not retry that mismatch kept it as `none`
+  at once, and the one retry keeps it when the record still names that session. While this session
+  has no route of its own, the row names
   **/zensu:delivery-route --build records the workflow route for this session**; say so, and leave
   the choice to the user.
   - **✅ … keeps that answer, so it inherits nothing, while a session started from now on resolves
@@ -110,13 +112,27 @@ inherited is the snapshot, and the end of the row names it whenever the live ans
   copy is its own cannot be told, so a resolution made now inherits nothing. Name both stores the
   row lists; the user
   removes the stale copy or sets `ZENSU_CCD_STORE` to the store that is current.
-- **⚠️ … own desktop record … could not be read (own-record-unreadable)**, **was refused
-  (own-record-refused)**, **names another desktop session (own-record-mismatch)**, **names
-  another Claude Code session than this one (cli-session-mismatch)** or **names its starting
-  session in a form this plugin does not accept (malformed-parent)** → the record was found and
-  the lineage stops at it. A record the desktop has not yet updated for a new session id answers
-  `cli-session-mismatch` until it does. Relay the reason; nothing in the plugin repairs a desktop
-  record.
+- **⚠️ … own desktop record … was refused (own-record-refused)**, **names another desktop session
+  (own-record-mismatch)** or **names its starting session in a form this plugin does not accept
+  (malformed-parent)** → the record was found and the lineage stops at it. Relay the reason;
+  nothing in the plugin repairs a desktop record.
+- **⚠️ … own desktop record … could not be read (own-record-unreadable)** → the search found the
+  record, but the read did not get it, as when it vanished or changed while it was read. Until
+  the hooks keep an answer for this session they look once more on a later prompt, and they keep
+  none when the record still cannot be read then. Relay the reason. While the row ends by saying
+  the hooks have not settled this lineage yet or look once more on a later one, nothing is to do;
+  once it says this session keeps an answer, §"What the hooks kept" says what applies, its remedy
+  included.
+- **⚠️ … own desktop record … names another Claude Code session than this one
+  (cli-session-mismatch)** → the record names its starting session and still names the Claude Code
+  session that ran before this one, as it does for a moment after Claude Desktop continues a
+  session under a new session id. Until the hooks keep an answer for this session they look once
+  more on a later prompt, by which time the desktop has normally recorded the new id. The lineage
+  then resolves as it does for any session, and the session inherits the parent's `build` route
+  only under the conditions at the top of this file; a record that still names another session
+  then is kept as none. Relay the reason. While the row ends by saying the hooks have not settled
+  this lineage yet or look once more on a later one, nothing is to do; once it says this session
+  keeps an answer, §"What the hooks kept" says what applies, its remedy included.
 - **⚠️ started from `<session>`, whose desktop record is not readable beside this session's own
   (parent-record-unavailable)** or **names no Claude Code session id (parent-session-unknown)**
   → the parent's record is missing, private to another account or incomplete, so a resolution made
@@ -148,10 +164,13 @@ answer suggests:
   and then either that /zensu:delivery-route --build records the workflow route for this session,
   or, when this session's own marker or `hooks.defaultDeliveryRoute` decides its route,
   **the route this session has, …, decides instead**;
-- **the hooks found no readable record on an earlier prompt and look once more on a later one,
-  then keep that answer** → the hooks have one more look left; nothing to do;
+- **the hooks could not settle this lineage on an earlier prompt, because this session's own
+  desktop record was missing, unreadable or still named another Claude Code session, and they
+  look once more on a later one, then keep that answer** → the hooks have one more look left;
+  nothing to do;
 - **the hooks have not settled this lineage yet** → they look once more on a later prompt when
-  their first answer finds no readable record, then keep that answer;
+  their first answer finds the own record missing or unreadable, or still naming another Claude
+  Code session, then keep that answer;
 - **the hooks also kept an inherited build route for this session although they kept no linked lineage answer**
   → an inherited-route snapshot without the linked answer that belongs beside it, which an
   interrupted settle can leave behind. The row goes on with what the snapshot does now:

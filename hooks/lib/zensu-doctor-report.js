@@ -2168,8 +2168,9 @@ function linkedKeptClause(resolver, v, cached, inherited, route) {
       + (nothing ? ', so it inherits nothing' + (LINKED_OWN_ROUTE_RE.test(route) ? '; ' + linkedOwnRoute(route)
         : ', and ' + LINKED_ROUTE_REMEDY) : '');
   } else if (cached === 'unresolved') {
-    text = '; the hooks found no readable record on an earlier prompt and look once more on a later one, then keep '
-      + 'that answer';
+    text = '; the hooks could not settle this lineage on an earlier prompt, because this session\'s own desktop record '
+      + 'was missing, unreadable or still named another Claude Code session, and they look once more on a later one, '
+      + 'then keep that answer';
   } else if (cached === 'absent' && v.kind === K.UNRESOLVED) {
     text = '; the hooks have not settled this lineage yet, and on an answer like this one they look once more on a '
       + 'later prompt, then keep that answer';

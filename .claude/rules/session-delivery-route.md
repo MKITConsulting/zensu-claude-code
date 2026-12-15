@@ -245,7 +245,8 @@ one real `git rev-parse --git-common-dir`.
 **One answer per session.** `zensu_linked_session_resolve` in `hooks/lib/zensu-linked-session.sh`
 runs the module and keeps the answer in `linked-session-<key>.json`
 (`{"state":"linked"|"none"|"unresolved"}`). `linked` and `none` are final. `unresolved`, an own
-record that is missing or unreadable, is retried once and then written as `none`. A session without
+record that is missing or unreadable or whose `cliSessionId` still names another Claude Code
+session (`cli-session-mismatch`), is retried once and then written as `none`. A session without
 `CLAUDE_CODE_HOST_SESSION_ID`, without a payload session id or without node answers `none` with no
 process and no file, and so does one whose `.zensu/state` cannot be written:
 `_zensu_linked_session_cache_writable` creates the directory as the marker writer does and requires
@@ -307,9 +308,11 @@ is named with what the session inherited then (`build`, nothing, or a missing ch
 that reads `build` beside a kept answer that is not `linked` is a warning of its own while the
 field reads `build (inherited from parent session)` or could not be read, and is named as set
 aside by the session's own marker once the field reads anything else; and a kept `none` says the
-session inherits nothing only while the snapshot reads `none` or is set aside. An unreadable own
-record promises another look only while the hooks have not kept an answer, and a kept answer or
-snapshot the probe could not read is a missing check. The row's operator account is
+session inherits nothing only while the snapshot reads `none` or is set aside. A live answer of the
+kind `unresolved` (an own record that is missing, unreadable or still names another Claude Code
+session) promises another look only while the hooks have not kept an answer, a kept `unresolved`
+names those three causes, and a kept answer or snapshot the probe could not read is a missing
+check. The row's operator account is
 `skills/doctor/references/linked-session.md`.
 
 **The brief note.** Both ask-hooks resolve the lineage: the reminder on a typed, slash-with-arguments
@@ -712,6 +715,14 @@ The `fork` turn and the code condition in the lead are `patch` as well: the turn
 new value of the line's sixth field, which only `zensu-linked-session.sh` reads, comparing it with
 `first`, so no kind, reason, field or marker changes, and the lead stays advisory
 `additionalContext`.
+Retrying a CLI session mismatch is `patch` as well: the reason `cli-session-mismatch` moves from
+the kind `none` to the kind `unresolved`, which `zensu-linked-session.sh` already keeps, retries
+once and then writes as `none`, so no kind, reason, field or marker is added and the wrapper is
+unchanged. An older runtime of the same lineage keeps such a mismatch as `none` at once, which is
+the behavior from before this change. The doctor's row arm keys on the reason as before, and its
+kept-answer clause for `unresolved` names the new cause. The resolver reads `spawnedFrom` before
+the `cliSessionId`, which gives a record that names no starting session the existing answer
+`none` (`not-linked`) at once, whatever Claude Code session it names.
 
 ## Known bounds
 
@@ -905,7 +916,13 @@ new value of the line's sixth field, which only `zensu-linked-session.sh` reads,
   lineage on its first prompt under the new runtime. It gets no brief note, because its
   `completedTurns` is set, but it can start inheriting `build` mid-session, which the field discloses.
 - A new CLI session id under the same desktop session resolves again under the new key. It gets no
-  note, but it inherits from the parent's CURRENT markers rather than the snapshot the old key took,
-  and a desktop that has not yet written the new `cliSessionId` answers `cli-session-mismatch`, a
-  final `none`. None of the 525 linked records on this machine carried `priorCliSessionIds` on
-  2026-10-18.
+  note, but it inherits from the parent's CURRENT markers rather than the snapshot the old key took.
+  Claude Desktop writes the new `cliSessionId`, and moves the old one to `priorCliSessionIds`, only
+  after the first prompt's hooks ran: measured on 2026-12-05, the reminder kept its answer for the
+  new key at 22:39:25.104Z and the desktop recorded the change at 22:39:25.350Z. That first prompt
+  therefore answers `unresolved` (`cli-session-mismatch`), keeps no final answer and reads its
+  field without the inherited rank, and the next prompt resolves again and inherits (L79, L80). A
+  record that still names another Claude Code session on that retry is kept as `none` (L81). A
+  record that names no starting session answers `none` (`not-linked`) before its `cliSessionId`
+  is compared, so a session no other session started settles on that first prompt and pays no
+  retry (L82).

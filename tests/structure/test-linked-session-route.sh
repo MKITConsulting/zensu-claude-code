@@ -965,9 +965,10 @@ register() {
 }
 desk_record() {
   "$REAL_NODE" -e '
-    const [file, host, cli, parent, turns, fork, source] = process.argv.slice(1);
+    const [file, host, cli, parent, turns, fork, source, prior] = process.argv.slice(1);
     const record = { sessionId: host, title: "fixture" };
     if (cli) record.cliSessionId = cli;
+    if (prior) record.priorCliSessionIds = JSON.parse(prior);
     if (parent) record.spawnedFrom = { sessionId: parent, taskId: "task_fixture", title: "fixture", sideSession: false, name: "fixture" };
     if (parent && fork) {
       record.forkedFromSessionId = source ? JSON.parse(source) : parent;
@@ -977,7 +978,7 @@ desk_record() {
     if (turns === "null") record.completedTurns = null;
     else if (turns) record.completedTurns = Number(turns);
     require("fs").writeFileSync(file, JSON.stringify(record));
-  ' "$DESK/$1.json" "$1" "$2" "$3" "${4:-}" "${5:-}" "${6:-}"
+  ' "$DESK/$1.json" "$1" "$2" "$3" "${4:-}" "${5:-}" "${6:-}" "${7:-}"
 }
 session() {
   next_id; CLI="$ID"; HOST="local_$ID"
@@ -1204,9 +1205,6 @@ fault_case not-linked "$OUT_UNLINKED" "$(linked_state "$WT" "$CLI")"
 : > "$TRACE"
 remind "$WT" "$CLI" "$HOST" "add a function to foo.js" >/dev/null
 UNLINKED_RUNS="$(resolver_runs)"
-session "$WT" "$P_HOST" --no-record
-desk_record "$HOST" "$(printf '%08x-0000-4000-8000-%012x' 4093 4093)" "$P_HOST"
-fault_case cli-mismatch "$(remind "$WT" "$CLI" "$HOST" "add a function to foo.js")" "$(linked_state "$WT" "$CLI")"
 session "$WT" "$P_HOST"
 fault_case malformed-host "$(remind "$WT" "$CLI" "local_NOT-A-UUID" "add a function to foo.js")" "$(linked_state "$WT" "$CLI")"
 session "$WT" "$P_HOST"
@@ -1613,6 +1611,66 @@ done
 [ -z "$L78_BAD" ] \
   && check "L78 a forkedFromSessionId that names the session itself, is malformed, is a number or is null keeps the first-turn brief note while userFork is not true" PASS \
   || check "L78 not a fork source:$L78_BAD" FAIL
+echo "== A new Claude Code session id under the same desktop session: a record that still names the previous one is retried once =="
+session "$WT" "$P_HOST" --no-record; RO_CLI="$CLI"; RO_HOST="$HOST"
+next_id; RO_PRIOR="$ID"
+desk_record "$RO_HOST" "$RO_PRIOR" "$P_HOST" 4
+RO_LINE="$(CLAUDE_CODE_HOST_SESSION_ID="$RO_HOST" CLAUDE_CODE_ACCOUNT_UUID="$ACCT" CLAUDE_CODE_ORGANIZATION_UUID="$ORG" \
+  ZENSU_LINKED_SESSION_ID="$RO_CLI" ZENSU_LINKED_PROJECT_ROOT="$WT" "$REAL_NODE" "$RESOLVER" 2>/dev/null)"
+: > "$TRACE"
+RO_FIRST="$(remind "$WT" "$RO_CLI" "$RO_HOST" "add a function to foo.js")"
+RO_FIRST_RUNS="$(resolver_runs)"
+RO_FIRST_LINKED="$(linked_state "$WT" "$RO_CLI")"
+RO_FIRST_INHERITED="$(inherited_state "$WT" "$RO_CLI")"
+{ [ "$RO_LINE" = "$(printf 'unresolved\tcli-session-mismatch\t-\t-\t-\t-')" ] && [ "$RO_FIRST_RUNS" = 1 ] \
+  && [ "$RO_FIRST_LINKED" = unresolved ] && [ "$RO_FIRST_INHERITED" = none ] \
+  && [ "$(last_field "$RO_FIRST")" = "$ASK" ] && [ "$(lead_count "$RO_FIRST")" = 0 ]; } \
+  && check "L79 an own desktop record that still names the previous Claude Code session answers unresolved (cli-session-mismatch), so the first prompt under the new id keeps no final answer, inherits nothing yet and carries no brief note" PASS \
+  || check "L79 stale record (line='$(printf '%s' "$RO_LINE" | tr '\t' ' ')' runs=$RO_FIRST_RUNS linked=$RO_FIRST_LINKED inherited=$RO_FIRST_INHERITED field='$(last_field "$RO_FIRST")' lead=$(lead_count "$RO_FIRST"))" FAIL
+desk_record "$RO_HOST" "$RO_CLI" "$P_HOST" 4 "" "" "[\"$RO_PRIOR\"]"
+: > "$TRACE"
+RO_NEXT="$(remind "$WT" "$RO_CLI" "$RO_HOST" "add a function to foo.js")"
+RO_NEXT_RUNS="$(resolver_runs)"
+: > "$TRACE"
+RO_LAST="$(remind "$WT" "$RO_CLI" "$RO_HOST" "add a function to foo.js")"
+RO_LAST_RUNS="$(resolver_runs)"
+{ [ "$RO_NEXT_RUNS" = 1 ] && [ "$RO_LAST_RUNS" = 0 ] && [ "$(linked_state "$WT" "$RO_CLI")" = linked ] \
+  && [ "$(inherited_state "$WT" "$RO_CLI")" = build ] && [ "$(last_field "$RO_NEXT")" = "$INHERITED" ] \
+  && [ "$(last_field "$RO_LAST")" = "$INHERITED" ] && [ "$(lead_count "$RO_NEXT")$(lead_count "$RO_LAST")" = 00 ]; } \
+  && check "L80 once the desktop records the new id and moves the previous one to priorCliSessionIds, the next prompt resolves the lineage with one resolver process, inherits build from a parent that recorded it and carries no brief note, and the prompt after it starts no resolver" PASS \
+  || check "L80 rollover retry (runs=$RO_NEXT_RUNS/$RO_LAST_RUNS linked=$(linked_state "$WT" "$RO_CLI") inherited=$(inherited_state "$WT" "$RO_CLI") field='$(last_field "$RO_NEXT")' lead=$(lead_count "$RO_NEXT")$(lead_count "$RO_LAST"))" FAIL
+session "$WT" "$P_HOST" --no-record; PM_CLI="$CLI"; PM_HOST="$HOST"
+next_id
+desk_record "$PM_HOST" "$ID" "$P_HOST" 4
+PM_FIRST="$(remind "$WT" "$PM_CLI" "$PM_HOST" "add a function to foo.js")"
+PM_FIRST_LINKED="$(linked_state "$WT" "$PM_CLI")"
+PM_NEXT="$(remind "$WT" "$PM_CLI" "$PM_HOST" "add a function to foo.js")"
+: > "$TRACE"
+PM_LAST="$(remind "$WT" "$PM_CLI" "$PM_HOST" "add a function to foo.js")"
+PM_LAST_RUNS="$(resolver_runs)"
+{ [ "$PM_FIRST_LINKED" = unresolved ] && [ "$(linked_state "$WT" "$PM_CLI")" = none ] \
+  && [ "$(inherited_state "$WT" "$PM_CLI")" = none ] && [ "$PM_LAST_RUNS" = 0 ] \
+  && [ "$(last_field "$PM_NEXT")" = "$ASK" ] && [ "$(last_field "$PM_LAST")" = "$ASK" ] \
+  && [ "$(lead_count "$PM_FIRST")$(lead_count "$PM_NEXT")$(lead_count "$PM_LAST")" = 000 ]; } \
+  && check "L81 a record that still names another Claude Code session on the retry settles the lineage as none, inherits nothing and carries no brief note, and the prompt after it starts no resolver" PASS \
+  || check "L81 persistent mismatch (first=$PM_FIRST_LINKED linked=$(linked_state "$WT" "$PM_CLI") inherited=$(inherited_state "$WT" "$PM_CLI") runs=$PM_LAST_RUNS field='$(last_field "$PM_NEXT")' lead=$(lead_count "$PM_FIRST")$(lead_count "$PM_NEXT")$(lead_count "$PM_LAST"))" FAIL
+session "$WT" "" --no-record; UO_CLI="$CLI"; UO_HOST="$HOST"
+next_id
+desk_record "$UO_HOST" "$ID" ""
+UO_LINE="$(CLAUDE_CODE_HOST_SESSION_ID="$UO_HOST" CLAUDE_CODE_ACCOUNT_UUID="$ACCT" CLAUDE_CODE_ORGANIZATION_UUID="$ORG" \
+  ZENSU_LINKED_SESSION_ID="$UO_CLI" ZENSU_LINKED_PROJECT_ROOT="$WT" "$REAL_NODE" "$RESOLVER" 2>/dev/null)"
+: > "$TRACE"
+UO_FIRST="$(remind "$WT" "$UO_CLI" "$UO_HOST" "add a function to foo.js")"
+UO_FIRST_RUNS="$(resolver_runs)"
+: > "$TRACE"
+UO_NEXT="$(remind "$WT" "$UO_CLI" "$UO_HOST" "add a function to foo.js")"
+UO_NEXT_RUNS="$(resolver_runs)"
+{ [ "$UO_LINE" = "$(printf 'none\tnot-linked\t-\t-\t-\t-')" ] && [ "$UO_FIRST_RUNS" = 1 ] && [ "$UO_NEXT_RUNS" = 0 ] \
+  && [ "$(linked_state "$WT" "$UO_CLI")" = none ] && [ "$(inherited_state "$WT" "$UO_CLI")" = none ] \
+  && [ "$(last_field "$UO_FIRST")" = "$ASK" ] && [ "$(last_field "$UO_NEXT")" = "$ASK" ] \
+  && [ "$(lead_count "$UO_FIRST")$(lead_count "$UO_NEXT")" = 00 ]; } \
+  && check "L82 an own desktop record that names no starting session answers none (not-linked) whichever Claude Code session it still names, so a session no other session started settles on its first prompt under a new id and starts no resolver on the next" PASS \
+  || check "L82 unlinked stale record (line='$(printf '%s' "$UO_LINE" | tr '\t' ' ')' runs=$UO_FIRST_RUNS/$UO_NEXT_RUNS linked=$(linked_state "$WT" "$UO_CLI") inherited=$(inherited_state "$WT" "$UO_CLI") field='$(last_field "$UO_FIRST")' lead=$(lead_count "$UO_FIRST")$(lead_count "$UO_NEXT"))" FAIL
 
 echo "== The /zensu:doctor linked session row =="
 linked_row() {
@@ -1751,7 +1809,11 @@ arm mismatch "$MM_ROW" '⚠️' '(own-record-mismatch)'
 session "$WT" "$DP_HOST" --no-record; CM_CLI="$CLI"; CM_HOST="$HOST"
 desk_record "$CM_HOST" "$(printf '%08x-0000-4000-8000-%012x' 4092 4092)" "$DP_HOST"
 CM_ROW="$(linked_row "$CM_CLI" "$CM_HOST" absent "$HOME")"
-arm cli-mismatch "$CM_ROW" '⚠️' '(cli-session-mismatch)'
+arm cli-mismatch "$CM_ROW" '⚠️' '(cli-session-mismatch)' 'the hooks have not settled this lineage yet'
+CU_ROW="$(linked_row "$CM_CLI" "$CM_HOST" unresolved "$HOME")"
+arm cli-mismatch-unsettled "$CU_ROW" '⚠️' '(cli-session-mismatch)' \
+  'the hooks could not settle this lineage on an earlier prompt' 'still named another Claude Code session' \
+  'look once more on a later one'
 session "$WT" "local_NOT-A-UUID"; MP_CLI="$CLI"; MP_HOST="$HOST"
 MP_ROW="$(linked_row "$MP_CLI" "$MP_HOST" absent "$HOME")"
 arm malformed-parent "$MP_ROW" '⚠️' '(malformed-parent)'
@@ -1936,13 +1998,14 @@ L57_OUT="$("$REAL_NODE" -e '
 
 LINKED_REF="$PLUGIN_DIR/skills/doctor/references/linked-session.md"
 LINKED_ROWS="$(printf '%s\n' "$DR_ROW" "$DN_ROW" "$DU_ROW" "$DL_ROW" "$DM_ROW" "$DMA_ROW" "$DS_ROW" "$DZ_ROW" "$DY_ROW" "$DA_ROW" "$DF_ROW" \
-  "$NH_ROW" "$NA_ROW" "$NI_ROW" "$UR_ROW" "$RF_ROW" "$MM_ROW" "$CM_ROW" "$MP_ROW" "$PR_ROW" "$PU_ROW" "$RU_ROW" "$PX_ROW" \
+  "$NH_ROW" "$NA_ROW" "$NI_ROW" "$UR_ROW" "$RF_ROW" "$MM_ROW" "$CM_ROW" "$CU_ROW" "$MP_ROW" "$PR_ROW" "$PU_ROW" "$RU_ROW" "$PX_ROW" \
   "$PG_ROW" "$FC_ROW" "$UG_ROW" "$RS_ROW" "$FO_ROW" "$IB_ROW" "$IN_ROW" "$IU_ROW" "$CJ_ROW" "$UL_ROW" "$UN_ROW" "$UU_ROW" \
   "$GB_ROW" "$GN_ROW" "$GU_ROW" "$AB_ROW" "$AU_ROW" "$SB_ROW" "$SA_ROW" "$NX_ROW" \
   "$SR_ROW" "$SO_ROW" "$OM_ROW" "$OD_ROW" "$OS_ROW")"
 L58_BAD=""
 for phrase in 'linked session: started from' 'whose project root' 'is in the same repository' 'is in another repository' \
   'could not be compared with this session' 'keeps that answer' 'look once more on a later one' \
+  'the hooks could not settle this lineage on an earlier prompt' 'still named another Claude Code session' \
   'the hooks have not settled this lineage yet' 'inherited the build route that session had recorded' \
   'nothing was inherited when this session settled its lineage' 'whether this session inherited a route could not be read' \
   'the answer the hooks kept for this session could not be read' \

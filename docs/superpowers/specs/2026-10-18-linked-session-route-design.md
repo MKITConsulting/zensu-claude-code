@@ -72,7 +72,7 @@ Not for:
 | AC-003 | The linked session's own marker outranks the inherited route, and `/zensu:delivery-route --auto` there releases it. | New suite; `test-delivery-route.sh` |
 | AC-004 | On the brief prompt the reminder states that the prompt is another session's brief, and a route preference inside it decides nothing in either direction. | New suite (text); live cases 2 and 3 |
 | AC-005 | A session that is not linked, and every later prompt of a linked session, carries no brief note. | New suite |
-| AC-006 | Resolving the lineage starts one `node` process on the session's first ask-hook run (one more only when the own record was missing or unreadable there), and its own work costs at most 150 ms at p95 in-process; a resolved session starts no process for it on any later prompt, and a session outside the desktop app starts none at all. | New suite (spawn trace); recon R4 |
+| AC-006 | Resolving the lineage starts one `node` process on the session's first ask-hook run (one more only when the own record was missing or unreadable there, or still named another Claude Code session), and its own work costs at most 150 ms at p95 in-process; a resolved session starts no process for it on any later prompt, and a session outside the desktop app starts none at all. | New suite (spawn trace); recon R4 |
 | AC-007 | `/zensu:delivery-route --status` and the `/zensu:doctor` session row name the inherited source. | New suite |
 
 FR-007, a post-release measurement rather than an acceptance criterion, because no tree before the release can show
@@ -158,7 +158,8 @@ The abort condition, a failed R1 or R2, did not occur. Its fallback, a scan of t
   the parent does, and a refused store directory skips that candidate. The check reads no access-control
   list, and it never judges the parent's project root (chain 4 review, R1-F1). Faults on the own side answer `none`,
   which is final, except a missing
-  or unreadable own record, which answers `unresolved` and is retried once. Faults on the parent's side answer
+  or unreadable own record and a `cliSessionId` that names another Claude Code session in a record that names its
+  starting session (D17), which answer `unresolved` and are retried once. Faults on the parent's side answer
   `linked` without a parent root: the session is still linked, so the brief note applies, and nothing is inherited.
 - **D4 — Parent root: the parent's Session Control record (default).** The parent key is `sessionKey` of the parent's
   `cliSessionId`, computed by `hooks/lib/session-control-core-v1.js`, and the root is the `project_root` field of
@@ -182,6 +183,18 @@ The abort condition, a failed R1 or R2, did not occur. Its fallback, a scan of t
   record has to be parsed for the `sessionId` binding anyway, and the resolution runs once per session. The parent's
   markers are read in bash through `zensu_delivery_route_marker_state` and `zensu_inherited_route_state`, so each
   marker format keeps exactly one reader.
+- **D17 — A record that still names the previous Claude Code session is retried (added 2026-12-06).** When
+  Claude Desktop continues a session in a new transcript, the Claude Code session id changes under the same
+  desktop id, and the desktop writes the new `cliSessionId`, moving the old one to `priorCliSessionIds`, only
+  after the first prompt's hooks ran. Measured on 2026-12-05 in one linked session: the reminder kept its answer
+  for the new key at 22:39:25.104Z, and the desktop's `priorCliSessionLeftAt` for the old id reads
+  22:39:25.350Z. A mismatch therefore answers `unresolved` with the reason `cli-session-mismatch`, which D8
+  retries once, rather than a final `none`, which kept the new key from ever inheriting. It never answers
+  `linked`: a record that still names another Claude Code session on the retry does not describe this one, and
+  the retry keeps it as `none`. The resolver reads `spawnedFrom` before it compares the `cliSessionId`: a record
+  that names no starting session answers `none` (`not-linked`) whatever Claude Code session it names, because a
+  new id does not change whether another session started this one, so a session no other session started pays no
+  retry (review round 1, R1-F2).
 
 ### Step 2 — Inherited route and the ladder
 
@@ -346,9 +359,12 @@ The result, case by case:
 - **This adds a cross-session read to a hook.** On the first prompt the hook reads two desktop records, one Session
   Control record and one or two markers of another session, read-only, and keeps nothing but the two one-line markers
   of D9. Nothing leaves the machine. `docs/configuration.md` names the read.
-- **A record that is written late reads as `unresolved`.** R2 found no lag, and the resolver retries once anyway, on
-  the next ask-hook run, for the inheritance alone and never for the brief note, because a later prompt is the user's
-  own. A record still missing then is given up as `none`.
+- **A record that is written late reads as `unresolved`.** R2 found no lag for a new session's own record, while a
+  record that still names the previous Claude Code session after a new session id lagged by at least 246 ms in the
+  one session measured (D17). The
+  resolver retries once, on the next ask-hook run, for the inheritance alone and never for the brief note, because a
+  later prompt is the user's own. A record still missing, or still naming another Claude Code session, then is given
+  up as `none`. The first prompt under a new session id reads its field without the inherited rank.
 - **A brief that is a bare slash command** is skipped by the reminder like every bare slash command, so the lineage
   resolves on the next typed prompt. That prompt carries no brief note when the slash command's turn completed, which
   raises `completedTurns`; when that turn ended in an error, the user's own next prompt still carries the note, and for
