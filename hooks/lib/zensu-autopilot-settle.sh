@@ -281,7 +281,7 @@ _zensu_settle_one() {
 
 autopilot_settle_cli() {
   local caller="$1" session="$2" run_filter="$3" requested_root="$4"
-  local listing rc=0 found=false pending_count=0
+  local listing rc=0 found=false pending_count=0 doctor_hint
   local -a ids=() stages=() numbers=() providers=() urls=() settled=() shown_paths=() workspaces=() owners=() pointers=()
   local id stage pending number provider url mark shown workspace owner pointer index
   _ZENSU_SETTLE_WORST=0
@@ -292,7 +292,11 @@ autopilot_settle_cli() {
   _zensu_settle_target "$caller" "$requested_root" || return $?
   listing="$(_zensu_settle_in_root autopilot_settle_candidates "$_ZENSU_SETTLE_ROOT")" || rc=$?
   if [ "$rc" -ne 0 ]; then
-    printf 'zensu-log.sh --autopilot-settle: the Autopilot run state in %s could not be read safely (exit %s); /zensu:doctor names the cause\n' "$_ZENSU_SETTLE_ROOT" "$rc" >&2
+    doctor_hint="/zensu:doctor names the cause"
+    if [ "$_ZENSU_SETTLE_FOREIGN" = true ]; then
+      doctor_hint="/zensu:doctor, run from a session in that folder, names the cause"
+    fi
+    printf 'zensu-log.sh --autopilot-settle: the Autopilot run state in %s could not be read safely (exit %s); %s\n' "$_ZENSU_SETTLE_ROOT" "$rc" "$doctor_hint" >&2
     return 2
   fi
   while IFS="$(printf '\t')" read -r id stage pending number provider url mark shown workspace owner pointer; do

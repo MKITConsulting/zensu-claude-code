@@ -48,7 +48,10 @@ again, which the forge refuses for a branch that has a PR/MR. Instead:
      (`git -C "$REPO" log --oneline <head_sha>..HEAD`) and every commit it carries that HEAD does
      not reach (`git -C "$REPO" log --oneline HEAD..<head_sha>`). When it fails, this checkout never
      received that commit: report that the PR/MR carries commits this checkout lacks and name `head_sha`,
-     with no `git log` over it. Only a cancel ends the run: this session persists `CANCEL`, with
+     with no `git log` over it, and list every local commit no remote-tracking branch reaches
+     (`git -C "$REPO" log --oneline HEAD --not --remotes`), naming that base. The gated head is no
+     base here: it is HEAD itself, so a log from it lists nothing.
+     Only a cancel ends the run: this session persists `CANCEL`, with
      the empty payload, only once the user explicitly asks for it, because
      `/zensu:autopilot-release` refuses the session that owns the run; another session can run
      that verb once this one has been quiet for the release window. For every other answer of
@@ -115,14 +118,20 @@ first; read it at the stage the chain returns to.
 - `MERGED`: the run's work is in the base branch. Push nothing, and run
   `CLAUDE_PLUGIN_DATA="…" bash "$LOG" --autopilot-settle --run "$RUN_ID"`. The verb asks the forge
   again and ends the run as `CANCELLED` under the event id `pr-merged-<sha256 of the run id>`.
-  Then stop and report the settle line and every local commit the PR/MR does not carry
-  (`git -C "$REPO" log --oneline <PR head>..HEAD`). `<PR head>` is the `head_sha` that
-  `bash "$VCS" --diff-refs --provider "$PROVIDER" <n>` prints for the merged PR/MR (GitLab also
-  takes `--repo-id` with the `repo=` value of `$DETECT`), or the `headSha` of `evidence.pr` when
-  that lookup fails, and the report names which of the two it used. List the commits only once
-  `git -C "$REPO" cat-file -e "<PR head>^{commit}"` has proved it a local commit; when that check
-  fails, name `<PR head>` and report that the PR/MR carries commits this checkout lacks instead.
-  Those commits need a new PR/MR, which a new run or the user opens, never this branch.
+  Then stop and report the settle line and the local commits the PR/MR does not carry. `<PR head>`
+  is the `head_sha` that `bash "$VCS" --diff-refs --provider "$PROVIDER" <n>` prints for the
+  merged PR/MR (GitLab also takes `--repo-id` with the `repo=` value of `$DETECT`), or the
+  `headSha` of `evidence.pr` when that lookup fails, and the report names which of the two it
+  used. First prove it a local commit with `git -C "$REPO" cat-file -e "<PR head>^{commit}"`.
+  When that succeeds, list every local commit the PR/MR does not carry
+  (`git -C "$REPO" log --oneline <PR head>..HEAD`). When it fails, report that the PR/MR carries
+  commits this checkout lacks and name `<PR head>`, with no `git log` over it, and list the local
+  commits from a base this checkout holds instead: the `headSha` of `evidence.pr`, the run's last
+  recorded push, once the same `cat-file -e` proves it a local commit
+  (`git -C "$REPO" log --oneline <recorded head>..HEAD`), else every local commit no
+  remote-tracking branch reaches (`git -C "$REPO" log --oneline HEAD --not --remotes`); the report
+  names the base it used. The local commits it lists need a new PR/MR, which a new run or the user
+  opens, never this branch.
   A settle that does not print `SETTLED <run id>` is a blocker: halt and report its line and exit
   code.
 - `CLOSED`: persist `BLOCK` with code `PR_NOT_OPEN` and halt.

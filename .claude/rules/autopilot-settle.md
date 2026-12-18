@@ -81,7 +81,10 @@ root.
 
 **Output.** One line per run: `SETTLED`, `NOT SETTLED` with the reason, or `NOTHING TO SETTLE`.
 The exit status is the most severe outcome, ranked 2, 5, 4, 8, 7, 3, 1, 0 (`_zensu_settle_rank`);
-`skills/autopilot-settle/SKILL.md` names each code. A recorded working tree reaches a line only in
+`skills/autopilot-settle/SKILL.md` names each code. A listing that fails, an unsafe state
+directory or a record the inventory refuses, exits 2 with one stderr line that names
+`/zensu:doctor`; under `--root` the line names it as run from a session in that folder, because
+the doctor scans the project root of the session it runs in. A recorded working tree reaches a line only in
 the display form the `settle-candidates` worker computes: the path when it carries no C0, DEL, C1,
 U+2028, U+2029 or backtick, cut at 200 characters, and otherwise a fixed phrase, because the record
 lives in a session-writable directory and the model reads the line. That class and bound are a hand
@@ -126,7 +129,15 @@ reports that the pull request carries commits this checkout lacks and names that
 `git log` over a commit the checkout never received fails. §6 applies the same proof to the head
 `--diff-refs` reports for the merged pull request, and to the recorded `evidence.pr` head only
 when that lookup fails, because the recorded head lags the forge between a push and its
-`PR_HEAD_UPDATED`. Only a cancel ends that run, and the rules file names both: the run's own session persists
+`PR_HEAD_UPDATED`. In both sections the proof comes before the `git log` it gates, so a model
+reading in order never lists first. When the forge head is not a local commit, which happens
+whenever the branch took a commit outside this checkout, the local commits are listed from a base
+the checkout holds instead, so the commits made after the last push are still reported: §3 lists
+every local commit no remote-tracking branch reaches, because the run records no pull request
+there and its gated head is HEAD itself, from which a log lists nothing; §6 takes the recorded
+`evidence.pr` head once the same proof holds, and failing that, the same remote-tracking base; the
+report names the base.
+Only a cancel ends that run, and the rules file names both: the run's own session persists
 `CANCEL` once the user explicitly asks for it, because the release verb refuses the session that
 owns the run with exit 4, and another session runs `/zensu:autopilot-release` once the owner has
 been quiet for the release window, which the verb otherwise refuses with exit 7. An own run's arms
@@ -143,7 +154,8 @@ verb settles only a run whose address matches `SETTLE_PR_URL` with the recorded 
 address of `PR_URL_SHAPE` that ends in it; the workspace refusal, its `begin` twin and the doctor row
 offer it for any positive number below 10^9. A record with a number and an address outside the
 verb's shape is therefore offered the settle and answers `NOT SETTLED` with exit 8 and its own line,
-and nothing is written. That line names the same cancel as a closed pull request, because neither a
+and nothing is written. That line names the same way out as a closed pull request, the cancel or,
+for an owner pointer that cannot be read, `/zensu:doctor`, because neither a
 settle nor a forge login ends such a run, and the skill's exit-8 row keeps it apart from the login
 remedy. The Autopilot records the address its forge driver returned, so the
 divergence needs an address outside the shapes of both forges. Aligning every offer on
@@ -169,7 +181,8 @@ references of both copies; `.github/scripts/session-hub-release-order.sh`, which
 release while the newest PLM tag ships no `skills/autopilot-settle/SKILL.md`, and the order paragraph
 of `.claude/rules/session-hub-companion.md`; the settle paragraph of `docs/build-workflow.md` and the
 release-window row of `docs/configuration.md`. Pins, in `tests/structure/test-autopilot-settle-cli.sh`
-against `gh` and `glab` stubs and real worktrees: `T0` to `T6b`; `T8` for a run whose tree is gone,
+against `gh` and `glab` stubs and real worktrees: `T0` to `T6b`, where `T3c` and `T3d` hold the
+listing-failure line of the own root and of a `--root` folder; `T8` for a run whose tree is gone,
 `T8b` for a tree path that is not echoed, `T8c` for the segment refusal, `T8d` for a held project
 lease, `T8e` for a lease fault before and after the write, `T8h` for the lease's cause winning over
 a worker line after status 1, landed and not, with the worker's lines still on stderr, `T8j` for a
@@ -178,17 +191,25 @@ liveness disclosure that is never the stated cause of a failed record replace, `
 window's default, `T10` for a GitLab merge request, merged and still opened, whose run the
 template builder records through the state library like the GitHub ones, `T11` for the closed line
 of an owner without a pointer, of an owner whose planted pointer designates the run, of an owner
-whose pointer cannot be parsed and of another session through `--root`, and `T12` for a recorded
+whose pointer cannot be parsed and of another session through `--root`, `T11b` for the ladder
+behind that line in the same project: an owner-keyed pointer naming another run, a designating
+legacy pointer, a legacy pointer naming another run, one that cannot be parsed, and an owner-keyed
+pointer naming another run that shadows a designating legacy one, and `T12` for a recorded
 address no forge check reads, exit 8 with no
 forge call, for another session and for the owner through `--root` without a pointer, with a
 designating one and with one that cannot be parsed;
 each of the two builds its run for an owner session of its own, because a test session binds one
 project root and the shared owner is bound by `T4`; `T7` and `T7b` for the
-settle skill, its two cancels and its exit-8 row, and the settle step of the adopt and release
+settle skill, its two cancels, the doctor for an owner pointer that cannot be read, the doctor's
+folder for exit 2 under `--root` and its exit-8 row, and the settle step of the adopt and release
 skills.
 Elsewhere: `D18` in `test-autopilot-durable-skill.sh` for the Autopilot's own settle on `MERGED`,
-its head-mismatch block, the `git cat-file` proof before both commit directions of §3, the
-`--diff-refs` head of §6 and the two cancels that end it; `S7m` and `S7v` in `test-autopilot-stop-enforcer.sh`, the second for the
+its head-mismatch block, the `git cat-file` proof before both commit directions of §3 and before
+the commit list of §6, the fallback bases of both sections (the remote-tracking base of §3 and the
+recorded head of §6, each after the proof's line), the `--diff-refs` head of §6 and the two cancels
+that end it; `D18b` there for a git fixture whose HEAD is the gated head, on which every listing of
+the §3 failure arm names both commits made after the last push and not the pushed one; `S7m` and
+`S7v` in `test-autopilot-stop-enforcer.sh`, the second for the
 release-window wait; `W19` in `test-autopilot-state-machine.sh`, which counts the settle's
 `ownerLiveness` call as the third; `B20` in `test-autopilot-adopt-cli.sh` for the settle's fallback
 to the release window's default; `P1nps` in `test-doctor.sh`; `H14` in `test-session-hub-plugin.sh`;
@@ -206,8 +227,11 @@ the settle case of `autopilot-runs-v1.test.js` and the route needles of `PC17` a
 - A fault between the write and the lease release is recognized by an unlocked re-read; a record
   that changes in between can be reported either way, and a repeat reports it right.
 - Commits made on the branch after the merge are not in the pull request. The Autopilot reports
-  them when it settles its own run; a settle from another session leaves the tree as it is and
-  says nothing about them.
+  them when it settles its own run, from the forge head or, when that head is not local, from the
+  base §6 names; a settle from another session leaves the tree as it is and says nothing about
+  them. The remote-tracking base, the only base of the §3 failure arm and the last one of §6, also
+  lists a pushed commit whose remote-tracking branch this checkout lacks, such as one pruned after
+  a squash merge.
 - A forge CLI that is logged out, rate-limited or offline answers exit 8 and changes nothing.
 - `T9` pins the session-trail prose of the release window's default to its config getter; the
   `docs/` prose that names the same default is not pinned.

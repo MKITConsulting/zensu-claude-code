@@ -231,13 +231,28 @@ stamp_run() {
   '
 }
 
+owner_pointer_name() {
+  OWNER="$1" node -e 'process.stdout.write(`autopilot-active-${require("crypto").createHash("sha256").update(process.env.OWNER).digest("hex")}.json`)'
+}
+
 plant_pointer() {
   local project="$1" owner_key="$2" content="${3:-}" name
-  name="$(OWNER="$owner_key" node -e 'process.stdout.write(`autopilot-active-${require("crypto").createHash("sha256").update(process.env.OWNER).digest("hex")}.json`)')" \
-    || return 1
+  name="$(owner_pointer_name "$owner_key")" || return 1
   [ -n "$content" ] || content="{\"schemaVersion\":1,\"runId\":\"$RUN\"}"
   rm -f "$project/.zensu/state/$name" || return 1
   printf '%s\n' "$content" > "$project/.zensu/state/$name" && chmod 600 "$project/.zensu/state/$name"
+}
+
+remove_pointer() {
+  local project="$1" owner_key="$2" name
+  name="$(owner_pointer_name "$owner_key")" || return 1
+  rm -f "$project/.zensu/state/$name"
+}
+
+plant_legacy_pointer() {
+  local project="$1" content="$2" file="$1/.zensu/state/autopilot-active.json"
+  rm -f "$file" || return 1
+  printf '%s\n' "$content" > "$file" && chmod 600 "$file"
 }
 
 new_project() {
@@ -391,10 +406,26 @@ CALLS_T3U="$(gh_calls)"
 run_verb "$P3U" settle_actor_t3u --autopilot-settle >/dev/null 2>"$TMP/t3u.err"
 T3U_RC=$?
 if [ "$T3U_RC" -eq 2 ] && [ "$(gh_calls)" = "$CALLS_T3U" ] && [ "$(digest "$RUN3U_FILE")" = "$BEFORE_T3U" ] \
-  && grep -qF 'could not be read safely' "$TMP/t3u.err"; then
-  check "T3c unsafe run storage is refused before any forge call" PASS
+  && grep -qF "the Autopilot run state in $P3U could not be read safely (exit " "$TMP/t3u.err" \
+  && grep -qF '); /zensu:doctor names the cause' "$TMP/t3u.err" \
+  && ! grep -qF 'run from a session in that folder' "$TMP/t3u.err"; then
+  check "T3c unsafe run storage is refused before any forge call and names /zensu:doctor for the session's own root" PASS
 else
   check "T3c unsafe storage (rc=$T3U_RC err=$(cat "$TMP/t3u.err"))" FAIL
+fi
+
+git -C "$P3U" worktree add -q "$TMP/unsafe-sibling" -b unsafe-sibling >/dev/null 2>&1 \
+  || { check "T3d fixture sibling worktree could not be created" FAIL; finish; exit 1; }
+S3U="$(cd "$TMP/unsafe-sibling" && pwd -P)"
+CALLS_T3D="$(gh_calls)"
+run_verb "$S3U" settle_actor_t3d --autopilot-settle --root "$P3U" >/dev/null 2>"$TMP/t3d.err"
+T3D_RC=$?
+if [ "$T3D_RC" -eq 2 ] && [ "$(gh_calls)" = "$CALLS_T3D" ] && [ "$(digest "$RUN3U_FILE")" = "$BEFORE_T3U" ] \
+  && grep -qF "the Autopilot run state in $P3U could not be read safely (exit " "$TMP/t3d.err" \
+  && grep -qF '); /zensu:doctor, run from a session in that folder, names the cause' "$TMP/t3d.err"; then
+  check "T3d unsafe run storage of a --root folder is refused before any forge call and names /zensu:doctor as run from a session in that folder" PASS
+else
+  check "T3d unsafe storage under --root (rc=$T3D_RC err=$(cat "$TMP/t3d.err"))" FAIL
 fi
 
 P4="$(new_project "$TMP/fixing")" && stamp_run fixing "$P4" \
@@ -780,6 +811,46 @@ else
   check "T11 closed pull request hints (rc=$T11_UNPOINTED_RC/$T11_OWN_RC/$T11_FOREIGN_RC/$T11_UNKNOWN_RC out=$T11_UNPOINTED / $T11_OWN / $T11_FOREIGN / $T11_UNKNOWN)" FAIL
 fi
 
+T11B_DESIGNATES="{\"schemaVersion\":1,\"runId\":\"$RUN\"}"
+T11B_OTHER='{"schemaVersion":1,"runId":"settle_other"}'
+t11b_closed() { FAKE_GH_STATE=CLOSED run_verb "$P11" "$T11_OWNER_RAW" --autopilot-settle 2>/dev/null; }
+plant_pointer "$P11" "$T11_OWNER_KEY" "$T11B_OTHER" \
+  || { check "T11b owner pointer naming another run could not be planted" FAIL; finish; exit 1; }
+T11B_KEYED_OTHER="$(t11b_closed)"
+T11B_KEYED_OTHER_RC=$?
+{ remove_pointer "$P11" "$T11_OWNER_KEY" && plant_legacy_pointer "$P11" "$T11B_DESIGNATES"; } \
+  || { check "T11b designating legacy pointer could not be planted" FAIL; finish; exit 1; }
+T11B_LEGACY_OWN="$(t11b_closed)"
+T11B_LEGACY_OWN_RC=$?
+plant_legacy_pointer "$P11" "$T11B_OTHER" \
+  || { check "T11b legacy pointer naming another run could not be planted" FAIL; finish; exit 1; }
+T11B_LEGACY_OTHER="$(t11b_closed)"
+T11B_LEGACY_OTHER_RC=$?
+plant_legacy_pointer "$P11" 'not json' \
+  || { check "T11b broken legacy pointer could not be planted" FAIL; finish; exit 1; }
+T11B_LEGACY_UNKNOWN="$(t11b_closed)"
+T11B_LEGACY_UNKNOWN_RC=$?
+{ plant_legacy_pointer "$P11" "$T11B_DESIGNATES" && plant_pointer "$P11" "$T11_OWNER_KEY" "$T11B_OTHER"; } \
+  || { check "T11b shadowing owner pointer could not be planted" FAIL; finish; exit 1; }
+T11B_SHADOW="$(t11b_closed)"
+T11B_SHADOW_RC=$?
+rm -f "$P11/.zensu/state/autopilot-active.json"
+if [ "$T11B_KEYED_OTHER_RC" -eq 1 ] && [ "$T11B_LEGACY_OWN_RC" -eq 1 ] && [ "$T11B_LEGACY_OTHER_RC" -eq 1 ] \
+  && [ "$T11B_LEGACY_UNKNOWN_RC" -eq 1 ] && [ "$T11B_SHADOW_RC" -eq 1 ] \
+  && printf '%s\n' "$T11B_KEYED_OTHER" | grep -qF "$T11_CLOSED $T11_UNPOINTED_HINT" \
+  && printf '%s\n' "$T11B_LEGACY_OWN" | grep -qF "$T11_CLOSED $T11_OWN_HINT" \
+  && ! printf '%s\n' "$T11B_LEGACY_OWN" | grep -qF 'autopilot-adopt' \
+  && printf '%s\n' "$T11B_LEGACY_OTHER" | grep -qF "$T11_CLOSED $T11_UNPOINTED_HINT" \
+  && printf '%s\n' "$T11B_LEGACY_UNKNOWN" | grep -qF "$T11_CLOSED $T11_UNKNOWN_HINT" \
+  && ! printf '%s\n' "$T11B_LEGACY_UNKNOWN" | grep -qF -e 'autopilot-adopt' -e '--event CANCEL' \
+  && printf '%s\n' "$T11B_SHADOW" | grep -qF "$T11_CLOSED $T11_UNPOINTED_HINT" \
+  && ! printf '%s\n' "$T11B_KEYED_OTHER$T11B_LEGACY_OWN$T11B_LEGACY_OTHER$T11B_LEGACY_UNKNOWN$T11B_SHADOW" | grep -qF 'autopilot-release' \
+  && [ "$(digest "$RUN11_FILE")" = "$BEFORE_T11" ]; then
+  check "T11b the closed line follows the owner-pointer ladder: an owner-keyed pointer naming another run names the adoption first and shadows a designating legacy pointer, and without an owner-keyed pointer a designating legacy pointer names the own CANCEL, one naming another run the adoption and one that cannot be parsed /zensu:doctor" PASS
+else
+  check "T11b owner-pointer ladder (rc=$T11B_KEYED_OTHER_RC/$T11B_LEGACY_OWN_RC/$T11B_LEGACY_OTHER_RC/$T11B_LEGACY_UNKNOWN_RC/$T11B_SHADOW_RC out=$T11B_KEYED_OTHER / $T11B_LEGACY_OWN / $T11B_LEGACY_OTHER / $T11B_LEGACY_UNKNOWN / $T11B_SHADOW)" FAIL
+fi
+
 P12="$(new_project "$TMP/unchecked" https://bitbucket.org/acme/repo.git)" && stamp_run review-unchecked "$P12" \
   || { check "T12 fixture could not be stamped" FAIL; finish; exit 1; }
 git -C "$P12" worktree add -q "$TMP/unchecked-sibling" -b unchecked-sibling >/dev/null 2>&1 \
@@ -832,9 +903,13 @@ for t7_needle in \
   '- `4` or `5` ' \
   'with `/zensu:autopilot-adopt` (continue it) or the cancel its line names (end it, on the user' \
   '`--autopilot-event --event CANCEL` while its owner pointer designates it, because' \
-  'refuses it, so the line names `/zensu:autopilot-adopt` first, which repairs the pointer. For' \
+  'refuses it, so the line names `/zensu:autopilot-adopt` first, which repairs the pointer; and' \
+  'when that pointer cannot be read safely, both cancels refuse, so the line names no cancel, only' \
+  '`/zensu:doctor`, which reports the pointer as unreadable from a session anchored in the run' \
+  'the cause, for a `--root` folder only when it runs in a session in that folder, because it scans' \
   'the run records an address that is no GitHub or GitLab pull request URL the verb can check.' \
   'verb cannot check never settles, whatever the login: only a cancel ends that run, and its line' \
+  'names the same way out as for a closed pull request under exit `1`, `/zensu:doctor` included.' \
   'Say a run ended only when its line reads `SETTLED`.'; do
   grep -qF -- "$t7_needle" "$SETTLE_SKILL" || T7_OK=false
 done
@@ -843,7 +918,7 @@ for t7_code in 0 1 2 3 6 7 8; do
 done
 grep -qF '"./skills/autopilot-settle"' "$PLUGIN_DIR/.claude-plugin/plugin.json" || T7_OK=false
 if [ "$T7_OK" = true ]; then
-  check "T7 /zensu:autopilot-settle asks no question, runs the verb for the project root, a named folder or a run id, names every outcome line and exit code, and names both cancels for a closed or unchecked pull request" PASS
+  check "T7 /zensu:autopilot-settle asks no question, runs the verb for the project root, a named folder or a run id, names every outcome line and exit code, names both cancels for a closed or unchecked pull request and the doctor for an owner pointer that cannot be read, and says where the doctor runs for a --root folder" PASS
 else
   check "T7 the settle skill text, its exit codes or its plugin registration is missing a pinned part" FAIL
 fi

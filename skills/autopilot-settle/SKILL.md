@@ -69,11 +69,14 @@ Exit codes, the most severe outcome of all runs:
   For a run whose record names this session as its owner, that is its own `CANCEL` through
   `--autopilot-event --event CANCEL` while its owner pointer designates it, because
   `/zensu:autopilot-release` refuses the owner then; without such a pointer `--autopilot-event`
-  refuses it, so the line names `/zensu:autopilot-adopt` first, which repairs the pointer. For
-  another session's run it is `/zensu:autopilot-release`. Offer that cancel to the user, never
-  run it from here.
+  refuses it, so the line names `/zensu:autopilot-adopt` first, which repairs the pointer; and
+  when that pointer cannot be read safely, both cancels refuse, so the line names no cancel, only
+  `/zensu:doctor`, which reports the pointer as unreadable from a session anchored in the run's
+  folder. For another session's run it is `/zensu:autopilot-release`. Offer a cancel the line
+  names to the user, never run it from here.
 - `2` a malformed invocation, or the run state could not be read safely; `/zensu:doctor` names
-  the cause.
+  the cause, for a `--root` folder only when it runs in a session in that folder, because it scans
+  its own session's project root.
 - `3` `--run` names no run in that folder, or a run that already ended another way.
 - `4` or `5` the write did not land: the run changed meanwhile, its record could not be
   replaced, or another process held the project lease. Run the same command once more.
@@ -88,7 +91,8 @@ Exit codes, the most severe outcome of all runs:
   the first, check the forge CLI login (`gh auth status`, `glab auth status`); another URL means
   the pull request belongs to another repository than this working tree's remote. An address the
   verb cannot check never settles, whatever the login: only a cancel ends that run, and its line
-  names the cancel as for a closed pull request. Offer it to the user, never run it from here.
+  names the same way out as for a closed pull request under exit `1`, `/zensu:doctor` included.
+  Offer a cancel it names to the user, never run it from here.
 
 ## Response Style
 
