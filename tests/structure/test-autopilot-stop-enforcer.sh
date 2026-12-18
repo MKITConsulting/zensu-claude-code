@@ -1070,6 +1070,22 @@ printf '%s' "$S7V_OPERATOR" | grep -qF -- '--autopilot-release --run p_run --con
 # CONTROL: an adoptable holder still gets both, or this check would pass for a renderer
 # that had simply stopped naming adoption anywhere.
 printf '%s' "$S7V_PLANNING" | grep -qF '/zensu:autopilot-adopt' || S7V_OK=0
+S7V_PR='"evidence":{"pr":{"number":42,"url":"https://github.com/acme/repo/pull/42","headSha":"0123456"}}'
+S7V_WAIT='once the session of that chain has been quiet for the release window'
+S7V_PR_RUNNING="$(_autopilot_workspace_refusal "{\"runId\":\"p_run\",\"stage\":\"TDD_RUNNING\",\"ownerSessionId\":\"scv1_beef\",$S7V_PR}" '' model 2>/dev/null)"
+S7V_PR_BLOCKED="$(_autopilot_workspace_refusal "{\"runId\":\"p_run\",\"stage\":\"BLOCKED\",\"blocked\":{\"from\":\"TDD_RUNNING\"},\"ownerSessionId\":\"scv1_beef\",$S7V_PR}" '' model 2>/dev/null)"
+S7V_PR_OPERATOR="$(_autopilot_workspace_refusal "{\"runId\":\"p_run\",\"stage\":\"TDD_RUNNING\",\"ownerSessionId\":\"scv1_beef\",$S7V_PR}" '' operator 2>/dev/null)"
+S7V_PR_REVIEW="$(_autopilot_workspace_refusal "{\"runId\":\"p_run\",\"stage\":\"TEAM_REVIEW\",\"ownerSessionId\":\"scv1_beef\",$S7V_PR}" '' model 2>/dev/null)"
+S7V_PR_REVIEW_OPERATOR="$(_autopilot_workspace_refusal "{\"runId\":\"p_run\",\"stage\":\"TEAM_REVIEW\",\"ownerSessionId\":\"scv1_beef\",$S7V_PR}" '' operator 2>/dev/null)"
+for s7v_render in "$S7V_PR_RUNNING" "$S7V_PR_BLOCKED" "$S7V_PR_OPERATOR"; do
+  printf '%s' "$s7v_render" | grep -qF "$S7V_WAIT" || S7V_OK=0
+done
+printf '%s' "$S7V_PR_RUNNING" | grep -qF 'first run /zensu:autopilot-settle' || S7V_OK=0
+printf '%s' "$S7V_PR_OPERATOR" | grep -qF -- '--autopilot-settle --run p_run' || S7V_OK=0
+printf '%s' "$S7V_PR_REVIEW" | grep -qF 'first run /zensu:autopilot-settle' || S7V_OK=0
+printf '%s' "$S7V_PR_REVIEW" | grep -qF "$S7V_WAIT" && S7V_OK=0
+printf '%s' "$S7V_PR_REVIEW_OPERATOR" | grep -qF -- '--autopilot-settle --run p_run' || S7V_OK=0
+printf '%s' "$S7V_PR_REVIEW_OPERATOR" | grep -qF "$S7V_WAIT" && S7V_OK=0
 # The `begin` twin carries the same withheld wording, which S7m's byte comparison cannot
 # see: that one compares the ADOPTABLE sentence.
 #
@@ -1093,13 +1109,14 @@ if [ -n "$S7V_TWIN_START" ]; then
     S7V_OK=0
   else
     printf '%s' "$S7V_TWIN" | grep -qF 'adoption is not an exit for this run' || S7V_OK=0
+    printf '%s' "$S7V_TWIN" | grep -qF "$S7V_WAIT" || S7V_OK=0
   fi
 else
   S7V_OK=0
 fi
 if [ "$S7V_OK" -eq 1 ]; then
-  check "S7v a TDD_RUNNING holder — literal or blocked out of it — withholds adoption on both forms and in the begin twin, and an adoptable holder still gets it" PASS
-else check "S7v the TDD_RUNNING holder must not be offered adoption (model=$S7V_RUNNING operator=$S7V_OPERATOR)" FAIL; fi
+  check "S7v a TDD_RUNNING holder — literal or blocked out of it — withholds adoption on both forms and in the begin twin and is told that the settle waits for the release window, while an adoptable holder still gets adoption and no wait" PASS
+else check "S7v the TDD_RUNNING holder must not be offered adoption, and its settle offer must name the release window (model=$S7V_RUNNING operator=$S7V_OPERATOR pr_model=$S7V_PR_RUNNING pr_review=$S7V_PR_REVIEW)" FAIL; fi
 
 # zensu-doctor-home-exempt: this suite NAMES `zensu-doctor-report.js` in the S7w comment
 # below, but never reads, sources or executes it. The reference is prose explaining that the
@@ -1195,19 +1212,40 @@ twin_sentence() {
   ' "$LIB" \
     | sed -e 's/^ *+ *//' -e 's/^ *//' -e 's/`//g' -e 's/\${workspaceHolder.runId}/twin_run/g' \
       -e "s/\\\${workspaceHolder.stage}/$2/g" \
-    | tr -d '\n' | sed -e 's/^fail(4, *//' -e 's/);* *$//' -e 's/^ *//'
+    | tr -d '\n' | sed -e 's/^fail(4, *//' -e 's/);* *$//' -e 's/^ *//' \
+    | LEAD="${3:-}" awk '{ i = index($0, "${holderSettleLead}"); if (i) $0 = substr($0, 1, i - 1) ENVIRON["LEAD"] substr($0, i + 19); print }' \
+    | tr -d '\n'
 }
+TWIN_LEAD_RAW="$(grep -F 'const holderSettleLead = ' -A1 "$LIB" | tail -n 1 \
+  | sed -e 's/^ *? `//' -e 's/` : "";[[:space:]]*$//' -e 's/\${holderPrNumber}/42/g')"
+TWIN_WHEN="$(grep -F 'const holderSettleWhen = ' -A1 "$LIB" | tail -n 1 \
+  | sed -e 's/^ *? "//' -e 's/" : "";[[:space:]]*$//')"
+TWIN_LEAD="$(printf '%s' "$TWIN_LEAD_RAW" | sed -e 's/\${holderSettleWhen}//')"
+TWIN_CHAIN_LEAD="$(printf '%s' "$TWIN_LEAD_RAW" | WHEN="$TWIN_WHEN" awk '{ i = index($0, "${holderSettleWhen}"); if (i) $0 = substr($0, 1, i - 1) ENVIRON["WHEN"] substr($0, i + 19); print }')"
 TWIN_COUNT="$(grep -cF 'fail(4, `workspace held by nonterminal run ${workspaceHolder.runId}' "$LIB")"
 TWIN_RENDERER="$(_autopilot_workspace_refusal '{"runId":"twin_run","stage":"PLANNING","ownerSessionId":"scv1_deadbeef"}' '' model 2>/dev/null)"
 TWIN_WORKER="$(twin_sentence 1 PLANNING)"
 TWIN_RUNNING_RENDERER="$(_autopilot_workspace_refusal '{"runId":"twin_run","stage":"TDD_RUNNING","ownerSessionId":"scv1_deadbeef"}' '' model 2>/dev/null)"
 TWIN_RUNNING_WORKER="$(twin_sentence 2 TDD_RUNNING)"
+TWIN_PR_HOLDER='"evidence":{"pr":{"number":42,"url":"https://github.com/acme/repo/pull/42","headSha":"0123456"}}'
+TWIN_PR_RENDERER="$(_autopilot_workspace_refusal "{\"runId\":\"twin_run\",\"stage\":\"TEAM_REVIEW\",\"ownerSessionId\":\"scv1_deadbeef\",$TWIN_PR_HOLDER}" '' model 2>/dev/null)"
+TWIN_PR_WORKER="$(twin_sentence 1 TEAM_REVIEW "$TWIN_LEAD")"
+TWIN_PR_RUNNING_RENDERER="$(_autopilot_workspace_refusal "{\"runId\":\"twin_run\",\"stage\":\"TDD_RUNNING\",\"ownerSessionId\":\"scv1_deadbeef\",$TWIN_PR_HOLDER}" '' model 2>/dev/null)"
+TWIN_PR_RUNNING_WORKER="$(twin_sentence 2 TDD_RUNNING "$TWIN_CHAIN_LEAD")"
 if [ "$TWIN_COUNT" = 2 ] && [ -n "$TWIN_RENDERER" ] && [ -n "$TWIN_WORKER" ] \
   && [ "$(printf '%s' "$TWIN_RENDERER" | tr -d '\n')" = "$TWIN_WORKER" ] \
   && [ -n "$TWIN_RUNNING_RENDERER" ] && [ -n "$TWIN_RUNNING_WORKER" ] \
-  && [ "$(printf '%s' "$TWIN_RUNNING_RENDERER" | tr -d '\n')" = "$TWIN_RUNNING_WORKER" ]; then
-  check "S7m both begin-worker refusal sentences, adoptable and TDD_RUNNING, are byte-identical to the renderer's model wording" PASS
-else check "S7m the refusal spellings must not drift (count=$TWIN_COUNT renderer=$TWIN_RENDERER worker=$TWIN_WORKER running_renderer=$TWIN_RUNNING_RENDERER running_worker=$TWIN_RUNNING_WORKER)" FAIL; fi
+  && [ "$(printf '%s' "$TWIN_RUNNING_RENDERER" | tr -d '\n')" = "$TWIN_RUNNING_WORKER" ] \
+  && printf '%s' "$TWIN_LEAD" | grep -qF 'it records pull request #42; first run /zensu:autopilot-settle' \
+  && printf '%s' "$TWIN_WHEN" | grep -qF 'once the session of that chain has been quiet for the release window' \
+  && ! printf '%s' "$TWIN_LEAD" | grep -qF 'holderSettleWhen' \
+  && ! printf '%s' "$TWIN_LEAD" | grep -qF 'release window' \
+  && printf '%s' "$TWIN_CHAIN_LEAD" | grep -qF "merged$TWIN_WHEN, and otherwise" \
+  && [ "$(printf '%s' "$TWIN_PR_RENDERER" | tr -d '\n')" = "$TWIN_PR_WORKER" ] \
+  && [ "$(printf '%s' "$TWIN_PR_RUNNING_RENDERER" | tr -d '\n')" = "$TWIN_PR_RUNNING_WORKER" ] \
+  && ! printf '%s' "$TWIN_RENDERER" | grep -qF 'autopilot-settle'; then
+  check "S7m both begin-worker refusal sentences, adoptable and TDD_RUNNING, with and without a recorded pull request, are byte-identical to the renderer's model wording, the TDD_RUNNING one with the release-window wait" PASS
+else check "S7m the refusal spellings must not drift (count=$TWIN_COUNT renderer=$TWIN_RENDERER worker=$TWIN_WORKER running_renderer=$TWIN_RUNNING_RENDERER running_worker=$TWIN_RUNNING_WORKER pr_renderer=$TWIN_PR_RENDERER pr_worker=$TWIN_PR_WORKER pr_running_worker=$TWIN_PR_RUNNING_WORKER when=$TWIN_WHEN)" FAIL; fi
 
 # S7x — the renderer's own-run withhold is a MIRROR of the repair worker's refusal, so
 # it must test the chain driver with the worker's own predicate. The two stage halves

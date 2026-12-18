@@ -22,6 +22,7 @@
     "./skills/autopilot",
     "./skills/autopilot-adopt",
     "./skills/autopilot-release",
+    "./skills/autopilot-settle",
     "./skills/bootstrap",
     "./skills/change",
     "./skills/converge",

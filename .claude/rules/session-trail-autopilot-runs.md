@@ -82,6 +82,19 @@ not to move the worktree and to continue from a session rooted at `folder`. A re
 the one exit that finishes it, `/zensu:autopilot-adopt` from a session whose project root contains
 `folder`, standing inside `folder`.
 
+**A run that records a pull request goes to `/zensu:autopilot-settle` first.** The settle ends a run
+whose pull request the forge reports merged without a question (`.claude/rules/autopilot-settle.md`),
+so the brief's route opens with it, with `folder` as its argument, and the carry or cancel route
+follows after `If the run stays,`; the `release` blocker opens with it too and gives the carry route
+after `Otherwise:`, unchanged, for the owned and the foreign blocker alike; the companion's plan card
+opens the run's item with it after the yes. For a run with an inner chain each text adds the one wait
+the settle keeps, the release window of the chain's session. The section's lead names the settle once
+when any run records a pull request, and the foreign paragraph once when a foreign run does, so AC-007
+still names no foreign run in the section. Step 1 of `references/takeover.md` names that route in the
+plan confirmation without a question of its own, step 4 runs it right after the yes, before that
+worktree moves and before any adoption or release, and flows 4 and 5 of `references/handoff.md` carry
+it, in both copies.
+
 **Four carriers.** Both briefs render `## Autopilot run` after their linked-session reports, the
 takeover before `## Recent instructions` and the handoff before `## Open threads`, and render
 nothing when the tree holds no run of the session, no relocation claim, no unread record and no
@@ -113,8 +126,8 @@ an inner chain the finish-or-cancel text. Without the blocker a fork's run in th
 foreign run below its state heading as well, as data, because its item 7 asks the plan confirmation which
 session drives them; AC-007 binds the brief's section alone.
 
-**Slash commands only.** Every carrier names `/zensu:autopilot-adopt` and `/zensu:autopilot-release`
-and never `--confirm` or `zensu-log.sh`, the rule `.claude/rules/autopilot-run-scope.md` states for
+**Slash commands only.** Every carrier names `/zensu:autopilot-settle`, `/zensu:autopilot-adopt` and
+`/zensu:autopilot-release` and never `--confirm` or `zensu-log.sh`, the rule `.claude/rules/autopilot-run-scope.md` states for
 every model-read channel: a complete invocation would route around the one confirmation the guided
 skills ask for. The unit file asserts it over every renderer and state.
 

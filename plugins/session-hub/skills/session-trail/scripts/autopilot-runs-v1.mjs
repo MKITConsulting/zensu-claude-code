@@ -277,7 +277,23 @@ function cancelText(run, pathText) {
   return `\`/zensu:autopilot-release\` from a session whose project root is \`${pathText(run.folder)}\`, other than the old session${moving}`;
 }
 
+function settleChainText(run) {
+  return run.innerChain
+    ? ' While its inner build chain is open, the settle refuses until the session of that chain has been quiet for the release window, six hours by default.'
+    : '';
+}
+
+function settleBlockerText(run, pathText) {
+  return `Its pull request #${run.pr.number} is recorded, so first run /zensu:autopilot-settle with ${pathText(run.folder)}: it asks nothing, ends the run once the forge reports that pull request merged, and release then no longer counts it.${settleChainText(run)} Otherwise: `;
+}
+
 function routeText(run, pathText) {
+  const route = carryText(run, pathText);
+  if (!run.pr) return route;
+  return `its pull request [#${run.pr.number}](${run.pr.url}) is recorded, so first run \`/zensu:autopilot-settle\` with \`${pathText(run.folder)}\` as its argument: it asks nothing and ends the run once the forge reports that pull request merged, and a run it ends needs no other route.${settleChainText(run)} If the run stays, ${route}`;
+}
+
+function carryText(run, pathText) {
   if (run.innerChain) {
     return `its inner build chain is still running under the old session (pending stage \`TDD_RUNNING\`), so \`/zensu:autopilot-adopt\` refuses this run, and moving its worktree does not carry it over. Two exits exist: the old session finishes that chain, after which the run can be carried over as its layout allows, or the user cancels the run with ${cancelText(run, pathText)}. Put that choice in the plan confirmation and move nothing before it is made.`;
   }
@@ -305,7 +321,7 @@ export function autopilotRunLines(state, options = {}) {
   const n = state.runs.length;
   if (n) {
     const runs = n === 1 ? 'a durable Autopilot run that stays' : `${n} durable Autopilot runs that stay`;
-    L.push(`**The old session drives ${runs} with it unless you carry ${n === 1 ? 'it' : 'them'} over.** An Autopilot run is a project-local state machine that carries a feature from its approved plan to a ready pull request. Its record names the old session as its owner, so the pipeline stands still while the old session is gone, and a takeover alone does not move it. Name every run below in the plan confirmation with the route its block gives, and carry it over ${when}. Whether a run continues or ends is the user's decision: \`/zensu:autopilot-adopt\` continues a run and \`/zensu:autopilot-release\` cancels one, each first reports what it would do and changes nothing until the user agrees, and adoption comes first because a cancel cannot be undone.`);
+    L.push(`**The old session drives ${runs} with it unless you carry ${n === 1 ? 'it' : 'them'} over.** An Autopilot run is a project-local state machine that carries a feature from its approved plan to a ready pull request. Its record names the old session as its owner, so the pipeline stands still while the old session is gone, and a takeover alone does not move it. Name every run below in the plan confirmation with the route its block gives, and carry it over ${when}. Whether a run continues or ends is the user's decision: \`/zensu:autopilot-adopt\` continues a run and \`/zensu:autopilot-release\` cancels one, each first reports what it would do and changes nothing until the user agrees, and adoption comes first because a cancel cannot be undone.${state.runs.some((run) => run.pr) ? ' A run whose block names its pull request goes to `/zensu:autopilot-settle` first, after the plan confirmation and before anything else carries it over: it asks nothing and ends a run only once the forge reports that pull request merged, so the user decides only for a run it leaves standing.' : ''}`);
   }
   for (const run of state.runs) {
     L.push('');
@@ -333,7 +349,7 @@ export function autopilotRunLines(state, options = {}) {
   const foreign = state.foreign.length;
   if (foreign) {
     L.push('');
-    L.push(`**${foreign === 1 ? 'One further unfinished Autopilot run' : `${foreign} further unfinished Autopilot runs`} in the old session's tree ${foreign === 1 ? 'names' : 'name'} another session than the old one as ${foreign === 1 ? 'its' : 'their'} owner**, for example an earlier id of the old session after a fork or a resume. This takeover does not carry ${foreign === 1 ? 'it' : 'them'}, and \`release\` refuses to free that tree while ${foreign === 1 ? 'it is' : 'they are'} there and names ${foreign === 1 ? 'it' : 'each'}. Say so in the plan confirmation, and move or release that tree only after the user has said which session drives ${foreign === 1 ? 'it' : 'them'}.`);
+    L.push(`**${foreign === 1 ? 'One further unfinished Autopilot run' : `${foreign} further unfinished Autopilot runs`} in the old session's tree ${foreign === 1 ? 'names' : 'name'} another session than the old one as ${foreign === 1 ? 'its' : 'their'} owner**, for example an earlier id of the old session after a fork or a resume. This takeover does not carry ${foreign === 1 ? 'it' : 'them'}, and \`release\` refuses to free that tree while ${foreign === 1 ? 'it is' : 'they are'} there and names ${foreign === 1 ? 'it' : 'each'}. Say so in the plan confirmation, and move or release that tree only after the user has said which session drives ${foreign === 1 ? 'it' : 'them'}.${state.foreign.some((run) => run.pr) ? ` ${foreign === 1 ? 'Its pull request is recorded, so it ends' : 'A run among them whose pull request is recorded ends'} without a question through \`/zensu:autopilot-settle\` with that tree as its argument, once the forge reports that pull request merged.` : ''}`);
   }
   return L;
 }
@@ -381,6 +397,7 @@ export function autopilotReleaseBlockers(state, pathText = (value) => String(val
       route = `Carry it over first: move that worktree into your project root and run /zensu:autopilot-adopt from inside it, or ${cancel}, then run release again.`;
     }
     if (run.innerChain) route = `Its inner build chain is still running, so adoption refuses it: let the old session finish that chain, or ${cancel}, then run release again.`;
+    if (run.pr) route = `${settleBlockerText(run, pathText)}${route}`;
     blockers.push({ code: 'autopilot-run', text: `The old session still owns the durable Autopilot run ${run.runId} at stage ${run.stage}. ${where} ${route}` });
   }
   for (const run of state.claims) {
@@ -396,9 +413,10 @@ export function autopilotReleaseBlockers(state, pathText = (value) => String(val
     blockers.push({ code: 'autopilot-unreadable', text: `${unread} Autopilot run record(s) in the old session's tree could not be read${named}, so release cannot rule out a run it still owns.${budget} Look at ${unread === 1 ? 'it' : 'them'}, then run release again.` });
   }
   for (const run of state.foreign) {
-    const route = run.innerChain
+    const carry = run.innerChain
       ? `Its inner build chain is still running, so adoption refuses it: let the session that drives that chain finish it, or cancel the run with /zensu:autopilot-release from a session whose project root is ${pathText(run.folder)}, then run release again.`
       : `Ask the user which session drives it, then continue it with /zensu:autopilot-adopt from a session whose project root is ${pathText(run.folder)}, or cancel it with /zensu:autopilot-release from such a session, then run release again.`;
+    const route = run.pr ? `${settleBlockerText(run, pathText)}${carry}` : carry;
     blockers.push({ code: 'autopilot-foreign-run', text: `The old session's tree holds the durable Autopilot run ${run.runId} at stage ${run.stage}, whose record names another session than the old one as its owner, so freeing that tree would let Claude Desktop delete the run with it. ${route}` });
   }
   return blockers;

@@ -781,6 +781,11 @@ printf '%s\n' '#!/bin/bash' > "$ORDER_REPO/hooks/user-prompt-session-hub-takeove
 order_git add -A && order_git commit -q -m "notice"
 STALE_TAG="$(order_run)"
 order_git tag v0.10.0
+NO_SETTLE="$(order_run)"
+mkdir -p "$ORDER_REPO/skills/autopilot-settle"
+printf '%s\n' '# /zensu:autopilot-settle' > "$ORDER_REPO/skills/autopilot-settle/SKILL.md"
+order_git add -A && order_git commit -q -m "settle"
+order_git tag v0.11.0
 READY="$(order_run)"
 order_git tag v1.0.0-rc.1 HEAD~1
 PRERELEASE="$(order_run)"
@@ -789,10 +794,10 @@ FEED_DRIFT="$(order_run)"
 cp "$ORDER_REPO/hooks/usage-feed.ts" "$ORDER_REPO/plugins/session-hub/hooks/usage-feed.ts"
 printf '%s\n' '{"schemaVersion":2}' > "$ORDER_REPO/plugins/session-hub/hooks/usage-feed-contract.json"
 CONTRACT_DRIFT="$(order_run)"
-ORDER_RESULT="$NO_TAG $NO_NOTICE $STALE_TAG $READY $PRERELEASE $FEED_DRIFT $CONTRACT_DRIFT"
-[ "$ORDER_RESULT" = "1 1 1 0 0 1 1" ] \
-  && check "H14 the release-order script refuses without a Zensu tag, while the newest one by version lacks the takeover notice, and while the companion's usage feed or its contract differs from it, ignores a pre-release tag, and passes once Zensu released both" PASS \
-  || check "H14 the release-order script decided no-tag, no-notice, stale-tag, ready, pre-release, feed-drift, contract-drift as $ORDER_RESULT, want 1 1 1 0 0 1 1" FAIL
+ORDER_RESULT="$NO_TAG $NO_NOTICE $STALE_TAG $NO_SETTLE $READY $PRERELEASE $FEED_DRIFT $CONTRACT_DRIFT"
+[ "$ORDER_RESULT" = "1 1 1 1 0 0 1 1" ] \
+  && check "H14 the release-order script refuses without a Zensu tag, while the newest one by version lacks the takeover notice or /zensu:autopilot-settle, and while the companion's usage feed or its contract differs from it, ignores a pre-release tag, and passes once Zensu released all of them" PASS \
+  || check "H14 the release-order script decided no-tag, no-notice, stale-tag, no-settle, ready, pre-release, feed-drift, contract-drift as $ORDER_RESULT, want 1 1 1 1 0 0 1 1" FAIL
 
 PROBE_REPO="$WORK/probe-repo"
 STUB_BIN="$WORK/probe-stub"

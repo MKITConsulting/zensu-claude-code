@@ -143,6 +143,12 @@ no longer discriminates. Do NOT generalize the rule to any refusal that omits a 
 Stop refusal (`active run … is owned by another top-level session`) also names a run without
 one, and there the owner really is someone else.
 
+A run whose pull request is already merged is not cancelled here. When the naming surface shows
+the run's pull request, first run `/zensu:autopilot-settle` with the run id, and with the run's
+folder when that is not this project root. It asks nothing, and the forge decides: when it prints
+`SETTLED`, report that line instead, because the run has ended and there is nothing left to
+release. Only a run it leaves (`NOT SETTLED`) comes back to this step.
+
 Report to the user, in one short block: the run id, the stage the refusal named, and the
 fact that the run belongs to another session. Then ask whether to end it.
 

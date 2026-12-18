@@ -20,7 +20,7 @@ product people can see progress without opening a terminal.
 
 Any language, any stack. The implementation workflow and the review chain need
 no configuration and no account; tracking features in Zensu needs the `zensu`
-CLI and a Zensu account ([which skills need what](#skills-31)).
+CLI and a Zensu account ([which skills need what](#skills-33)).
 
 ## What you get
 
@@ -236,9 +236,9 @@ a duplicate first and asks before anything is removed. Needs a Zensu account.
 
 ## What's included
 
-### Skills (32)
+### Skills (33)
 
-> The count is the workflow skills in these tables. The read-only diagnostics skill is documented separately in **Diagnostics** below and is intentionally kept out of these tables (33 skills are registered in `plugin.json`).
+> The count is the workflow skills in these tables. The read-only diagnostics skill is documented separately in **Diagnostics** below and is intentionally kept out of these tables (34 skills are registered in `plugin.json`).
 
 The **Needs** column says what a skill needs beyond Claude Code: "Zensu account"
 means the `zensu` CLI, logged in; `gh` or `glab` means the forge CLI of your
@@ -309,6 +309,7 @@ make no `zensu` call at all.
 | `/zensu:adopt-session` | Report a refused automatic adoption after a plugin update landed mid-run and retry it by hand, re-create a vanished recorded project root, or move the session's anchor to a sibling worktree of the same repository (`--reanchor`) | — |
 | `/zensu:autopilot-adopt` | Take over a durable Autopilot run whose owning session is gone | — |
 | `/zensu:autopilot-release` | Free a working tree an abandoned Autopilot run is still holding | — |
+| `/zensu:autopilot-settle` | End Autopilot runs whose pull request is already merged, so they stop holding their working tree | `gh` or `glab` |
 
 #### Internal stages
 
@@ -412,7 +413,7 @@ What stays behind:
 The implementation workflow and the review chain need no CLI, no login, and no
 Zensu account: `/zensu:build`, the review-aspect panel with its auto-fix loop, and
 the progress log under `.zensu/logs/` run locally, and so does every skill
-marked "—" in the [skill tables](#skills-31). The `zensu` CLI and an
+marked "—" in the [skill tables](#skills-33). The `zensu` CLI and an
 account add the tracking layer on top — feature status, revisions, artifact
 links, security findings, and release-gate validation — through the skills
 marked "Zensu account".

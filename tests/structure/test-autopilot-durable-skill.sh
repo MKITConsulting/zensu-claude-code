@@ -2,6 +2,7 @@
 # Pin the prompt-level half of the durable outer/inner orchestration contract.
 set -u
 unset CLAUDE_CODE_HOST_SESSION_ID CLAUDE_CODE_ACCOUNT_UUID CLAUDE_CODE_ORGANIZATION_UUID ZENSU_CCD_STORE ZENSU_CCD_EXTRA_STORES 2>/dev/null || true
+unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_CEILING_DIRECTORIES GIT_OBJECT_DIRECTORY GIT_INDEX_FILE
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 AUTO="$ROOT/skills/autopilot/SKILL.md"
 source "$ROOT/tests/structure/lib-skill-text.sh"
@@ -178,6 +179,102 @@ if has "$AUTO" '2. **Gates green** — commit (`rules/conventions.md`), then run
   check "D17 the gates run on a committed head, step 3 only pushes and re-gates a head the gates never tested once per open request, and a requested PR/MR is taken over instead of opened twice" PASS
 else
   check "D17 the commit-before-gates order, the step-3 head check, the requested-PR/MR takeover or the re-gate bound is missing from the skill, rules/pr-open.md or rules/work-order.md" FAIL
+fi
+
+D18_SEC6="$(awk '/^## 6\. A PR\/MR merged or closed under the run/{f=1} f' "$D17_RULES")"
+D18_CATFILE="$(grep -nF 'cat-file -e "<head_sha>^{commit}"' "$D17_RULES" | head -1 | cut -d: -f1)"
+D18_LOG="$(grep -nF 'log --oneline <head_sha>..HEAD' "$D17_RULES" | head -1 | cut -d: -f1)"
+D18_LOG2="$(grep -nF 'log --oneline HEAD..<head_sha>' "$D17_RULES" | head -1 | cut -d: -f1)"
+D18_SEC6_CATFILE="$(printf '%s\n' "$D18_SEC6" | grep -nF 'cat-file -e "<PR head>^{commit}"' | head -1 | cut -d: -f1)"
+D18_SEC6_LOG="$(printf '%s\n' "$D18_SEC6" | grep -nF 'log --oneline <PR head>..HEAD' | head -1 | cut -d: -f1)"
+D18_SEC6_RECORDED="$(printf '%s\n' "$D18_SEC6" | grep -nF 'log --oneline <recorded head>..HEAD' | head -1 | cut -d: -f1)"
+D18_REMOTES="$(grep -nF 'log --oneline HEAD --not --remotes' "$D17_RULES" | head -1 | cut -d: -f1)"
+if has "$AUTO" '(`rules/pr-open.md` §6): `MERGED` settles the' \
+  && has "$AUTO" '  run, `CLOSED` blocks it.' \
+  && has "$D17_RULES" 'below without step 3, then settle the run as section 6 says. When step 2 still finds its' \
+  && has "$D17_RULES" '`head_sha` apart from `git rev-parse HEAD`, the run can record no PR/MR, so no settle can end' \
+  && has "$D17_RULES" 'it: persist `BLOCK` with code `PR_NOT_OPEN` instead of `PR_HEAD_GATE_MISMATCH`, report what' \
+  && has "$D17_RULES" '`git -C "$REPO" cat-file -e "<head_sha>^{commit}"`. When it succeeds, `head_sha` is a local' \
+  && has "$D17_RULES" '(`git -C "$REPO" log --oneline <head_sha>..HEAD`) and every commit it carries that HEAD does' \
+  && has "$D17_RULES" 'not reach (`git -C "$REPO" log --oneline HEAD..<head_sha>`). When it fails, this checkout never' \
+  && has "$D17_RULES" 'that commit: report that the PR/MR carries commits this checkout lacks and name `head_sha`,' \
+  && has "$D17_RULES" 'with no `git log` over it, and list every local commit no remote-tracking branch reaches' \
+  && has "$D17_RULES" '(`git -C "$REPO" log --oneline HEAD --not --remotes`), naming that base. The gated head is no' \
+  && has "$D17_RULES" 'base here: it is HEAD itself, so a log from it lists nothing.' \
+  && ! has "$D17_RULES" 'log --oneline <gated head>..HEAD' \
+  && has "$D17_RULES" 'Only a cancel ends the run: this session persists `CANCEL`, with' \
+  && [ -n "$D18_REMOTES" ] && [ "$D18_CATFILE" -lt "$D18_REMOTES" ] \
+  && has "$D17_RULES" 'the empty payload, only once the user explicitly asks for it, because' \
+  && has "$D17_RULES" '`/zensu:autopilot-release` refuses the session that owns the run; another session can run' \
+  && has "$D17_RULES" 'that verb once this one has been quiet for the release window. For every other answer of' \
+  && [ -n "$D18_CATFILE" ] && [ -n "$D18_LOG" ] && [ "$D18_CATFILE" -lt "$D18_LOG" ] \
+  && [ -n "$D18_LOG2" ] && [ "$D18_CATFILE" -lt "$D18_LOG2" ] \
+  && ! has "$D17_RULES" '`/zensu:autopilot-release` and halt.' \
+  && has "$D17_RULES" 'code `PR_HEAD_GATE_MISMATCH` and halt, or for a merged PR/MR do what step 1 says.' \
+  && [ -n "$D18_SEC6" ] \
+  && printf '%s\n' "$D18_SEC6" | grep -qF -- 'the skill resumes the run at a stage after `OPEN_PR`' \
+  && printf '%s\n' "$D18_SEC6" | grep -qF -- '- `MERGED`: the run' \
+  && printf '%s\n' "$D18_SEC6" | grep -qF -- '`CLAUDE_PLUGIN_DATA="…" bash "$LOG" --autopilot-settle --run "$RUN_ID"`. The verb asks the forge' \
+  && printf '%s\n' "$D18_SEC6" | grep -qF -- '`bash "$VCS" --diff-refs --provider "$PROVIDER" <n>` prints for the' \
+  && printf '%s\n' "$D18_SEC6" | grep -qF -- 'merged PR/MR (GitLab also takes `--repo-id` with the `repo=` value of `$DETECT`), or the' \
+  && printf '%s\n' "$D18_SEC6" | grep -qF -- '`headSha` of `evidence.pr` when that lookup fails, and the report names which of the two it' \
+  && printf '%s\n' "$D18_SEC6" | grep -qF -- 'used. First prove it a local commit with `git -C "$REPO" cat-file -e "<PR head>^{commit}"`.' \
+  && printf '%s\n' "$D18_SEC6" | grep -qF -- '(`git -C "$REPO" log --oneline <PR head>..HEAD`). When it fails, report that the PR/MR carries' \
+  && printf '%s\n' "$D18_SEC6" | grep -qF -- 'commits this checkout lacks and name `<PR head>`, with no `git log` over it, and list the local' \
+  && printf '%s\n' "$D18_SEC6" | grep -qF -- 'commits from a base this checkout holds instead: the `headSha` of `evidence.pr`, the run' \
+  && printf '%s\n' "$D18_SEC6" | grep -qF -- 'recorded push, once the same `cat-file -e` proves it a local commit' \
+  && printf '%s\n' "$D18_SEC6" | grep -qF -- '(`git -C "$REPO" log --oneline <recorded head>..HEAD`), else every local commit no' \
+  && printf '%s\n' "$D18_SEC6" | grep -qF -- 'remote-tracking branch reaches (`git -C "$REPO" log --oneline HEAD --not --remotes`); the report' \
+  && printf '%s\n' "$D18_SEC6" | grep -qF -- 'names the base it used. The local commits it lists need a new PR/MR, which a new run or the user' \
+  && ! printf '%s\n' "$D18_SEC6" | grep -qF -- 'Those commits need a new PR/MR' \
+  && [ -n "$D18_SEC6_CATFILE" ] && [ -n "$D18_SEC6_LOG" ] && [ "$D18_SEC6_CATFILE" -lt "$D18_SEC6_LOG" ] \
+  && [ -n "$D18_SEC6_RECORDED" ] && [ "$D18_SEC6_LOG" -lt "$D18_SEC6_RECORDED" ] \
+  && printf '%s\n' "$D18_SEC6" | grep -qF -- 'A settle that does not print `SETTLED <run id>` is a blocker:' \
+  && printf '%s\n' "$D18_SEC6" | grep -qF -- '- `CLOSED`: persist `BLOCK` with code `PR_NOT_OPEN` and halt.' \
+  && ! printf '%s\n' "$D18_SEC6" | grep -qF -- '`MERGED`: persist'; then
+  check "D18 a PR/MR merged under the run settles it through --autopilot-settle before a push and on resume after OPEN_PR, a merged one whose forge head differs blocks with PR_NOT_OPEN and ends only through the owner's CANCEL on the user's word or another session's release after the release window, its local commits are listed against the forge head only after git cat-file proves it local and otherwise against a base the checkout holds, and a closed one still blocks with PR_NOT_OPEN" PASS
+else
+  check "D18 the merged-PR settle, its resume check or the closed-PR block is missing from the skill or rules/pr-open.md" FAIL
+fi
+
+D18B_ARM="$(tr '\n' ' ' < "$D17_RULES")"
+D18B_ARM="${D18B_ARM#*When it fails, this checkout never}"
+D18B_ARM="${D18B_ARM%%Only a cancel ends the run*}"
+D18B_CMDS="$(printf '%s\n' "$D18B_ARM" | grep -o 'git -C "[$]REPO" log --oneline [^`]*')"
+D18B_DIR="$(mktemp -d "${TMPDIR:-/tmp}/zensu-d18b-XXXXXX")"
+d18b_git() { git -c user.email=d18b@example.invalid -c user.name=d18b -c init.defaultBranch=main -c commit.gpgsign=false "$@"; }
+D18B_OK=false
+if [ -n "$D18B_DIR" ] && [ -n "$D18B_CMDS" ] \
+  && d18b_git init -q --bare "$D18B_DIR/remote.git" \
+  && d18b_git init -q "$D18B_DIR/work" \
+  && d18b_git -C "$D18B_DIR/work" checkout -q -b feature \
+  && d18b_git -C "$D18B_DIR/work" commit -q --allow-empty -m d18b-pushed \
+  && d18b_git -C "$D18B_DIR/work" remote add origin "$D18B_DIR/remote.git" \
+  && d18b_git -C "$D18B_DIR/work" push -q origin feature 2>/dev/null \
+  && d18b_git -C "$D18B_DIR/work" commit -q --allow-empty -m d18b-unpushed-1 \
+  && d18b_git -C "$D18B_DIR/work" commit -q --allow-empty -m d18b-unpushed-2; then
+  D18B_GATED="$(git -C "$D18B_DIR/work" rev-parse HEAD)"
+  D18B_OK=true
+  while IFS= read -r d18b_cmd; do
+    d18b_args="${d18b_cmd#git -C \"\$REPO\" log --oneline }"
+    d18b_args="${d18b_args//<gated head>/$D18B_GATED}"
+    case "$d18b_args" in (*'<'*|*'$'*) D18B_OK=false; break ;; esac
+    set -f
+    d18b_out="$(git -C "$D18B_DIR/work" log --oneline $d18b_args 2>/dev/null)"
+    set +f
+    if ! printf '%s\n' "$d18b_out" | grep -q ' d18b-unpushed-1$' \
+      || ! printf '%s\n' "$d18b_out" | grep -q ' d18b-unpushed-2$' \
+      || printf '%s\n' "$d18b_out" | grep -q ' d18b-pushed$'; then
+      D18B_OK=false
+      break
+    fi
+  done <<< "$D18B_CMDS"
+fi
+[ -n "$D18B_DIR" ] && rm -rf "$D18B_DIR"
+if [ "$D18B_OK" = true ]; then
+  check "D18b on a checkout whose HEAD is the gated head, every listing of the section 3 failure arm names both commits made after the last push and not the pushed one" PASS
+else
+  check "D18b a listing of the section 3 failure arm misses a commit made after the last push, names the pushed one, has a base a checkout cannot fill, or the git fixture failed" FAIL
 fi
 
 rm -f "$TDD"
