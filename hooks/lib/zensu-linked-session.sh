@@ -22,13 +22,90 @@ _zensu_linked_session_cache_writable() {
   [ -w "$state_dir" ] && [ -x "$state_dir" ]
 }
 
-_zensu_linked_parent_route_is_build() {
-  local parent_root="$1" parent_key="$2"
-  case "$(zensu_delivery_route_marker_state "$parent_root" "$parent_key")" in
-    (build) return 0 ;;
-    (none) [ "$(zensu_inherited_route_state "$parent_root" "$parent_key")" = build ] ;;
-    (*) return 1 ;;
+_zensu_linked_session_previous_key() {
+  local session_key="$1" previous_key="$2"
+  [ -n "$previous_key" ] && [ "$previous_key" != "$session_key" ] \
+    && declare -F zensu_session_key_canonical >/dev/null 2>&1 \
+    && zensu_session_key_canonical "$previous_key"
+}
+
+_zensu_linked_session_absent() {
+  [ -n "$1" ] && [ ! -e "$1" ] && [ ! -L "$1" ]
+}
+
+_zensu_linked_session_carry_value() {
+  local project_dir="$1" target="$2" field="$3" state="$4" value
+  case "$state" in
+    (released) value=auto ;;
+    (''|none|*[!abcdefghijklmnopqrstuvwxyz]*) return 0 ;;
+    (*) value="$state" ;;
   esac
+  _zensu_linked_session_write "$project_dir" "$target" "{\"$field\":\"$value\"}"
+}
+
+_zensu_linked_session_carry() {
+  local project_dir="$1" session_key="$2" previous_key="$3" target
+  target="$(zensu_delivery_route_marker_path "$project_dir" "$session_key")" \
+    && _zensu_linked_session_absent "$target" \
+    && _zensu_linked_session_carry_value "$project_dir" "$target" route \
+      "$(zensu_delivery_route_marker_state "$project_dir" "$previous_key")"
+  target="$(zensu_tdd_mode_marker_path "$project_dir" "$session_key")" \
+    && _zensu_linked_session_absent "$target" \
+    && _zensu_linked_session_carry_value "$project_dir" "$target" mode \
+      "$(zensu_tdd_mode_marker_state "$project_dir" "$previous_key")"
+  target="$(zensu_full_suite_marker_path "$project_dir" "$session_key")" \
+    && _zensu_linked_session_absent "$target" \
+    && _zensu_linked_session_carry_value "$project_dir" "$target" runner \
+      "$(zensu_full_suite_marker_state "$project_dir" "$previous_key")"
+  return 0
+}
+
+_zensu_linked_session_carry_lineage() {
+  local project_dir="$1" session_key="$2" previous_key="$3" marker="$4" inherited
+  [ "$(zensu_linked_session_state "$project_dir" "$previous_key")" = linked ] || return 1
+  if [ "$(zensu_inherited_route_state "$project_dir" "$previous_key")" = build ]; then
+    inherited="$(zensu_inherited_route_marker_path "$project_dir" "$session_key")" || return 1
+    _zensu_linked_session_absent "$inherited" \
+      && _zensu_linked_session_write "$project_dir" "$inherited" '{"route":"build"}'
+    [ "$(zensu_inherited_route_state "$project_dir" "$session_key")" = build ] || return 1
+  fi
+  _zensu_linked_session_write "$project_dir" "$marker" '{"state":"linked"}'
+  [ "$(zensu_linked_session_state "$project_dir" "$session_key")" = linked ]
+}
+
+_zensu_linked_session_carry_all() {
+  local project_dir="$1" session_key="$2" rest="$3," marker="$4" previous_key lineage=""
+  while [ -n "$rest" ]; do
+    previous_key="${rest%%,*}"
+    rest="${rest#*,}"
+    _zensu_linked_session_previous_key "$session_key" "$previous_key" || continue
+    _zensu_linked_session_carry "$project_dir" "$session_key" "$previous_key"
+    [ -z "$lineage" ] || continue
+    case "$(zensu_linked_session_state "$project_dir" "$previous_key")" in
+      (linked) lineage="$previous_key" ;;
+      (none) lineage=- ;;
+    esac
+  done
+  [ -n "$lineage" ] && [ "$lineage" != - ] \
+    && _zensu_linked_session_carry_lineage "$project_dir" "$session_key" "$lineage" "$marker"
+}
+
+_zensu_linked_parent_route_is_build() {
+  local parent_root="$1" parent_key="$2" key="$2" rest="${3:-},"
+  while :; do
+    case "$(zensu_delivery_route_marker_state "$parent_root" "$key")" in
+      (build) return 0 ;;
+      (none) [ "$(zensu_inherited_route_state "$parent_root" "$key")" = build ] && return 0 ;;
+      (*) return 1 ;;
+    esac
+    key=""
+    while [ -z "$key" ]; do
+      [ -n "$rest" ] || return 1
+      key="${rest%%,*}"
+      rest="${rest#*,}"
+      _zensu_linked_session_previous_key "$parent_key" "$key" || key=""
+    done
+  done
 }
 
 zensu_linked_session_pending() {
@@ -59,7 +136,7 @@ _zensu_linked_session_answer() {
 
 zensu_linked_session_resolve() {
   local project_dir="${1:-}" session_key="${2:-}" session_id="${3:-}" budget="${4:-}"
-  local state marker inherited answer rc kind parent_root parent_key repository turn
+  local state marker inherited answer rc kind parent_root parent_key repository turn previous_keys parent_previous_keys
   [ -n "$project_dir" ] && [ -n "$session_key" ] || { echo "none"; return 0; }
   state="$(zensu_linked_session_state "$project_dir" "$session_key")"
   case "$state" in
@@ -82,11 +159,15 @@ zensu_linked_session_resolve() {
     return 0
   fi
   [ "$rc" -eq 0 ] || answer=""
-  IFS=$'\t' read -r kind _ parent_root parent_key repository turn <<<"$answer"
+  IFS=$'\t' read -r kind _ parent_root parent_key repository turn previous_keys parent_previous_keys <<<"$answer"
+  if _zensu_linked_session_carry_all "$project_dir" "$session_key" "$previous_keys" "$marker"; then
+    echo "linked"
+    return 0
+  fi
   case "$kind" in
     (linked)
       if [ "$repository" = same ] && [ "$parent_root" != - ] && [ "$parent_key" != - ] \
-        && _zensu_linked_parent_route_is_build "$parent_root" "$parent_key"; then
+        && _zensu_linked_parent_route_is_build "$parent_root" "$parent_key" "$parent_previous_keys"; then
         inherited="$(zensu_inherited_route_marker_path "$project_dir" "$session_key")" \
           && _zensu_linked_session_write "$project_dir" "$inherited" '{"route":"build"}'
       fi

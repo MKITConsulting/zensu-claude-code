@@ -34,8 +34,9 @@
 # Session binding follows the model-invocation path zensu-log.sh uses: the helper
 # must run from Claude Code's own Bash tool, which supplies CLAUDE_CODE_SESSION_ID
 # and CLAUDE_PLUGIN_DATA. The marker is keyed by the resolved Session Control key,
-# so a session with a new key starts from the configured default, and one that keeps
-# its key keeps the route.
+# so a session with a new key starts from the configured default unless
+# zensu-linked-session.sh copies the route from its previous Claude Code session id,
+# and one that keeps its key keeps the route.
 set -u
 
 _ZENSU_EXECUTED_PLUGIN_ROOT="$(cd "$(dirname "$0")/../.." && pwd -P)" || exit 2

@@ -59,7 +59,10 @@ Both are handled by Session Control v1:
   desktop app: it inherits the parent's recorded `build`,
   read from the desktop app's own session records rather than from the payload
   (see the `user-prompt-tdd-reminder.sh` row in `docs/configuration.md`); no
-  chain, phase or other marker carries over. **The loss of the parent's chain is silent, and
+  chain or phase carries over, and no other marker, except that a session Claude
+  Desktop continues under a new Claude Code session id copies its own
+  delivery-route, tdd-mode and full-suite markers and its linked answer from the
+  earlier id on the next prompt that resolves its lineage (the same row). **The loss of the parent's chain is silent, and
   `/zensu:doctor` is the only thing that reports it.** A fork is not announced: the host mints the new id
   mid-conversation, carries the whole history over and re-fires `SessionStart`,
   so nothing in the conversation marks the boundary while the chain armed under

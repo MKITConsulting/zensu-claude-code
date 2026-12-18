@@ -917,8 +917,8 @@ done
 T27B_DOC="$PLUGIN_DIR/docs/configuration.md"
 SCOPE_BAD=""
 for t27b in \
-  "$SKILL|The marker is session-scoped: a session with a new key starts from the configured default again, and one that keeps its key keeps the mode." \
-  "$T27B_DOC|so a session with a new key starts from this flag again and one that keeps its key keeps the choice" \
+  "$SKILL|The marker is session-scoped: a session with a new key starts from the configured default again, unless Claude Desktop continued it under a new Claude Code session id, which carries the mode it recorded under the earlier id, and one that keeps its key keeps the mode." \
+  "$T27B_DOC|so a session with a new key starts from this flag again, unless Claude Desktop continued it under a new Claude Code session id, which carries the choice from the earlier id, and one that keeps its key keeps the choice" \
   "$T27B_DOC|a session with a new key has no marker yet, and where a \`clear\` keeps the session key"; do
   grep -qF -- "${t27b#*|}" "${t27b%%|*}" || SCOPE_BAD="$SCOPE_BAD [${t27b#*|}]"
 done

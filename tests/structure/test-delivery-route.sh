@@ -1464,7 +1464,8 @@ A direct answer is never recorded: it decides only the request or plan it answer
 `/zensu:autopilot` and `/zensu:pilot` stay reachable by naming them in the approval message, and `--auto` below hands the decision back to `hooks.defaultDeliveryRoute`, so the question returns only where no default is configured.
 Four surfaces disclose the route: the `ZENSU DELIVERY ROUTE:` field that opens the plan directive and ends the reminder, the status line the model opens with, `--status`, and the `delivery route:` row `/zensu:doctor` renders for a bound session.
 The SessionStart banner names a configured default only; it never reads the session marker.
-The marker is session-scoped: a session with a new key starts from the configured default again, unless it is a linked session whose parent recorded `build`, and one that keeps its key keeps the route.
+The marker is session-scoped: a session with a new key starts from the configured default again, unless it is a linked session whose parent recorded `build` or a session Claude Desktop continued under a new Claude Code session id, which carries the route it recorded under the earlier id, and one that keeps its key keeps the route.
+After Claude Desktop continues the session under a new Claude Code session id, the hooks copy that marker, unchanged, to the new id; they never choose a route of their own.
 SENTENCES
 for stale in 'therefore also skips the four-route question' 'brings the question back' 'always disclosed' 'so a workflow-or-direct answer is remembered' 'it never follows the user into their next'; do
   grep -qF -- "$stale" "$SKILL" && R16C_BAD="$R16C_BAD [stale: $stale]"

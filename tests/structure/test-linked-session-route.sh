@@ -481,9 +481,9 @@ L3R_OUT="$(node -e '
     fs.rmSync(scratch, { recursive: true, force: true });
   }
 ' "$RESOLVER" 2>/dev/null)"
-L3R_WANT="$(printf '%s\n' 'unresolved/own-record-unreadable/2' 'kind,parentKey,parentRoot,reason,repository,turn' true true true true own-record-missing)"
+L3R_WANT="$(printf '%s\n' 'unresolved/own-record-unreadable/2' 'kind,parentKey,parentPreviousKeys,parentRoot,previousKeys,reason,repository,turn' true true true true own-record-missing)"
 [ "$L3R_OUT" = "$L3R_WANT" ] \
-  && check "L3r an own record that vanishes between the existence check and the read answers own-record-unreadable while a record in no store keeps own-record-missing, and the detail mode leaves the hook answer alone: the plain verdict keeps its six fields, renders the same line as the detailed one and as the module's own command line, and the detailed verdict lists exactly the store candidates, frozen" PASS \
+  && check "L3r an own record that vanishes between the existence check and the read answers own-record-unreadable while a record in no store keeps own-record-missing, and the detail mode leaves the hook answer alone: the plain verdict keeps its eight fields, renders the same line as the detailed one and as the module's own command line, and the detailed verdict lists exactly the store candidates, frozen" PASS \
   || check "L3r race remap and unchanged hook answer ($(printf '%s' "$L3R_OUT" | tr '\n' ';'))" FAIL
 L3S_SCAN='
   const fs = require("fs");
@@ -979,6 +979,10 @@ desk_record() {
     else if (turns) record.completedTurns = Number(turns);
     require("fs").writeFileSync(file, JSON.stringify(record));
   ' "$DESK/$1.json" "$1" "$2" "$3" "${4:-}" "${5:-}" "${6:-}" "${7:-}"
+}
+line_of() {
+  CLAUDE_CODE_HOST_SESSION_ID="$1" CLAUDE_CODE_ACCOUNT_UUID="$ACCT" CLAUDE_CODE_ORGANIZATION_UUID="$ORG" \
+    ZENSU_LINKED_SESSION_ID="$2" ZENSU_LINKED_PROJECT_ROOT="$3" "$REAL_NODE" "$RESOLVER" 2>/dev/null
 }
 session() {
   next_id; CLI="$ID"; HOST="local_$ID"
@@ -1569,8 +1573,7 @@ UNNAMED_OUT="$(remind "$WT" "$NX_CLI" "$NX_HOST" "add a function to foo.js")"
 echo "== FR-007 census: a fork the user starts or continues is linked, but never the brief turn =="
 session "$WT" "$P_HOST" --no-record; UF_CLI="$CLI"; UF_HOST="$HOST"
 desk_record "$UF_HOST" "$UF_CLI" "$P_HOST" "" true
-UF_LINE="$(CLAUDE_CODE_HOST_SESSION_ID="$UF_HOST" CLAUDE_CODE_ACCOUNT_UUID="$ACCT" CLAUDE_CODE_ORGANIZATION_UUID="$ORG" \
-  ZENSU_LINKED_SESSION_ID="$UF_CLI" ZENSU_LINKED_PROJECT_ROOT="$WT" "$REAL_NODE" "$RESOLVER" 2>/dev/null)"
+UF_LINE="$(line_of "$UF_HOST" "$UF_CLI" "$WT")"
 UF_OUT="$(remind "$WT" "$UF_CLI" "$UF_HOST" "no tdd: add a parser to foo.js")"
 { [ "$(printf '%s' "$UF_LINE" | cut -f1)" = linked ] && [ "$(printf '%s' "$UF_LINE" | cut -f6)" = fork ]; } \
   && check "L73 the resolver answers a record whose spawnedFrom.userFork is true as linked, with the turn fork rather than first" PASS \
@@ -1592,8 +1595,7 @@ done
 session "$WT" "$P_HOST" --no-record; CF_CLI="$CLI"; CF_HOST="$HOST"
 next_id; CF_SOURCE="local_$ID"
 desk_record "$CF_HOST" "$CF_CLI" "$P_HOST" "" false "\"$CF_SOURCE\""
-CF_LINE="$(CLAUDE_CODE_HOST_SESSION_ID="$CF_HOST" CLAUDE_CODE_ACCOUNT_UUID="$ACCT" CLAUDE_CODE_ORGANIZATION_UUID="$ORG" \
-  ZENSU_LINKED_SESSION_ID="$CF_CLI" ZENSU_LINKED_PROJECT_ROOT="$WT" "$REAL_NODE" "$RESOLVER" 2>/dev/null)"
+CF_LINE="$(line_of "$CF_HOST" "$CF_CLI" "$WT")"
 CF_OUT="$(remind "$WT" "$CF_CLI" "$CF_HOST" "no tdd: add a parser to foo.js")"
 { [ "$(printf '%s' "$CF_LINE" | cut -f1)" = linked ] && [ "$(printf '%s' "$CF_LINE" | cut -f6)" = fork ] \
   && [ "$(last_field "$CF_OUT")" = "$INHERITED" ] && [ "$(inherited_state "$WT" "$CF_CLI")" = build ] \
@@ -1612,17 +1614,34 @@ done
   && check "L78 a forkedFromSessionId that names the session itself, is malformed, is a number or is null keeps the first-turn brief note while userFork is not true" PASS \
   || check "L78 not a fork source:$L78_BAD" FAIL
 echo "== A new Claude Code session id under the same desktop session: a record that still names the previous one is retried once =="
+mark() {
+  local file
+  file="$(lib "zensu_$1_marker_path" "$2" "$(key_of "$3")")" && mkdir -p "${file%/*}" && printf '%s\n' "$4" > "$file"
+}
+marker_state() { lib "zensu_$1_marker_state" "$2" "$(key_of "$3")"; }
+tamper_record() {
+  "$REAL_NODE" -e '
+    const fs = require("fs");
+    const [file, field, value] = process.argv.slice(1);
+    const record = JSON.parse(fs.readFileSync(file, "utf8"));
+    record[field] = value;
+    const mode = fs.statSync(file).mode & 0o777;
+    fs.chmodSync(file, 0o600);
+    fs.writeFileSync(file, JSON.stringify(record));
+    fs.chmodSync(file, mode);
+  ' "$CLAUDE_PLUGIN_DATA/session-control/v1/records/$(key_of "$1").json" "$2" "$3"
+}
+DIRECT='ZENSU DELIVERY ROUTE: direct (session marker)'
 session "$WT" "$P_HOST" --no-record; RO_CLI="$CLI"; RO_HOST="$HOST"
 next_id; RO_PRIOR="$ID"
 desk_record "$RO_HOST" "$RO_PRIOR" "$P_HOST" 4
-RO_LINE="$(CLAUDE_CODE_HOST_SESSION_ID="$RO_HOST" CLAUDE_CODE_ACCOUNT_UUID="$ACCT" CLAUDE_CODE_ORGANIZATION_UUID="$ORG" \
-  ZENSU_LINKED_SESSION_ID="$RO_CLI" ZENSU_LINKED_PROJECT_ROOT="$WT" "$REAL_NODE" "$RESOLVER" 2>/dev/null)"
+RO_LINE="$(line_of "$RO_HOST" "$RO_CLI" "$WT")"
 : > "$TRACE"
 RO_FIRST="$(remind "$WT" "$RO_CLI" "$RO_HOST" "add a function to foo.js")"
 RO_FIRST_RUNS="$(resolver_runs)"
 RO_FIRST_LINKED="$(linked_state "$WT" "$RO_CLI")"
 RO_FIRST_INHERITED="$(inherited_state "$WT" "$RO_CLI")"
-{ [ "$RO_LINE" = "$(printf 'unresolved\tcli-session-mismatch\t-\t-\t-\t-')" ] && [ "$RO_FIRST_RUNS" = 1 ] \
+{ [ "$RO_LINE" = "$(printf 'unresolved\tcli-session-mismatch\t-\t-\t-\t-\t-\t-')" ] && [ "$RO_FIRST_RUNS" = 1 ] \
   && [ "$RO_FIRST_LINKED" = unresolved ] && [ "$RO_FIRST_INHERITED" = none ] \
   && [ "$(last_field "$RO_FIRST")" = "$ASK" ] && [ "$(lead_count "$RO_FIRST")" = 0 ]; } \
   && check "L79 an own desktop record that still names the previous Claude Code session answers unresolved (cli-session-mismatch), so the first prompt under the new id keeps no final answer, inherits nothing yet and carries no brief note" PASS \
@@ -1657,20 +1676,432 @@ PM_LAST_RUNS="$(resolver_runs)"
 session "$WT" "" --no-record; UO_CLI="$CLI"; UO_HOST="$HOST"
 next_id
 desk_record "$UO_HOST" "$ID" ""
-UO_LINE="$(CLAUDE_CODE_HOST_SESSION_ID="$UO_HOST" CLAUDE_CODE_ACCOUNT_UUID="$ACCT" CLAUDE_CODE_ORGANIZATION_UUID="$ORG" \
-  ZENSU_LINKED_SESSION_ID="$UO_CLI" ZENSU_LINKED_PROJECT_ROOT="$WT" "$REAL_NODE" "$RESOLVER" 2>/dev/null)"
+UO_LINE="$(line_of "$UO_HOST" "$UO_CLI" "$WT")"
 : > "$TRACE"
 UO_FIRST="$(remind "$WT" "$UO_CLI" "$UO_HOST" "add a function to foo.js")"
 UO_FIRST_RUNS="$(resolver_runs)"
+UO_FIRST_LINKED="$(linked_state "$WT" "$UO_CLI")"
 : > "$TRACE"
 UO_NEXT="$(remind "$WT" "$UO_CLI" "$UO_HOST" "add a function to foo.js")"
 UO_NEXT_RUNS="$(resolver_runs)"
-{ [ "$UO_LINE" = "$(printf 'none\tnot-linked\t-\t-\t-\t-')" ] && [ "$UO_FIRST_RUNS" = 1 ] && [ "$UO_NEXT_RUNS" = 0 ] \
+: > "$TRACE"
+UO_LAST="$(remind "$WT" "$UO_CLI" "$UO_HOST" "add a function to foo.js")"
+UO_LAST_RUNS="$(resolver_runs)"
+{ [ "$UO_LINE" = "$(printf 'unresolved\tcli-session-mismatch\t-\t-\t-\t-\t-\t-')" ] && [ "$UO_FIRST_LINKED" = unresolved ] \
+  && [ "$UO_FIRST_RUNS$UO_NEXT_RUNS$UO_LAST_RUNS" = 110 ] \
   && [ "$(linked_state "$WT" "$UO_CLI")" = none ] && [ "$(inherited_state "$WT" "$UO_CLI")" = none ] \
-  && [ "$(last_field "$UO_FIRST")" = "$ASK" ] && [ "$(last_field "$UO_NEXT")" = "$ASK" ] \
-  && [ "$(lead_count "$UO_FIRST")$(lead_count "$UO_NEXT")" = 00 ]; } \
-  && check "L82 an own desktop record that names no starting session answers none (not-linked) whichever Claude Code session it still names, so a session no other session started settles on its first prompt under a new id and starts no resolver on the next" PASS \
-  || check "L82 unlinked stale record (line='$(printf '%s' "$UO_LINE" | tr '\t' ' ')' runs=$UO_FIRST_RUNS/$UO_NEXT_RUNS linked=$(linked_state "$WT" "$UO_CLI") inherited=$(inherited_state "$WT" "$UO_CLI") field='$(last_field "$UO_FIRST")' lead=$(lead_count "$UO_FIRST")$(lead_count "$UO_NEXT"))" FAIL
+  && [ "$(last_field "$UO_FIRST")" = "$ASK" ] && [ "$(last_field "$UO_LAST")" = "$ASK" ] \
+  && [ "$(lead_count "$UO_FIRST")$(lead_count "$UO_NEXT")$(lead_count "$UO_LAST")" = 000 ]; } \
+  && check "L82 an own desktop record that names no starting session and still names another Claude Code session answers unresolved (cli-session-mismatch) too, so a session no other session started keeps its lineage open for one retry under a new id, settles none when the record still names the other session, and the prompt after that starts no resolver" PASS \
+  || check "L82 unlinked stale record (line='$(printf '%s' "$UO_LINE" | tr '\t' ' ')' first=$UO_FIRST_LINKED runs=$UO_FIRST_RUNS/$UO_NEXT_RUNS/$UO_LAST_RUNS linked=$(linked_state "$WT" "$UO_CLI") inherited=$(inherited_state "$WT" "$UO_CLI") field='$(last_field "$UO_FIRST")' lead=$(lead_count "$UO_FIRST")$(lead_count "$UO_NEXT")$(lead_count "$UO_LAST"))" FAIL
+
+echo "== The session's own markers carry over from its previous Claude Code session id =="
+session "$WT" "" --no-record; UC_CLI="$CLI"; UC_HOST="$HOST"
+next_id; UC_PREV="$ID"
+register "$UC_PREV" "$WT"
+route "$UC_PREV" "$WT" --direct >/dev/null
+mark tdd_mode "$WT" "$UC_PREV" '{"mode":"strict"}'
+mark full_suite "$WT" "$UC_PREV" '{"runner":"ci"}'
+mark full_suite "$WT" "$UC_CLI" '{"runner":"local"}'
+desk_record "$UC_HOST" "$UC_PREV" "" 6
+UC_FIRST="$(remind "$WT" "$UC_CLI" "$UC_HOST" "add a function to foo.js")"
+UC_FIRST_STATE="$(linked_state "$WT" "$UC_CLI")/$(marker_state delivery_route "$WT" "$UC_CLI")/$(marker_state tdd_mode "$WT" "$UC_CLI")"
+{ [ "$UC_FIRST_STATE" = unresolved/none/none ] && [ "$(last_field "$UC_FIRST")" = "$ASK" ]; } \
+  && check "L83 the first prompt under a new id, whose own desktop record still names the previous Claude Code session, carries none of the previous session's markers" PASS \
+  || check "L83 stale first prompt (linked/route/mode=$UC_FIRST_STATE field='$(last_field "$UC_FIRST")')" FAIL
+desk_record "$UC_HOST" "$UC_CLI" "" 6 "" "" "[\"$UC_PREV\"]"
+UC_LINE="$(line_of "$UC_HOST" "$UC_CLI" "$WT")"
+: > "$TRACE"
+UC_NEXT="$(remind "$WT" "$UC_CLI" "$UC_HOST" "add a function to foo.js")"
+UC_NEXT_RUNS="$(resolver_runs)"
+: > "$TRACE"
+UC_LAST="$(remind "$WT" "$UC_CLI" "$UC_HOST" "add a function to foo.js")"
+UC_LAST_RUNS="$(resolver_runs)"
+UC_STATE="$(linked_state "$WT" "$UC_CLI")/$(marker_state delivery_route "$WT" "$UC_CLI")/$(marker_state tdd_mode "$WT" "$UC_CLI")/$(marker_state full_suite "$WT" "$UC_CLI")"
+{ [ "$UC_LINE" = "$(printf 'none\tnot-linked\t-\t-\t-\t-\t%s\t-' "$(key_of "$UC_PREV")")" ] \
+  && [ "$UC_STATE" = none/direct/strict/local ] && [ "$UC_NEXT_RUNS$UC_LAST_RUNS" = 10 ] \
+  && [ "$(last_field "$UC_NEXT")" = "$DIRECT" ] && [ "$(last_field "$UC_LAST")" = "$DIRECT" ]; } \
+  && check "L84 once the desktop moves the previous id to priorCliSessionIds, the resolver names its key in the seventh field and the retry carries its direct route and strict mode to the new key, keeps the full-suite marker the new key already had, answers the route field from the session marker and starts no resolver on the next prompt" PASS \
+  || check "L84 carry (line='$(printf '%s' "$UC_LINE" | tr '\t' ' ')' linked/route/mode/suite=$UC_STATE runs=$UC_NEXT_RUNS/$UC_LAST_RUNS field='$(last_field "$UC_NEXT")')" FAIL
+
+session "$WT" "$P_HOST" --no-record; UR_CLI="$CLI"; UR_HOST="$HOST"
+next_id; UR_PREV="$ID"
+register "$UR_PREV" "$WT"
+route "$UR_PREV" "$WT" --build >/dev/null; route "$UR_PREV" "$WT" --auto >/dev/null
+mark tdd_mode "$WT" "$UR_PREV" '{"mode":"vanilla"}'
+mark full_suite "$WT" "$UR_PREV" '{"runner":"auto"}'
+desk_record "$UR_HOST" "$UR_CLI" "$P_HOST" 6 "" "" "[\"$UR_PREV\"]"
+UR_OUT="$(remind "$WT" "$UR_CLI" "$UR_HOST" "add a function to foo.js")"
+UR_STATE="$(linked_state "$WT" "$UR_CLI")/$(inherited_state "$WT" "$UR_CLI")/$(marker_state delivery_route "$WT" "$UR_CLI")/$(marker_state tdd_mode "$WT" "$UR_CLI")/$(marker_state full_suite "$WT" "$UR_CLI")"
+{ [ "$UR_STATE" = linked/build/released/vanilla/released ] && [ "$(last_field "$UR_OUT")" = "$ASK" ] \
+  && [ "$(lead_count "$UR_OUT")" = 0 ]; } \
+  && check "L85 a released route and full-suite marker carry as releases and a vanilla mode as vanilla, so a linked session that released its route under the previous id still skips the build it inherits" PASS \
+  || check "L85 released carry (linked/inherited/route/mode/suite=$UR_STATE field='$(last_field "$UR_OUT")' lead=$(lead_count "$UR_OUT"))" FAIL
+
+L86_BAD=""
+for refusal in no-record other-root host hash parent parent-earlier fork-source fork-unreadable; do
+  case "$refusal" in
+    (parent|parent-earlier)
+      session "$WT" ""; RP_CLI="$CLI"; RP_HOST="$HOST"
+      next_id; RP_EARLIER="$ID"
+      register "$RP_EARLIER" "$WT"
+      desk_record "$RP_HOST" "$RP_CLI" "" 6 "" "" "[\"$RP_EARLIER\"]"
+      if [ "$refusal" = parent ]; then RF_PREV="$RP_CLI"; else RF_PREV="$RP_EARLIER"; fi
+      session "$WT" "$RP_HOST" --no-record; RF_CLI="$CLI"; RF_HOST="$HOST"
+      desk_record "$RF_HOST" "$RF_CLI" "$RP_HOST" 6 "" "" "[\"$RF_PREV\"]"
+      ;;
+    (fork-source|fork-unreadable)
+      session "$WT" ""; RP_HOST="$HOST"
+      if [ "$refusal" = fork-source ]; then
+        session "$WT" ""; RS_HOST="$HOST"; RF_PREV="$CLI"
+      else
+        next_id; RS_HOST="local_$ID"
+        next_id; RF_PREV="$ID"; register "$RF_PREV" "$WT"
+      fi
+      session "$WT" "$RP_HOST" --no-record; RF_CLI="$CLI"; RF_HOST="$HOST"
+      desk_record "$RF_HOST" "$RF_CLI" "$RP_HOST" 6 false "\"$RS_HOST\"" "[\"$RF_PREV\"]"
+      ;;
+    (*)
+      session "$WT" "" --no-record; RF_CLI="$CLI"; RF_HOST="$HOST"
+      next_id; RF_PREV="$ID"
+      case "$refusal" in
+        (other-root) register "$RF_PREV" "$REPO" ;;
+        (host) register "$RF_PREV" "$WT" && tamper_record "$RF_PREV" host codex ;;
+        (hash) register "$RF_PREV" "$WT" && tamper_record "$RF_PREV" session_id_hash "sha256:$(printf '0%.0s' $(seq 64))" ;;
+      esac
+      desk_record "$RF_HOST" "$RF_CLI" "" 6 "" "" "[\"$RF_PREV\"]"
+      ;;
+  esac
+  mark delivery_route "$WT" "$RF_PREV" '{"route":"direct"}'
+  mark tdd_mode "$WT" "$RF_PREV" '{"mode":"vanilla"}'
+  RF_LINE="$(line_of "$RF_HOST" "$RF_CLI" "$WT")"
+  RF_OUT="$(remind "$WT" "$RF_CLI" "$RF_HOST" "add a function to foo.js")"
+  RF_STATE="$(marker_state delivery_route "$WT" "$RF_CLI")/$(marker_state tdd_mode "$WT" "$RF_CLI")"
+  { [ "$(printf '%s' "$RF_LINE" | cut -f7)" = - ] && [ "$RF_STATE" = none/none ] \
+    && [ "$(last_field "$RF_OUT")" = "$ASK" ]; } \
+    || L86_BAD="$L86_BAD [$refusal line='$(printf '%s' "$RF_LINE" | tr '\t' ' ')' route/mode=$RF_STATE field='$(last_field "$RF_OUT")']"
+done
+[ -z "$L86_BAD" ] \
+  && check "L86 a previous id without a Session Control record, with one that names another project root, a host other than claude or another session id hash, the parent's current or earlier Claude Code session id, and the Claude Code session id of the session a fork was made from, names no previous key and carries nothing, and so does every earlier id of a fork whose source has no readable desktop record" PASS \
+  || check "L86 refusals:$L86_BAD" FAIL
+
+session "$REPO" ""; LP_CLI="$CLI"; LP_HOST="$HOST"
+route "$LP_CLI" "$REPO" --build >/dev/null
+session "$WT" "$LP_HOST" --no-record; LC_CLI="$CLI"; LC_HOST="$HOST"
+next_id; LC_PREV="$ID"
+register "$LC_PREV" "$WT"
+mark linked_session "$WT" "$LC_PREV" '{"state":"linked"}'
+mark inherited_route "$WT" "$LC_PREV" '{"route":"build"}'
+route "$LP_CLI" "$REPO" --direct >/dev/null
+desk_record "$LC_HOST" "$LC_CLI" "$LP_HOST" "" "" "" "[\"$LC_PREV\"]"
+: > "$TRACE"
+LC_FIRST="$(remind "$WT" "$LC_CLI" "$LC_HOST" "add a function to foo.js")"
+LC_FIRST_RUNS="$(resolver_runs)"
+: > "$TRACE"
+LC_NEXT="$(remind "$WT" "$LC_CLI" "$LC_HOST" "add a function to foo.js")"
+LC_NEXT_RUNS="$(resolver_runs)"
+{ [ "$(linked_state "$WT" "$LC_CLI")/$(inherited_state "$WT" "$LC_CLI")" = linked/build ] \
+  && [ "$LC_FIRST_RUNS$LC_NEXT_RUNS" = 10 ] && [ "$(last_field "$LC_FIRST")" = "$INHERITED" ] \
+  && [ "$(last_field "$LC_NEXT")" = "$INHERITED" ] && [ "$(lead_count "$LC_FIRST")$(lead_count "$LC_NEXT")" = 00 ]; } \
+  && check "L87 a linked session whose previous key kept linked with an inherited build answers linked with that build after the id change, carries no brief note even before its first completed turn, and starts no resolver on the next prompt, while its parent now records direct" PASS \
+  || check "L87 linked carry (linked=$(linked_state "$WT" "$LC_CLI") inherited=$(inherited_state "$WT" "$LC_CLI") runs=$LC_FIRST_RUNS/$LC_NEXT_RUNS field='$(last_field "$LC_FIRST")' lead=$(lead_count "$LC_FIRST")$(lead_count "$LC_NEXT"))" FAIL
+
+L88_BAD=""
+for earlier in build direct released-now snapshot snapshot-released; do
+  session "$REPO" ""; FP_CLI="$CLI"; FP_HOST="$HOST"
+  next_id; FP_PREV="$ID"
+  register "$FP_PREV" "$REPO"
+  case "$earlier" in
+    (direct) route "$FP_PREV" "$REPO" --direct >/dev/null ;;
+    (snapshot|snapshot-released)
+      mark linked_session "$REPO" "$FP_PREV" '{"state":"linked"}'
+      mark inherited_route "$REPO" "$FP_PREV" '{"route":"build"}'
+      ;;
+    (*) route "$FP_PREV" "$REPO" --build >/dev/null ;;
+  esac
+  [ "$earlier" = released-now ] && route "$FP_CLI" "$REPO" --auto >/dev/null
+  [ "$earlier" = snapshot-released ] && mark delivery_route "$REPO" "$FP_PREV" '{"route":"auto"}'
+  desk_record "$FP_HOST" "$FP_CLI" "" 6 "" "" "[\"$FP_PREV\"]"
+  session "$WT" "$FP_HOST"; FC_CLI="$CLI"; FC_HOST="$HOST"
+  FC_LINE="$(line_of "$FC_HOST" "$FC_CLI" "$WT")"
+  FC_OUT="$(remind "$WT" "$FC_CLI" "$FC_HOST" "add a function to foo.js")"
+  case "$earlier" in
+    (build|snapshot) FC_WANT="build|$INHERITED" ;;
+    (*) FC_WANT="none|$ASK" ;;
+  esac
+  { [ "$(printf '%s' "$FC_LINE" | cut -f1,2)" = "$(printf 'linked\tresolved')" ] \
+    && [ "$(printf '%s' "$FC_LINE" | cut -f8)" = "$(key_of "$FP_PREV")" ] \
+    && [ "$(inherited_state "$WT" "$FC_CLI")|$(last_field "$FC_OUT")" = "$FC_WANT" ]; } \
+    || L88_BAD="$L88_BAD [$earlier line='$(printf '%s' "$FC_LINE" | tr '\t' ' ')' inherited=$(inherited_state "$WT" "$FC_CLI") field='$(last_field "$FC_OUT")']"
+done
+[ -z "$L88_BAD" ] \
+  && check "L88 a child whose parent's current key holds no route marker inherits a build the parent recorded under its previous Claude Code session id, named in the eighth field, or a build that previous key inherited itself, and inherits nothing from a direct there, from a release beside that inherited build, or past a release under the current key" PASS \
+  || check "L88 parent fallback:$L88_BAD" FAIL
+
+session "$REPO" ""; CX_P_CLI="$CLI"; CX_P_HOST="$HOST"
+session "$REPO" "$CX_P_HOST" --no-record; CX_CLI="$CLI"; CX_HOST="$HOST"
+desk_record "$CX_HOST" "$CX_CLI" "$CX_P_HOST" 6
+desk_record "$CX_P_HOST" "$CX_P_CLI" "" 6 "" "" "[\"$CX_CLI\"]"
+CX_LINE="$(line_of "$CX_HOST" "$CX_CLI" "$REPO")"
+{ [ "$(printf '%s' "$CX_LINE" | cut -f1,2)" = "$(printf 'linked\tresolved')" ] \
+  && [ "$(printf '%s' "$CX_LINE" | cut -f7,8)" = "$(printf -- '-\t-')" ]; } \
+  && check "L88b a parent record whose priorCliSessionIds names the child's own Claude Code session id names no previous key of the parent's, so a child never reads its own markers as the parent's" PASS \
+  || check "L88b parent's earlier ids exclude the child (line='$(printf '%s' "$CX_LINE" | tr '\t' ' ')')" FAIL
+
+L88C_BAD=""
+for previous in linked-alone none unresolved; do
+  session "$REPO" ""; LV_P_CLI="$CLI"; LV_P_HOST="$HOST"
+  route "$LV_P_CLI" "$REPO" --build >/dev/null
+  session "$WT" "$LV_P_HOST" --no-record; LV_CLI="$CLI"; LV_HOST="$HOST"
+  next_id; LV_PREV="$ID"
+  register "$LV_PREV" "$WT"
+  case "$previous" in
+    (linked-alone) mark linked_session "$WT" "$LV_PREV" '{"state":"linked"}' ;;
+    (*) mark linked_session "$WT" "$LV_PREV" "{\"state\":\"$previous\"}" ;;
+  esac
+  desk_record "$LV_HOST" "$LV_CLI" "$LV_P_HOST" 6 "" "" "[\"$LV_PREV\"]"
+  LV_OUT="$(remind "$WT" "$LV_CLI" "$LV_HOST" "add a function to foo.js")"
+  case "$previous" in
+    (linked-alone) LV_WANT="linked/none|$ASK|0" ;;
+    (*) LV_WANT="linked/build|$INHERITED|0" ;;
+  esac
+  LV_GOT="$(linked_state "$WT" "$LV_CLI")/$(inherited_state "$WT" "$LV_CLI")|$(last_field "$LV_OUT")|$(lead_count "$LV_OUT")"
+  [ "$LV_GOT" = "$LV_WANT" ] || L88C_BAD="$L88C_BAD [$previous: $LV_GOT]"
+done
+[ -z "$L88C_BAD" ] \
+  && check "L88c a previous key that kept linked without an inherited route carries that answer, so the session inherits nothing although its parent now records build, while a previous none or unresolved is not carried and the session inherits its parent's current build" PASS \
+  || check "L88c lineage carry variants:$L88C_BAD" FAIL
+
+L88D_BAD=""
+for parent_case in no-desktop no-uuid gone unregistered; do
+  case "$parent_case" in
+    (no-desktop) PF_PARENT="local_$(printf '%08x-0000-4000-8000-%012x' 4095 4095)" ;;
+    (no-uuid) PF_PARENT="$NOUUID_PARENT" ;;
+    (gone) PF_PARENT="$GONE_PARENT" ;;
+    (*) PF_PARENT="$UNREGISTERED_PARENT" ;;
+  esac
+  session "$WT" "$PF_PARENT" --no-record; PF_CLI="$CLI"; PF_HOST="$HOST"
+  next_id; PF_PREV="$ID"
+  register "$PF_PREV" "$WT"
+  mark tdd_mode "$WT" "$PF_PREV" '{"mode":"strict"}'
+  if [ "$parent_case" = gone ]; then
+    mark linked_session "$WT" "$PF_PREV" '{"state":"linked"}'
+    mark inherited_route "$WT" "$PF_PREV" '{"route":"build"}'
+  fi
+  desk_record "$PF_HOST" "$PF_CLI" "$PF_PARENT" 6 "" "" "[\"$PF_PREV\"]"
+  PF_LINE="$(line_of "$PF_HOST" "$PF_CLI" "$WT")"
+  remind "$WT" "$PF_CLI" "$PF_HOST" "add a function to foo.js" >/dev/null
+  case "$parent_case" in
+    (no-desktop|no-uuid) PF_WANT="-|none|none" ;;
+    (gone) PF_WANT="$(key_of "$PF_PREV")|strict|build" ;;
+    (*) PF_WANT="$(key_of "$PF_PREV")|strict|none" ;;
+  esac
+  PF_GOT="$(printf '%s' "$PF_LINE" | cut -f7)|$(marker_state tdd_mode "$WT" "$PF_CLI")|$(inherited_state "$WT" "$PF_CLI")"
+  [ "$PF_GOT" = "$PF_WANT" ] || L88D_BAD="$L88D_BAD [$parent_case: $PF_GOT]"
+done
+[ -z "$L88D_BAD" ] \
+  && check "L88d a child whose parent has no readable desktop record or names no Claude Code session names no previous key and carries nothing, while a child whose parent's project root or Session Control record is gone still carries its own markers and a kept inherited build" PASS \
+  || check "L88d parent faults:$L88D_BAD" FAIL
+
+L88E_BAD=""
+for own in other-cli no-cli; do
+  session "$WT" "" --no-record; NG_CLI="$CLI"; NG_HOST="$HOST"
+  next_id; NG_PREV="$ID"
+  register "$NG_PREV" "$WT"
+  mark delivery_route "$WT" "$NG_PREV" '{"route":"direct"}'
+  mark tdd_mode "$WT" "$NG_PREV" '{"mode":"vanilla"}'
+  if [ "$own" = other-cli ]; then
+    next_id; desk_record "$NG_HOST" "$ID" "" 6 "" "" "[\"$NG_PREV\"]"
+  else
+    desk_record "$NG_HOST" "" "" 6 "" "" "[\"$NG_PREV\"]"
+  fi
+  NG_LINE="$(line_of "$NG_HOST" "$NG_CLI" "$WT")"
+  NG_FIRST="$(remind "$WT" "$NG_CLI" "$NG_HOST" "add a function to foo.js")"
+  NG_NEXT="$(remind "$WT" "$NG_CLI" "$NG_HOST" "add a function to foo.js")"
+  NG_GOT="$(printf '%s' "$NG_LINE" | cut -f7)|$(marker_state delivery_route "$WT" "$NG_CLI")/$(marker_state tdd_mode "$WT" "$NG_CLI")|$(last_field "$NG_FIRST")|$(last_field "$NG_NEXT")"
+  [ "$NG_GOT" = "-|none/none|$ASK|$ASK" ] || L88E_BAD="$L88E_BAD [$own: $NG_GOT]"
+done
+[ -z "$L88E_BAD" ] \
+  && check "L88e an own record that names another Claude Code session, as one a claude -p started from the session's Bash tool sees, or names none, reads no earlier id although its priorCliSessionIds lists a qualifying one, so nothing carries on the first prompt or on the retry" PASS \
+  || check "L88e nested-process guard:$L88E_BAD" FAIL
+
+L88F_BAD=""
+for values in 'build strict ci' 'direct vanilla local' 'auto auto auto'; do
+  read -r CV_ROUTE CV_MODE CV_RUNNER <<<"$values"
+  session "$WT" "" --no-record; CV_CLI="$CLI"; CV_HOST="$HOST"
+  next_id; CV_PREV="$ID"
+  register "$CV_PREV" "$WT"
+  mark delivery_route "$WT" "$CV_PREV" "{\"route\":\"$CV_ROUTE\"}"
+  mark tdd_mode "$WT" "$CV_PREV" "{\"mode\":\"$CV_MODE\"}"
+  mark full_suite "$WT" "$CV_PREV" "{\"runner\":\"$CV_RUNNER\"}"
+  desk_record "$CV_HOST" "$CV_CLI" "" 6 "" "" "[\"$CV_PREV\"]"
+  CV_OUT="$(remind "$WT" "$CV_CLI" "$CV_HOST" "add a function to foo.js")"
+  case "$CV_ROUTE" in
+    (build) CV_WANT="build/strict/ci|ZENSU DELIVERY ROUTE: build (session marker)" ;;
+    (direct) CV_WANT="direct/vanilla/local|$DIRECT" ;;
+    (*) CV_WANT="released/released/released|$ASK" ;;
+  esac
+  CV_GOT="$(marker_state delivery_route "$WT" "$CV_CLI")/$(marker_state tdd_mode "$WT" "$CV_CLI")/$(marker_state full_suite "$WT" "$CV_CLI")|$(last_field "$CV_OUT")"
+  [ "$CV_GOT" = "$CV_WANT" ] || L88F_BAD="$L88F_BAD [$values: $CV_GOT]"
+done
+[ -z "$L88F_BAD" ] \
+  && check "L88f every value of the three own markers carries unchanged, build, direct and a release of the route, strict, vanilla and a release of the mode, ci, local and a release of the runner, and a carried build decides the route field from the session marker" PASS \
+  || check "L88f carried values:$L88F_BAD" FAIL
+
+session "$WT" "$P_HOST" --no-record; PG_CLI="$CLI"; PG_HOST="$HOST"
+next_id; PG_PREV="$ID"
+register "$PG_PREV" "$WT"
+mark delivery_route "$WT" "$PG_PREV" '{"route":"direct"}'
+mark tdd_mode "$WT" "$PG_PREV" '{"mode":"strict"}'
+mark linked_session "$WT" "$PG_PREV" '{"state":"linked"}'
+mark inherited_route "$WT" "$PG_PREV" '{"route":"build"}'
+desk_record "$PG_HOST" "$PG_CLI" "$P_HOST" 6 "" "" "[\"$PG_PREV\"]"
+PG_REMIND="$(remind "$WT" "$PG_CLI" "$PG_HOST" "add a function to foo.js" "$CFG_NOREMIND")"
+: > "$TRACE"
+PG_PLAN="$(approve "$WT" "$PG_CLI" "$PG_HOST" "$CFG_NOREMIND")"
+PG_RUNS="$(resolver_runs)"
+: > "$TRACE"
+approve "$WT" "$PG_CLI" "$PG_HOST" "$CFG_NOREMIND" >/dev/null
+PG_AGAIN="$(resolver_runs)"
+PG_STATE="$(marker_state delivery_route "$WT" "$PG_CLI")/$(marker_state tdd_mode "$WT" "$PG_CLI")/$(linked_state "$WT" "$PG_CLI")/$(inherited_state "$WT" "$PG_CLI")"
+{ [ -z "$PG_REMIND" ] && printf '%s' "$PG_PLAN" | grep -qF "$DIRECT" && [ "$PG_STATE" = direct/strict/linked/build ] \
+  && [ "$PG_RUNS$PG_AGAIN" = 10 ]; } \
+  && check "L88g with tddReminder off the plan gate resolves the lineage after an id change, carries the previous key's direct route, strict mode and kept linked answer with its inherited build, dispatches on the carried direct, and the next approval starts no resolver" PASS \
+  || check "L88g plan gate carry (reminder='${PG_REMIND:0:40}' field='$(last_field "$PG_PLAN")' route/mode/linked/inherited=$PG_STATE runs=$PG_RUNS/$PG_AGAIN)" FAIL
+
+L88H_BAD=""
+for selection in newer-first newer-last other-root gone-root no-created limit-out limit-in non-array mixed canonical; do
+  session "$WT" "" --no-record; SL_CLI="$CLI"; SL_HOST="$HOST"
+  next_id; SL_OLD="$ID"
+  register "$SL_OLD" "$WT"
+  tamper_record "$SL_OLD" created_at 2026-01-01T00:00:00.000Z
+  mark delivery_route "$WT" "$SL_OLD" '{"route":"direct"}'
+  mark tdd_mode "$WT" "$SL_OLD" '{"mode":"strict"}'
+  next_id; SL_NEW="$ID"
+  SL_ROOT="$WT"
+  case "$selection" in
+    (other-root) register "$SL_NEW" "$REPO" ;;
+    (gone-root) mkdir -p "$T/gone-selection" && register "$SL_NEW" "$T/gone-selection" && rm -rf "$T/gone-selection" ;;
+    (*) register "$SL_NEW" "$WT" ;;
+  esac
+  if [ "$selection" = no-created ]; then
+    tamper_record "$SL_NEW" created_at never
+  else
+    tamper_record "$SL_NEW" created_at 2026-02-01T00:00:00.000Z
+  fi
+  mark delivery_route "$WT" "$SL_NEW" '{"route":"build"}'
+  SL_OLDKEY="$(key_of "$SL_OLD")"; SL_NEWKEY="$(key_of "$SL_NEW")"
+  case "$selection" in
+    (newer-first) SL_PRIOR="[\"$SL_NEW\",\"$SL_OLD\"]"; SL_WANT="$SL_NEWKEY,$SL_OLDKEY|build/strict" ;;
+    (newer-last|canonical) SL_PRIOR="[\"$SL_OLD\",\"$SL_NEW\"]"; SL_WANT="$SL_NEWKEY,$SL_OLDKEY|build/strict" ;;
+    (other-root|gone-root) SL_PRIOR="[\"$SL_OLD\",\"$SL_NEW\"]"; SL_WANT="-|none/none" ;;
+    (no-created) SL_PRIOR="[\"$SL_OLD\",\"$SL_NEW\"]"; SL_WANT="$SL_OLDKEY|direct/strict" ;;
+    (limit-out|limit-in)
+      SL_PAD=""
+      for _pad in 1 2 3 4 5 6 7; do next_id; SL_PAD="$SL_PAD,\"$ID\""; done
+      if [ "$selection" = limit-out ]; then
+        SL_PRIOR="[\"$SL_NEW\"$SL_PAD,\"$SL_CLI\"]"; SL_WANT="-|none/none"
+      else
+        SL_PRIOR="[\"$SL_CLI\"$SL_PAD,\"$SL_NEW\"]"; SL_WANT="$SL_NEWKEY|build/none"
+      fi
+      ;;
+    (non-array) SL_PRIOR="\"$SL_NEW\""; SL_WANT="-|none/none" ;;
+    (*) SL_PRIOR="[1,\"$SL_NEW\",\"$SL_NEW\"]"; SL_WANT="$SL_NEWKEY|build/none" ;;
+  esac
+  [ "$selection" = canonical ] && SL_ROOT="$WT/."
+  desk_record "$SL_HOST" "$SL_CLI" "" 6 "" "" "$SL_PRIOR"
+  SL_LINE="$(line_of "$SL_HOST" "$SL_CLI" "$SL_ROOT")"
+  remind "$WT" "$SL_CLI" "$SL_HOST" "add a function to foo.js" >/dev/null
+  SL_GOT="$(printf '%s' "$SL_LINE" | cut -f7)|$(marker_state delivery_route "$WT" "$SL_CLI")/$(marker_state tdd_mode "$WT" "$SL_CLI")"
+  [ "$SL_GOT" = "$SL_WANT" ] || L88H_BAD="$L88H_BAD [$selection: $SL_GOT]"
+done
+[ -z "$L88H_BAD" ] \
+  && check "L88h the resolver lists every earlier key whose record names this root, newest created first whatever the list order, and stops at a newer record that names another root or a removed one; the wrapper takes each marker from the newest key that holds it; a record without a creation time is skipped, only the last eight ids count, a value that is no list or holds no id string counts nothing, and a non-canonical spelling of the root still matches" PASS \
+  || check "L88h earlier-key selection:$L88H_BAD" FAIL
+
+L88I_OUT="$("$REAL_NODE" -e '
+  const fs = require("fs");
+  const [config, wrapper, extra] = process.argv.slice(1);
+  const census = (configText) => {
+    const stems = [...configText.matchAll(/^zensu_([a-z_]+)_marker_path\(\)/gm)].map((m) => m[1]);
+    const text = fs.readFileSync(wrapper, "utf8");
+    const body = (name) => {
+      const m = new RegExp("^" + name + "\\(\\) \\{\\n([\\s\\S]*?)\\n\\}", "m").exec(text);
+      return m ? m[1] : "";
+    };
+    const carry = ["_zensu_linked_session_carry", "_zensu_linked_session_carry_lineage", "_zensu_linked_session_carry_all"]
+      .map(body).join("\n");
+    const missing = stems.filter((stem) => !carry.includes("zensu_" + stem + "_marker_state ")
+      && !carry.includes("zensu_" + stem + "_state "));
+    return stems.length + " " + (missing.length ? missing.join(",") : "none");
+  };
+  const real = fs.readFileSync(config, "utf8");
+  process.stdout.write(census(real) + "|" + census(real + "\n" + extra + "\n"));
+' "$CONFIG_LIB" "$LINKED_LIB" 'zensu_zen_probe_marker_path() {' 2>/dev/null)"
+[ "$L88I_OUT" = "5 none|6 zen_probe" ] \
+  && check "L88i every session marker zensu-config.sh owns is read by the carry under the previous key, through its own reader, and a marker added there without joining the carry fails this census" PASS \
+  || check "L88i carry census ($L88I_OUT)" FAIL
+
+L88J_BAD=""
+for newer in unresolved absent none; do
+  session "$REPO" ""; LW_P_CLI="$CLI"; LW_P_HOST="$HOST"
+  route "$LW_P_CLI" "$REPO" --direct >/dev/null
+  session "$WT" "$LW_P_HOST" --no-record; LW_CLI="$CLI"; LW_HOST="$HOST"
+  next_id; LW_OLD="$ID"
+  register "$LW_OLD" "$WT"
+  tamper_record "$LW_OLD" created_at 2026-01-01T00:00:00.000Z
+  next_id; LW_MID="$ID"
+  register "$LW_MID" "$WT"
+  tamper_record "$LW_MID" created_at 2026-01-15T00:00:00.000Z
+  next_id; LW_NEW="$ID"
+  register "$LW_NEW" "$WT"
+  tamper_record "$LW_NEW" created_at 2026-02-01T00:00:00.000Z
+  mark tdd_mode "$WT" "$LW_OLD" '{"mode":"strict"}'
+  mark linked_session "$WT" "$LW_MID" '{"state":"linked"}'
+  mark inherited_route "$WT" "$LW_MID" '{"route":"build"}'
+  mark full_suite "$WT" "$LW_NEW" '{"runner":"local"}'
+  [ "$newer" = absent ] || mark linked_session "$WT" "$LW_NEW" "{\"state\":\"$newer\"}"
+  desk_record "$LW_HOST" "$LW_CLI" "$LW_P_HOST" 6 "" "" "[\"$LW_OLD\",\"$LW_MID\",\"$LW_NEW\"]"
+  LW_LINE="$(line_of "$LW_HOST" "$LW_CLI" "$WT")"
+  LW_OUT="$(remind "$WT" "$LW_CLI" "$LW_HOST" "add a function to foo.js")"
+  LW_KEYS="$(key_of "$LW_NEW"),$(key_of "$LW_MID"),$(key_of "$LW_OLD")"
+  case "$newer" in
+    (none) LW_WANT="$LW_KEYS|linked/none|strict/local|$ASK|0" ;;
+    (*) LW_WANT="$LW_KEYS|linked/build|strict/local|$INHERITED|0" ;;
+  esac
+  LW_GOT="$(printf '%s' "$LW_LINE" | cut -f7)|$(linked_state "$WT" "$LW_CLI")/$(inherited_state "$WT" "$LW_CLI")|$(marker_state tdd_mode "$WT" "$LW_CLI")/$(marker_state full_suite "$WT" "$LW_CLI")|$(last_field "$LW_OUT")|$(lead_count "$LW_OUT")"
+  [ "$LW_GOT" = "$LW_WANT" ] || L88J_BAD="$L88J_BAD [$newer: $LW_GOT]"
+done
+[ -z "$L88J_BAD" ] \
+  && check "L88j with three earlier keys, a newest unresolved or absent lineage answer leaves the lineage to the next older linked one, whose inherited build carries although the parent now records direct, while a newest none decides that no lineage carries; either way the markers of every key carry, a mode only the oldest key holds included" PASS \
+  || check "L88j lineage over three earlier keys:$L88J_BAD" FAIL
+
+L88K_BAD=""
+for newer in empty direct; do
+  session "$REPO" ""; PW_CLI="$CLI"; PW_HOST="$HOST"
+  next_id; PW_OLD="$ID"
+  register "$PW_OLD" "$REPO"
+  tamper_record "$PW_OLD" created_at 2026-01-01T00:00:00.000Z
+  next_id; PW_NEW="$ID"
+  register "$PW_NEW" "$REPO"
+  tamper_record "$PW_NEW" created_at 2026-02-01T00:00:00.000Z
+  mark delivery_route "$REPO" "$PW_OLD" '{"route":"build"}'
+  [ "$newer" = direct ] && mark delivery_route "$REPO" "$PW_NEW" '{"route":"direct"}'
+  desk_record "$PW_HOST" "$PW_CLI" "" 6 "" "" "[\"$PW_OLD\",\"$PW_NEW\"]"
+  session "$WT" "$PW_HOST"; PK_CLI="$CLI"; PK_HOST="$HOST"
+  PK_LINE="$(line_of "$PK_HOST" "$PK_CLI" "$WT")"
+  PK_OUT="$(remind "$WT" "$PK_CLI" "$PK_HOST" "add a function to foo.js")"
+  PK_KEYS="$(key_of "$PW_NEW"),$(key_of "$PW_OLD")"
+  case "$newer" in
+    (empty) PK_WANT="$PK_KEYS|build|$INHERITED" ;;
+    (*) PK_WANT="$PK_KEYS|none|$ASK" ;;
+  esac
+  PK_GOT="$(printf '%s' "$PK_LINE" | cut -f8)|$(inherited_state "$WT" "$PK_CLI")|$(last_field "$PK_OUT")"
+  [ "$PK_GOT" = "$PK_WANT" ] || L88K_BAD="$L88K_BAD [$newer: $PK_GOT]"
+done
+[ -z "$L88K_BAD" ] \
+  && check "L88k a parent with two earlier keys is read newest first: a build under its older key passes on behind a newer key that holds no route marker, and nothing passes on behind a newer direct" PASS \
+  || check "L88k parent walk over two earlier keys:$L88K_BAD" FAIL
 
 echo "== The /zensu:doctor linked session row =="
 linked_row() {
@@ -2088,6 +2519,21 @@ BP_ALL="$(grep -c . "$BTRACE" 2>/dev/null || true)"; BP_VERIFY="$(budget_count v
   && [ "$BP_VERIFY" = 1 ] && [ "$BP_RESOLVER" = 1 ] && [ "${BP_ALL:-99}" -le 9 ]; } \
   && check "L59 a linked first prompt verifies the project root once and starts at most nine node children, and still inherits with the brief note (node=$BP_ALL)" PASS \
   || check "L59 process budget (node=$BP_ALL verify=$BP_VERIFY resolver=$BP_RESOLVER field='$(last_field "$BP_OUT")')" FAIL
+
+session "$WT" "$P_HOST" --no-record; BC_CLI="$CLI"; BC_HOST="$HOST"
+next_id; BC_PREV="$ID"
+register "$BC_PREV" "$WT"
+mark tdd_mode "$WT" "$BC_PREV" '{"mode":"strict"}'
+mark full_suite "$WT" "$BC_PREV" '{"runner":"ci"}'
+desk_record "$BC_HOST" "$BC_CLI" "$P_HOST" 6 "" "" "[\"$BC_PREV\"]"
+: > "$BTRACE"
+BC_OUT="$(budget_hook "$WT" "$BC_CLI" "$BC_HOST" "add a function to foo.js" | ctx)"
+BC_ALL="$(grep -c . "$BTRACE" 2>/dev/null || true)"
+{ [ "$(last_field "$BC_OUT")" = "$INHERITED" ] \
+  && [ "$(marker_state tdd_mode "$WT" "$BC_CLI")/$(marker_state full_suite "$WT" "$BC_CLI")" = strict/ci ] \
+  && [ "$(budget_count verify)" = 1 ] && [ "$(budget_count resolver)" = 1 ] && [ "${BC_ALL:-99}" -le 9 ]; } \
+  && check "L89 a linked prompt that carries the previous key's markers verifies the project root once and starts at most nine node children, and still inherits (node=$BC_ALL)" PASS \
+  || check "L89 carry process budget (node=$BC_ALL verify=$(budget_count verify) resolver=$(budget_count resolver) mode/suite=$(marker_state tdd_mode "$WT" "$BC_CLI")/$(marker_state full_suite "$WT" "$BC_CLI") field='$(last_field "$BC_OUT")')" FAIL
 
 session "$WT" "$P_HOST"; BH_CLI="$CLI"; BH_HOST="$HOST"
 : > "$BTRACE"; : > "$BPIDS"

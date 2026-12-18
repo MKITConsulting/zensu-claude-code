@@ -121,6 +121,13 @@ provenance, or keeping a separate record per question, was rejected: either spli
 the two hooks share, and treating a foreign record as a mere recommendation would undo the (S)
 clause's "do NOT ask". The skill states the sharing in its own text.
 
+**The carry copies and never chooses.** `hooks/lib/zensu-linked-session.sh` writes a delivery-route
+marker as well, but only as a copy, value unchanged, of the marker one of the two writers recorded
+under this session's previous Claude Code session key, and only where the current key holds none
+(§"Linked sessions inherit `build`", the paragraph on a new Claude Code session id). A carried
+`direct` is therefore the user's own `/zensu:delivery-route --direct` from earlier in the same
+desktop session, never a value the carry picked, and the rule above stays intact.
+
 Every writer of a marker `zensu-config.sh` owns — this helper, `hooks/lib/zensu-tdd-mode.sh`,
 `hooks/lib/zensu-full-suite.sh` and `hooks/lib/zensu-linked-session.sh` — writes through ONE
 sequence, `zensu_write_session_marker` in `hooks/lib/zensu-marker-write.sh`, handed the helper's
@@ -209,7 +216,7 @@ also returns every candidate store in candidate order (`stores`: the store, its 
 `override`, `named`, `default` or `hub-profile`, and its state `no-folder`, `refused` with the
 cause `ownedDirectoryRefusal` names, `same-folder` with the store it repeats, `no-record` or
 `holds-record`), the store that held the own record (`ownStore`) and the parent's desktop id
-(`parentSession`), while without it the verdict keeps its six fields and the line the shell
+(`parentSession`), while without it the verdict keeps its eight fields and the line the shell
 reads is the same. Binding checks: the shape of
 each id; the store, account and organization directories real directories; each record a regular
 file opened without following a link and without blocking, at most 8 MiB, a read that keeps
@@ -259,6 +266,49 @@ marker is absent and whose inherited marker reads `build`, makes it write `inher
 before the linked marker. The parent's markers are read through `zensu_delivery_route_marker_state`
 and `zensu_inherited_route_state`, so each format keeps one reader. Every fault falls back to the
 ladder without the inherited rank.
+
+**A new Claude Code session id carries the session's own markers.** Claude Desktop can continue a
+desktop session under a new Claude Code session id, and every marker is keyed by that id, so the
+user's choices would read as absent under the new key. The resolver names the session's previous
+keys in the line's seventh field, a comma-separated list, newest first. A candidate is an id of the
+own record's `priorCliSessionIds`, the last `PRIOR_SESSION_LIMIT` (eight) of them, read only while
+the record's `cliSessionId` names this session; in the UUID shape; other than this session's id;
+other than the current and earlier ids of the session the own record names in
+`forkedFromSessionId`, because a fork's record lists ids of the session it was forked from; and, for
+a linked session, other than the parent's current and earlier ids (`earlierSessionIds`,
+`forkSourceIds`). A candidate counts only when its Session Control record passes the parent-record
+checks above and carries a `created_at` time. `previousSessionKeys` orders those records by
+`created_at`, the newest first, an equal time by the later list position, and ends the list before
+the first record that names a project root other than this session's recorded root, which
+`canonicalRoot` resolves with `fs.realpathSync.native` first, or a root that is gone or not
+canonical: an id from before a move to another worktree carries nothing, and neither does any id
+older than it. A record that still names another Claude Code session yields no previous key,
+because it also describes a nested Claude Code process that shares the desktop session's
+environment, such as a `claude -p` started from the session's Bash tool. So do a record whose
+`spawnedFrom.sessionId` is malformed, a linked record whose parent record cannot be read or names no
+Claude Code session, and a record whose fork source cannot be read or names no Claude Code session,
+because the ids to exclude are unknown then. While the current key's lineage is open,
+`_zensu_linked_session_carry_all` walks the list newest first and `_zensu_linked_session_carry`
+copies each delivery-route, tdd-mode and full-suite marker that the current key lacks (no file and
+no link at its path) and a previous key holds, through that marker's one reader and
+`zensu_write_session_marker`, value unchanged, a release included, so for each marker the newest
+previous key that holds one decides. The lineage comes from the newest previous key whose linked
+answer reads `linked` or `none`, and only `linked` carries: `_zensu_linked_session_carry_lineage`
+copies that key's inherited `build` and writes `linked`, and the wrapper answers `linked`, never
+`fresh-linked`, so that prompt carries no brief note. A failed inherited copy leaves the linked
+write out and falls through to the resolver's own answer, a previous `none` carries nothing, and a
+previous `unresolved` or absent answer passes the question to the next older key. Every key passes
+`zensu_session_key_canonical` before any read, so an entry that names no canonical key is skipped,
+and a caller that never sourced `hooks/lib/zensu-session.sh` carries nothing. The eighth field names
+the parent's previous keys by the same rules, matched against the parent's recorded root and
+excluding this session's own ids, and `_zensu_linked_parent_route_is_build` walks the parent's
+current key and then that list, newest first, past every key that reads `none` for both its
+delivery-route and its inherited-route marker: the first key that reads `build` in either passes
+`build` on, and the first `direct` or release passes nothing. Only `build` inherits. The carry starts
+no further `node` process: the readers and the writer are shell and start only the small programs
+every marker read and write starts (`head`, `tr`, `sed`, `dirname`, `mkdir`, `mktemp`, `mv`). Every
+own marker carries with every value: the decision of 2026-12-18, which design decision D18 records
+with its measurement. The zen-mode marker and an open chain's workflow document do not carry.
 
 **Only `build` is inherited**, by the rule in §"Two writers": an inherited `build` adds the review chain
 and never removes it. A parent's `direct`, a released parent marker and a configured default pass
@@ -539,8 +589,19 @@ route: a route change moves only the field, and every shape of the reminder carr
   `/.zensu/state/<stem>-$session_key.json` template in its body, so a marker written in another
   spelling fails R8k.
 - The lineage pair: `hooks/lib/linked-session-v1.js` (`KINDS`, `REASONS`, `REPOSITORY`, `TURNS`,
-  the six-field `renderVerdict` line the shell reads with one tab-split `read`) and
-  `hooks/lib/zensu-linked-session.sh` (`zensu_linked_session_pending`, `zensu_linked_session_resolve`);
+  `PRIOR_SESSION_LIMIT`, `KEY_SEPARATOR`, `earlierSessionIds`, `forkSourceIds`, `canonicalRoot`,
+  `previousSessionKeys`, `excludedIds`, the eight-field `renderVerdict` line the shell reads with
+  one tab-split `read`, its two key lists joined by `keyField`) and
+  `hooks/lib/zensu-linked-session.sh` (`zensu_linked_session_pending`,
+  `zensu_linked_session_resolve`, the carry helpers `_zensu_linked_session_previous_key`,
+  `_zensu_linked_session_absent`, `_zensu_linked_session_carry_value`, `_zensu_linked_session_carry`,
+  `_zensu_linked_session_carry_lineage` and `_zensu_linked_session_carry_all`, and
+  `_zensu_linked_parent_route_is_build`, which split the lists at the comma `KEY_SEPARATOR` names,
+  read the three carried markers through their readers in `zensu-config.sh` and test each key with
+  `zensu_session_key_canonical`), so a marker this file owns that should carry joins the carry in
+  the same change, and `L88i` in `tests/structure/test-linked-session-route.sh` fails when a
+  `zensu_*_marker_path` definition in `zensu-config.sh` names a marker whose reader none of the
+  three carry helpers calls;
   the guarded `source` of the latter in both ask-hooks, which stays guarded because
   `test-autopilot-plan-delegate.sh` copies a subset of `hooks/lib` without it; the plan gate's one
   `RAW_SESSION_ID` read in its Autopilot branch, which its lineage call reuses; the
@@ -720,16 +781,24 @@ the kind `none` to the kind `unresolved`, which `zensu-linked-session.sh` alread
 once and then writes as `none`, so no kind, reason, field or marker is added and the wrapper is
 unchanged. An older runtime of the same lineage keeps such a mismatch as `none` at once, which is
 the behavior from before this change. The doctor's row arm keys on the reason as before, and its
-kept-answer clause for `unresolved` names the new cause. The resolver reads `spawnedFrom` before
-the `cliSessionId`, which gives a record that names no starting session the existing answer
-`none` (`not-linked`) at once, whatever Claude Code session it names.
+kept-answer clause for `unresolved` names the new cause. The resolver compares the `cliSessionId`
+before it reads `spawnedFrom`, so a record that names no starting session answers the same
+`unresolved` while it still names another Claude Code session.
+The carry of a session's own markers is `patch` as well: the line gains a seventh and an eighth
+field, two comma-separated key lists, which only `zensu-linked-session.sh` reads and the doctor row
+ignores, and no marker file,
+marker format, kind, reason, hook, matcher or config key is added. A carried marker is written in
+its own format by the one writer, so an older runtime of the same lineage reads it as any marker
+of the session, and the wrapper and the resolver come from one installation, so no wrapper reads
+a line of another width.
 
 ## Known bounds
 
 - The marker is an ordinary file in the session-writable `.zensu/state`, so "only the user
   changes the route" is prose-controlled, exactly as for the tdd-mode marker. A `direct` marker
   removes the review chain for the session, as `autoTdd:false` already can from a committed file;
-  only an explicit `/zensu:delivery-route --direct` writes one. No hook-emitted, user-visible
+  only an explicit `/zensu:delivery-route --direct` writes one, and the carry after a new Claude
+  Code session id copies such a marker from the session's previous key. No hook-emitted, user-visible
   notice fires when a marker decides `direct`; the model's status line is the per-dispatch notice.
 - With any recorded or configured route neither question is asked, so `/zensu:autopilot` and
   `/zensu:pilot` are reachable only by naming them in the approval message or invoking the skill.
@@ -863,7 +932,13 @@ the `cliSessionId`, which gives a record that names no starting session the exis
   group or other write, so a `ZENSU_CCD_STORE` naming a shared directory answers `none` instead of
   extending the residual to another account. The check reads the owner and the mode bits only: a
   directory or record another account can write through an access-control list still extends it,
-  and on Windows, where neither is judged, so does any store another account can write. A fork the
+  and on Windows, where neither is judged, so does any store another account can write. The carry
+  after a new Claude Code session id adds one effect to such a record: a forged
+  `priorCliSessionIds` entry that names another session of the same project root, one with a
+  Session Control record of its own, carries that session's markers into this one, a `direct`
+  included, so the review chain is removed for the whole session rather than for one prompt. The
+  same holds for a store another account can write through an access-control list and for any store
+  on Windows. Design decision D18 accepts this for the reason above. A fork the
   user starts or continues resolves with the turn `fork`, so no prompt typed there is taken for a
   brief.
 - A brief that is a bare slash command is skipped by the reminder, like every bare slash command,
@@ -877,8 +952,13 @@ the `cliSessionId`, which gives a record that names no starting session the exis
   with `userFork: true`, and a fork in which the user continues another linked session names that
   session in `forkedFromSessionId`, so both inherit `build` like any linked session and never carry
   the note.
-- The one resolution is a cross-session read: two desktop records, one Session Control record, up
-  to two markers of another session, and `git rev-parse` in both roots. Measured on 2026-10-18:
+- The one resolution is a cross-session read: up to three desktop records (the own, the parent's
+  and, while an earlier id is in question, the fork source's), the parent's Session Control record
+  and one more for each earlier id of the own and the parent's record, up to eight from each, the
+  parent's two route markers under its current key and, while both read `none`, under each of its
+  earlier keys, and `git rev-parse` in both roots. The wrapper reads up to four markers under each
+  earlier key of its own. The earlier-key reads were not measured apart: each is one bounded file
+  read. Measured on 2026-10-18:
   p95 26 ms in-process, and p95 174 ms through the CLI at a load average of 27, where a bare `node`
   start alone took p50 81 ms. Measured again on 2026-11-24: 1 ms in-process where a Hub profile's
   store is unreachable, and 31 to 41 ms on the multi-store resolver of PR #648 (eleven store
@@ -890,9 +970,21 @@ the `cliSessionId`, which gives a record that names no starting session the exis
   ladder and no brief note, so a route preference in it can act as the user's own for that one
   prompt, the behavior from before inheritance. The next prompt is the user's own once the brief's
   turn completed, so it gets the inherited route and no note.
-- The parent is looked up under its current `cliSessionId` only. A parent whose record lists
-  `priorCliSessionIds` and whose marker was written under one of those earlier ids passes nothing
-  on.
+- The carry rides on the lineage resolution, so it runs only on a prompt on which an ask-hook
+  resolves the current key's lineage. Nothing carries on a bare slash command, on a prompt whose
+  resolution the lineage budget cut short, in a session with `hooks.tddReminder=false` that approves
+  no plan, or while a chain of the current key is open, because the reminder answers no prompt then.
+  A chain armed with `--tdd-begin` before such a prompt therefore resolves its mode, and
+  `--full-suite-policy` its runner, without the previous key's markers: the first chain after an id
+  change, started by a bare `/zensu:build` for example, can run in the configured mode and with the
+  configured runner although the previous key recorded another, and the chain keeps that mode to
+  its end. Carrying the two markers inside `zensu-log.sh` would close the gap but make the log helper
+  a reader of the desktop lineage, so it is a follow-up. The list holds up to eight earlier ids, so a
+  session whose id changed more often keeps nothing from the oldest ids, and a parent passes on only
+  what its current key or one of its eight earlier keys holds. A previous id whose Session Control
+  record is gone carries nothing, and neither does every id older than one whose record names
+  another project root, as after the session moved its worktree. `/zensu:doctor` names no carried
+  marker.
 - The brief is recognized through `completedTurns` in the own desktop record, a private field. A
   first turn that ended in an error leaves it absent, so a re-resolution after such a turn still adds
   the note; a desktop build that never writes it makes every re-resolution `first`, so the linked
@@ -916,13 +1008,15 @@ the `cliSessionId`, which gives a record that names no starting session the exis
   lineage on its first prompt under the new runtime. It gets no brief note, because its
   `completedTurns` is set, but it can start inheriting `build` mid-session, which the field discloses.
 - A new CLI session id under the same desktop session resolves again under the new key. It gets no
-  note, but it inherits from the parent's CURRENT markers rather than the snapshot the old key took.
+  note; it carries the old key's own markers and, when the old key kept `linked`, the snapshot the
+  old key took, and otherwise it inherits from the parent's CURRENT markers, or, while those read
+  `none`, from the markers of the parent's earlier keys (L83 to L89, L88b to L88k).
   Claude Desktop writes the new `cliSessionId`, and moves the old one to `priorCliSessionIds`, only
   after the first prompt's hooks ran: measured on 2026-12-05, the reminder kept its answer for the
   new key at 22:39:25.104Z and the desktop recorded the change at 22:39:25.350Z. That first prompt
   therefore answers `unresolved` (`cli-session-mismatch`), keeps no final answer and reads its
   field without the inherited rank, and the next prompt resolves again and inherits (L79, L80). A
   record that still names another Claude Code session on that retry is kept as `none` (L81). A
-  record that names no starting session answers `none` (`not-linked`) before its `cliSessionId`
-  is compared, so a session no other session started settles on that first prompt and pays no
-  retry (L82).
+  record that names no starting session answers `unresolved` too while it names another Claude Code
+  session, so a session no other session started pays that one retry, the prompt on which its
+  markers carry over (L82, L84).

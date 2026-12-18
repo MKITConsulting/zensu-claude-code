@@ -114,7 +114,8 @@ inherited is the snapshot, and the end of the row names it whenever the live ans
   removes the stale copy or sets `ZENSU_CCD_STORE` to the store that is current.
 - **⚠️ … own desktop record … was refused (own-record-refused)**, **names another desktop session
   (own-record-mismatch)** or **names its starting session in a form this plugin does not accept
-  (malformed-parent)** → the record was found and the lineage stops at it. Relay the reason;
+  (malformed-parent)** → the record was found and the lineage stops at it, and the hooks carry
+  none of this session's own markers from an earlier Claude Code session id. Relay the reason;
   nothing in the plugin repairs a desktop record.
 - **⚠️ … own desktop record … could not be read (own-record-unreadable)** → the search found the
   record, but the read did not get it, as when it vanished or changed while it was read. Until
@@ -124,19 +125,29 @@ inherited is the snapshot, and the end of the row names it whenever the live ans
   once it says this session keeps an answer, §"What the hooks kept" says what applies, its remedy
   included.
 - **⚠️ … own desktop record … names another Claude Code session than this one
-  (cli-session-mismatch)** → the record names its starting session and still names the Claude Code
-  session that ran before this one, as it does for a moment after Claude Desktop continues a
-  session under a new session id. Until the hooks keep an answer for this session they look once
-  more on a later prompt, by which time the desktop has normally recorded the new id. The lineage
-  then resolves as it does for any session, and the session inherits the parent's `build` route
-  only under the conditions at the top of this file; a record that still names another session
-  then is kept as none. Relay the reason. While the row ends by saying the hooks have not settled
+  (cli-session-mismatch)** → the record names another Claude Code session than this one, whether
+  or not it names a starting session: the one that ran before this one, as it does for a moment
+  after Claude Desktop continues a session under a new session id, or the desktop session's own
+  Claude Code process when this one was started inside it, such as a `claude -p` from its Bash
+  tool, whose environment names the same desktop session. Until the hooks keep an answer for this
+  session they look once more on a later prompt, by which time the desktop has normally recorded
+  the new id and listed the earlier one among its prior ids. The lineage then resolves as it does
+  for any session. On that prompt the hooks also carry this session's own delivery route, TDD mode
+  and full-suite choice from its earlier ids, up to eight, each from the newest earlier id that
+  holds it and only where the new id has none of its own, and, when the newest earlier id with a
+  lineage answer kept a linked lineage, that answer with the `build` route it inherited then. An
+  earlier id counts only while its Session Control record and every newer one name this session's
+  project root. A session started from another one inherits the parent's `build` route only under
+  the conditions at the top of this file, read under the parent's earlier ids too while its
+  current id holds no route; a record that still names another session then is kept as none, and
+  carries nothing. Relay the reason. While the row ends by saying the hooks have not settled
   this lineage yet or look once more on a later one, nothing is to do; once it says this session
   keeps an answer, §"What the hooks kept" says what applies, its remedy included.
 - **⚠️ started from `<session>`, whose desktop record is not readable beside this session's own
   (parent-record-unavailable)** or **names no Claude Code session id (parent-session-unknown)**
   → the parent's record is missing, private to another account or incomplete, so a resolution made
-  now inherits nothing.
+  now inherits nothing, and the hooks carry none of this session's own markers from an earlier
+  Claude Code session id either, because they cannot tell the parent's ids from this session's.
 - **⚠️ started from `<session>`; whether a resolution made now inherits its build route was not checked
   — this plugin's Session Control records could not be read (records-unavailable)** → a missing
   check rather than an all-clear.

@@ -98,7 +98,9 @@ after the base line is computed — a load fault loses the disclosure, never the
 **Effective vs configured is a deliberate split.** `plan-approved-delegate.sh`,
 `user-prompt-tdd-reminder.sh` and the Stop seed call `zensu_tdd_strict_effective`
 (marker over config); `session-start-banner.sh` and `session-start-primer.sh` stay on
-`zensu_tdd_strict_enabled` BY DESIGN. A session with a new key has no marker yet, so an
+`zensu_tdd_strict_enabled` BY DESIGN. A session with a new key has no marker yet at its start,
+because a marker carried from a previous Claude Code session id lands on a later prompt
+(`.claude/rules/session-delivery-route.md`), so an
 "effective" read there would return the config anyway; a marker that a `clear` keeps under
 the same key is reported by `/zensu:tdd-mode --status` and the `mode:` echo at
 `--tdd-begin`, never by these two.
@@ -121,7 +123,8 @@ guard for the `.zensu` / state-dir / marker triple plus an optional extra leaf, 
 writer, `zensu_write_session_marker` in `hooks/lib/zensu-marker-write.sh`, calls the reader's
 copy rather than spelling its own; every helper writes through it (`zensu-tdd-mode.sh`,
 `zensu-delivery-route.sh`, `zensu-full-suite.sh` and `zensu-linked-session.sh`, which writes the inherited-route and
-linked-session markers). It guards every marker `zensu-config.sh` owns under a name that predates the second one
+linked-session markers and copies the tdd-mode, delivery-route and full-suite markers from the
+session's previous Claude Code session key, value unchanged, where the current key holds none). It guards every marker `zensu-config.sh` owns under a name that predates the second one
 (reader `zensu_delivery_route_marker_state`, helper `zensu-delivery-route.sh`); its pre-rename
 re-check is
 deliberately a SECOND call, because that duplication is the TOCTOU defense and collapsing the
