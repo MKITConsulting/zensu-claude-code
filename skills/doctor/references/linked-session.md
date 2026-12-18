@@ -114,7 +114,7 @@ inherited is the snapshot, and the end of the row names it whenever the live ans
   removes the stale copy or sets `ZENSU_CCD_STORE` to the store that is current.
 - **⚠️ … own desktop record … was refused (own-record-refused)**, **names another desktop session
   (own-record-mismatch)** or **names its starting session in a form this plugin does not accept
-  (malformed-parent)** → the record was found and the lineage stops at it, and the hooks carry
+  (malformed-parent)** → the record was found and the lineage stops at it, and Zensu carries
   none of this session's own markers from an earlier Claude Code session id. Relay the reason;
   nothing in the plugin repairs a desktop record.
 - **⚠️ … own desktop record … could not be read (own-record-unreadable)** → the search found the
@@ -135,8 +135,10 @@ inherited is the snapshot, and the end of the row names it whenever the live ans
   for any session. On that prompt the hooks also carry this session's own delivery route, TDD mode
   and full-suite choice from its earlier ids, up to eight, each from the newest earlier id that
   holds it and only where the new id has none of its own, and, when the newest earlier id with a
-  lineage answer kept a linked lineage, that answer with the `build` route it inherited then. An
-  earlier id counts only while its Session Control record and every newer one name this session's
+  lineage answer kept a linked lineage, that answer with the `build` route it inherited then.
+  `zensu-log.sh --tdd-begin` and `--full-suite-policy` copy the same three choices while the lineage
+  is still open, so a chain started before that prompt starts with them; neither keeps a lineage
+  answer, so the row reads as it would without them. An earlier id counts only while its Session Control record and every newer one name this session's
   project root. A session started from another one inherits the parent's `build` route only under
   the conditions at the top of this file, read under the parent's earlier ids too while its
   current id holds no route; a record that still names another session then is kept as none, and
@@ -146,7 +148,7 @@ inherited is the snapshot, and the end of the row names it whenever the live ans
 - **⚠️ started from `<session>`, whose desktop record is not readable beside this session's own
   (parent-record-unavailable)** or **names no Claude Code session id (parent-session-unknown)**
   → the parent's record is missing, private to another account or incomplete, so a resolution made
-  now inherits nothing, and the hooks carry none of this session's own markers from an earlier
+  now inherits nothing, and Zensu carries none of this session's own markers from an earlier
   Claude Code session id either, because they cannot tell the parent's ids from this session's.
 - **⚠️ started from `<session>`; whether a resolution made now inherits its build route was not checked
   — this plugin's Session Control records could not be read (records-unavailable)** → a missing

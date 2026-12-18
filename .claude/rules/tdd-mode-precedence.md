@@ -24,6 +24,11 @@ ranks:
 3. `hooks.tddImplementation`
 4. vanilla
 
+Before it resolves the ladder, `--tdd-begin` copies the session's own tdd-mode, delivery-route and
+full-suite markers from its previous Claude Code session key, value unchanged, where the current key
+holds none and the lineage is still open (`.claude/rules/session-delivery-route.md`), so rank 1
+reads the user's choice across an id change. The copy never writes a value of its own.
+
 **Rank 2 is escalation-only, and that removes the one downgrade spelling a gate can
 see.** The value reaches the flag from a `TDD-MODE:` line in a model-read
 specification, and a spec body is not always user-authored — `/zensu:pr-fix-findings`
@@ -99,7 +104,8 @@ after the base line is computed — a load fault loses the disclosure, never the
 `user-prompt-tdd-reminder.sh` and the Stop seed call `zensu_tdd_strict_effective`
 (marker over config); `session-start-banner.sh` and `session-start-primer.sh` stay on
 `zensu_tdd_strict_enabled` BY DESIGN. A session with a new key has no marker yet at its start,
-because a marker carried from a previous Claude Code session id lands on a later prompt
+because a marker carried from a previous Claude Code session id lands on a later prompt or at the
+first `zensu-log.sh --tdd-begin` or `--full-suite-policy`
 (`.claude/rules/session-delivery-route.md`), so an
 "effective" read there would return the config anyway; a marker that a `clear` keeps under
 the same key is reported by `/zensu:tdd-mode --status` and the `mode:` echo at

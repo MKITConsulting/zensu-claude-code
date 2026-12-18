@@ -75,6 +75,7 @@ _zensu_linked_session_carry_lineage() {
 
 _zensu_linked_session_carry_all() {
   local project_dir="$1" session_key="$2" rest="$3," marker="$4" previous_key lineage=""
+  [ -n "$marker" ] || lineage=-
   while [ -n "$rest" ]; do
     previous_key="${rest%%,*}"
     rest="${rest#*,}"
@@ -115,6 +116,20 @@ zensu_linked_session_pending() {
     (linked|none) return 1 ;;
   esac
   command -v node >/dev/null 2>&1
+}
+
+zensu_linked_session_carry_markers() {
+  local project_dir="${1:-}" session_key="${2:-}" session_id="${3:-}" budget="${4:-}" marker answer previous_keys
+  case "$budget" in
+    (''|*[!0-9]*) return 0 ;;
+  esac
+  [ "${#budget}" -le 6 ] && [ -n "$session_id" ] && zensu_linked_session_pending "$project_dir" "$session_key" || return 0
+  marker="$(zensu_linked_session_marker_path "$project_dir" "$session_key")" \
+    && _zensu_linked_session_cache_writable "$project_dir" "$marker" || return 0
+  answer="$(_zensu_linked_session_answer "$project_dir" "$session_id" "$budget")" || return 0
+  IFS=$'\t' read -r _ _ _ _ _ _ previous_keys _ <<<"$answer"
+  _zensu_linked_session_carry_all "$project_dir" "$session_key" "${previous_keys:-}" ""
+  return 0
 }
 
 _zensu_linked_session_deadline_action() {

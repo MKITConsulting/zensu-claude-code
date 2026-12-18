@@ -241,9 +241,13 @@ The abort condition, a failed R1 or R2, did not occur. Its fallback, a scan of t
   forged with the user's own write access, together with a same-root Session Control record of the forged id, can
   carry a `direct`, and so can a record in a store another account can write through an access-control list, or
   any store on Windows, whose ownership and mode D3 does not judge; the plugin guards against accidents, not
-  against such an actor (§7). The carry runs on the prompts on which an ask-hook resolves the lineage, so a chain
-  armed before the first such prompt after the change resolves its tdd mode and its full-suite runner without the
-  previous key's markers (§7). Excluded: the zen-mode marker, which has a write primitive of its own and of which
+  against such an actor (§7). Decided on 2026-12-18 as well: `zensu-log.sh --tdd-begin`, before it resolves the
+  mode, and `--full-suite-policy`, before it resolves the runner, copy the three markers too while the lineage of
+  the current key is open, through the resolver line and the carry the ask-hooks use, within a budget of 10 seconds,
+  and write no lineage answer, so the ask-hooks keep the answer, its one retry, the inheritance and the brief note.
+  A chain armed before a prompt resolved the lineage after the change, in the first prompt's own turn, after a bare
+  slash command or with `hooks.tddReminder=false`, therefore starts with the previous key's markers; §7 names the
+  readers that still miss them. Excluded: the zen-mode marker, which has a write primitive of its own and of which
   none was lost, and the workflow documents of an open chain, of which none was open at any of the 43 changes.
 
 ### Step 2 — Inherited route and the ladder
@@ -401,8 +405,13 @@ The result, case by case:
   forged `priorCliSessionIds` entry that names another session of the same project root, one with a Session
   Control record of its own, carries that session's markers into this one, a `direct` included, so review is
   removed for the whole session rather than for one prompt; the same holds for a store another account can write
-  through an access-control list and for any store on Windows. Decided on 2026-12-18 and accepted for the same
-  reason. A fork the user starts or continues resolves with the turn
+  through an access-control list and for any store on Windows. `zensu-log.sh --tdd-begin` and `--full-suite-policy`
+  run that carry from the Bash tool's own command environment, where `CLAUDE_CODE_HOST_SESSION_ID`, the account and
+  organization ids, `ZENSU_CCD_STORE` and `ZENSU_CCD_EXTRA_STORES` are a command prefix away, because only
+  `CLAUDE_CODE_SESSION_ID` is a protected input, so a record the session wrote anywhere it can write reaches the
+  carry there; that reaches no further than writing the same markers into `.zensu/state` directly, which is
+  ungated already. Decided on 2026-12-18 and accepted for the same reason. A fork the user starts or continues
+  resolves with the turn
   `fork` (D16), so no prompt typed there is taken for a brief.
 - **The `fork` turn trusts two more private fields.** `spawnedFrom.userFork` and `forkedFromSessionId` are read from
   the own record as written; nothing confirms them from the parent record. A session another session started that
@@ -423,14 +432,19 @@ The result, case by case:
   resolver retries once, on the next ask-hook run, for the inheritance and the carry of D18 alone and never for the
   brief note, because a later prompt is the user's own. A record still missing, or still naming another Claude Code session, then is given
   up as `none`. The first prompt under a new session id reads its field without the inherited rank.
-- **The carry rides on the lineage resolution (D18).** It runs only on a prompt on which an ask-hook resolves the
-  lineage of the current key, so nothing carries on a bare slash command, in a session with
-  `hooks.tddReminder=false` that approves no plan, or while a chain of the current key is open, because the reminder
-  answers no prompt then, and a resolution the lineage budget cut short carries nothing until the next prompt. A
-  chain armed with `--tdd-begin` before the first such prompt after an id change, by a bare `/zensu:build` for
-  example, therefore resolves its tdd mode and `--full-suite-policy` its runner without the previous key's markers,
-  and keeps that mode to its end. Carrying the two inside `zensu-log.sh` would close the gap but make the log helper
-  a reader of the desktop lineage, so it is a follow-up. Only the last eight earlier ids count. A previous id whose
+- **The carry needs a resolution that lists the earlier keys (D18).** The ask-hooks resolve on a prompt on which
+  they resolve the lineage of the current key, and `zensu-log.sh --tdd-begin` and `--full-suite-policy` resolve
+  while that lineage is open, so the first chain after an id change starts with the previous key's markers, also
+  after a bare `/zensu:build`, in the turn of the first prompt or with `hooks.tddReminder=false`. A resolution made
+  while the own record still names the previous Claude Code session, or one its budget cut short, copies nothing
+  until the next resolving prompt or verb, and a chain armed in between keeps the mode it resolved to its end. The
+  verbs never settle the lineage, so while no ask-hook does (`hooks.tddReminder=false` without a plan approval, a
+  nested `claude -p` that keeps `unresolved`, or the prompts of an armed chain, which the reminder leaves before its
+  lineage read) every one of these verb calls starts the resolver again, about three per chain, and copies nothing
+  new once the markers exist; a `none` kept by the verb would end that cost, and only the ask-hooks write the
+  lineage answer. The readers that never resolve read the current key as it stands: the first prompt's route field, the `--status`
+  lines of the three helpers, the Stop hook's seed of an adopted deferred review and the post-review hook's
+  full-suite read. Only the last eight earlier ids count. A previous id whose
   Session Control record is gone carries nothing, neither does every id older than one whose record names another
   project root, and nothing carries for a session outside the desktop app. The zen-mode marker never carries, and
   `/zensu:doctor` names no carried marker.
@@ -451,4 +465,7 @@ added, removed or renamed, no matcher change, no config key, no attestation chan
 lineage ignores the new markers and asks, which is the fail-safe direction. D18 is `patch` on the same walk: the
 line gains two fields, two comma-separated key lists, that only `hooks/lib/zensu-linked-session.sh` reads, and no marker file, marker format, kind,
 reason, hook, matcher or config key is added; a carried marker is written in its own format through the one writer,
-so an older runtime of the same lineage reads it as any marker of the session.
+so an older runtime of the same lineage reads it as any marker of the session. The copy at `--tdd-begin` and
+`--full-suite-policy` is `patch` on the same walk: no marker file, marker format, kind, reason, hook, matcher or config
+key is added, both verbs keep their arguments, and an older `zensu-log.sh` of the same lineage copies nothing, which
+leaves the markers to the next resolving prompt.

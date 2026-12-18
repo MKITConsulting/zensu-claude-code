@@ -10,6 +10,7 @@ DOCTOR="$PLUGIN_DIR/hooks/lib/zensu-doctor.sh"
 CONFIG_LIB="$PLUGIN_DIR/hooks/lib/zensu-config.sh"
 DIRECTIVE_LIB="$PLUGIN_DIR/hooks/lib/zensu-directive.sh"
 LINKED_LIB="$PLUGIN_DIR/hooks/lib/zensu-linked-session.sh"
+LOG_HELPER="$PLUGIN_DIR/hooks/lib/zensu-log.sh"
 RESOLVER="$PLUGIN_DIR/hooks/lib/linked-session-v1.js"
 CORE="$PLUGIN_DIR/hooks/lib/session-control-core-v1.js"
 BASELINE="$PLUGIN_DIR/tests/session-control/initialize-baseline.sh"
@@ -1970,7 +1971,7 @@ PG_STATE="$(marker_state delivery_route "$WT" "$PG_CLI")/$(marker_state tdd_mode
   || check "L88g plan gate carry (reminder='${PG_REMIND:0:40}' field='$(last_field "$PG_PLAN")' route/mode/linked/inherited=$PG_STATE runs=$PG_RUNS/$PG_AGAIN)" FAIL
 
 L88H_BAD=""
-for selection in newer-first newer-last other-root gone-root no-created limit-out limit-in non-array mixed canonical; do
+for selection in newer-first newer-last other-root gone-root kept-newer no-created limit-out limit-in non-array mixed canonical; do
   session "$WT" "" --no-record; SL_CLI="$CLI"; SL_HOST="$HOST"
   next_id; SL_OLD="$ID"
   register "$SL_OLD" "$WT"
@@ -1995,6 +1996,12 @@ for selection in newer-first newer-last other-root gone-root no-created limit-ou
     (newer-first) SL_PRIOR="[\"$SL_NEW\",\"$SL_OLD\"]"; SL_WANT="$SL_NEWKEY,$SL_OLDKEY|build/strict" ;;
     (newer-last|canonical) SL_PRIOR="[\"$SL_OLD\",\"$SL_NEW\"]"; SL_WANT="$SL_NEWKEY,$SL_OLDKEY|build/strict" ;;
     (other-root|gone-root) SL_PRIOR="[\"$SL_OLD\",\"$SL_NEW\"]"; SL_WANT="-|none/none" ;;
+    (kept-newer)
+      next_id; SL_MID="$ID"
+      register "$SL_MID" "$REPO"
+      tamper_record "$SL_MID" created_at 2026-01-15T00:00:00.000Z
+      SL_PRIOR="[\"$SL_OLD\",\"$SL_MID\",\"$SL_NEW\"]"; SL_WANT="$SL_NEWKEY|build/none"
+      ;;
     (no-created) SL_PRIOR="[\"$SL_OLD\",\"$SL_NEW\"]"; SL_WANT="$SL_OLDKEY|direct/strict" ;;
     (limit-out|limit-in)
       SL_PAD=""
@@ -2016,7 +2023,7 @@ for selection in newer-first newer-last other-root gone-root no-created limit-ou
   [ "$SL_GOT" = "$SL_WANT" ] || L88H_BAD="$L88H_BAD [$selection: $SL_GOT]"
 done
 [ -z "$L88H_BAD" ] \
-  && check "L88h the resolver lists every earlier key whose record names this root, newest created first whatever the list order, and stops at a newer record that names another root or a removed one; the wrapper takes each marker from the newest key that holds it; a record without a creation time is skipped, only the last eight ids count, a value that is no list or holds no id string counts nothing, and a non-canonical spelling of the root still matches" PASS \
+  && check "L88h the resolver lists every earlier key whose record names this root, newest created first whatever the list order, and stops at the first record that names another root or a removed one, keeping only the keys newer than it; the wrapper takes each marker from the newest key that holds it; a record without a creation time is skipped, only the last eight ids count, a value that is no list or holds no id string counts nothing, and a non-canonical spelling of the root still matches" PASS \
   || check "L88h earlier-key selection:$L88H_BAD" FAIL
 
 L88I_OUT="$("$REAL_NODE" -e '
@@ -2102,6 +2109,177 @@ done
 [ -z "$L88K_BAD" ] \
   && check "L88k a parent with two earlier keys is read newest first: a build under its older key passes on behind a newer key that holds no route marker, and nothing passes on behind a newer direct" PASS \
   || check "L88k parent walk over two earlier keys:$L88K_BAD" FAIL
+
+L88L_BAD=""
+for parent_route in build none; do
+  session "$REPO" ""; IP_P_CLI="$CLI"; IP_P_HOST="$HOST"
+  if [ "$parent_route" = build ]; then
+    route "$IP_P_CLI" "$REPO" --build >/dev/null
+  fi
+  session "$WT" "$IP_P_HOST" --no-record; IP_CLI="$CLI"; IP_HOST="$HOST"
+  next_id; IP_PREV="$ID"
+  register "$IP_PREV" "$WT"
+  mark linked_session "$WT" "$IP_PREV" '{"state":"linked"}'
+  mark inherited_route "$WT" "$IP_PREV" '{"route":"build"}'
+  mark inherited_route "$WT" "$IP_CLI" '{"route":"direct"}'
+  desk_record "$IP_HOST" "$IP_CLI" "$IP_P_HOST" 6 "" "" "[\"$IP_PREV\"]"
+  IP_OUT="$(remind "$WT" "$IP_CLI" "$IP_HOST" "add a function to foo.js")"
+  IP_GOT="$(linked_state "$WT" "$IP_CLI")/$(inherited_state "$WT" "$IP_CLI")|$(last_field "$IP_OUT")|$(lead_count "$IP_OUT")"
+  case "$parent_route" in
+    (build) IP_WANT="linked/build|$INHERITED|0" ;;
+    (*) IP_WANT="linked/none|$ASK|0" ;;
+  esac
+  [ "$IP_GOT" = "$IP_WANT" ] || L88L_BAD="$L88L_BAD [parent $parent_route: $IP_GOT]"
+done
+[ -z "$L88L_BAD" ] \
+  && check "L88l a previous key's kept linked answer with an inherited build carries nothing when the build cannot be copied, because the new key's inherited-route marker already holds another value, so the resolver's own answer decides: the session inherits its parent's current build, and with a parent that records no build the held marker is kept and the field asks" PASS \
+  || check "L88l failed inherited copy:$L88L_BAD" FAIL
+
+log_verb() {
+  local root="$1" cli="$2" host="$3"
+  shift 3
+  if [ -n "$host" ]; then
+    HOME="$HOOK_HOME" CLAUDE_CODE_SESSION_ID="$cli" CLAUDE_PROJECT_DIR="$root" CLAUDE_CODE_HOST_SESSION_ID="$host" \
+      CLAUDE_CODE_ACCOUNT_UUID="$HOOK_ACCT" CLAUDE_CODE_ORGANIZATION_UUID="$ORG" ZENSU_CONFIG="$CFG_DEFAULT" \
+      PATH="$SHIM:$PATH" bash "$LOG_HELPER" "$@" 2>&1
+  else
+    HOME="$HOOK_HOME" CLAUDE_CODE_SESSION_ID="$cli" CLAUDE_PROJECT_DIR="$root" ZENSU_CONFIG="$CFG_DEFAULT" \
+      PATH="$SHIM:$PATH" bash "$LOG_HELPER" "$@" 2>&1
+  fi
+}
+
+session "$WT" "" --no-record; TB_CLI="$CLI"; TB_HOST="$HOST"
+next_id; TB_PREV="$ID"
+register "$TB_PREV" "$WT"
+mark tdd_mode "$WT" "$TB_PREV" '{"mode":"strict"}'
+mark full_suite "$WT" "$TB_PREV" '{"runner":"local"}'
+mark delivery_route "$WT" "$TB_PREV" '{"route":"direct"}'
+desk_record "$TB_HOST" "$TB_CLI" "" 6 "" "" "[\"$TB_PREV\"]"
+: > "$TRACE"
+TB_OUT="$(log_verb "$WT" "$TB_CLI" "$TB_HOST" --tdd-begin)"
+TB_GOT="$(printf '%s\n' "$TB_OUT" | grep -cx 'mode: strict')|$(marker_state tdd_mode "$WT" "$TB_CLI")/$(marker_state full_suite "$WT" "$TB_CLI")/$(marker_state delivery_route "$WT" "$TB_CLI")|$(linked_state "$WT" "$TB_CLI")|$(resolver_runs)"
+[ "$TB_GOT" = "1|strict/local/direct|absent|1" ] \
+  && check "L90 a chain armed with zensu-log.sh --tdd-begin before any prompt resolved the new key's lineage copies the previous key's tdd-mode, full-suite and delivery-route markers first, so it echoes mode: strict, and it writes no lineage answer" PASS \
+  || check "L90 tdd-begin copy (mode lines/mode/suite/route/lineage/runs=$TB_GOT)" FAIL
+
+session "$WT" "" --no-record; FP_CLI="$CLI"; FP_HOST="$HOST"
+next_id; FP_PREV="$ID"
+register "$FP_PREV" "$WT"
+mark full_suite "$WT" "$FP_PREV" '{"runner":"local"}'
+desk_record "$FP_HOST" "$FP_CLI" "" 6 "" "" "[\"$FP_PREV\"]"
+FP_OUT="$(log_verb "$WT" "$FP_CLI" "$FP_HOST" --full-suite-policy --refresh)"
+FP_GOT="$(printf '%s\n' "$FP_OUT" | grep -c '^full suite: local | .*| decided by: session marker$')|$(marker_state full_suite "$WT" "$FP_CLI")|$(linked_state "$WT" "$FP_CLI")"
+[ "$FP_GOT" = "1|local|absent" ] \
+  && check "L90b zensu-log.sh --full-suite-policy run before any prompt resolved the new key's lineage copies the previous key's local runner first, so its policy line names the session marker, and it writes no lineage answer" PASS \
+  || check "L90b full-suite-policy copy ($FP_GOT; line='$(printf '%s' "$FP_OUT" | head -1 | cut -c1-120)')" FAIL
+
+L90C_BAD=""
+for case_spec in held:--tdd-begin none:--full-suite-policy none:--tdd-begin linked:--full-suite-policy linked:--tdd-begin outside:--full-suite-policy outside:--tdd-begin; do
+  variant="${case_spec%%:*}"; HV_VERB="${case_spec#*:}"
+  session "$WT" "" --no-record; HV_CLI="$CLI"; HV_HOST="$HOST"
+  next_id; HV_PREV="$ID"
+  register "$HV_PREV" "$WT"
+  mark tdd_mode "$WT" "$HV_PREV" '{"mode":"strict"}'
+  mark full_suite "$WT" "$HV_PREV" '{"runner":"local"}'
+  desk_record "$HV_HOST" "$HV_CLI" "" 6 "" "" "[\"$HV_PREV\"]"
+  HV_ENV_HOST="$HV_HOST"
+  case "$variant" in
+    (held) mark tdd_mode "$WT" "$HV_CLI" '{"mode":"vanilla"}' ;;
+    (none|linked) mark linked_session "$WT" "$HV_CLI" "{\"state\":\"$variant\"}" ;;
+    (outside) HV_ENV_HOST="" ;;
+  esac
+  : > "$TRACE"
+  HV_OUT="$(log_verb "$WT" "$HV_CLI" "$HV_ENV_HOST" "$HV_VERB")"
+  HV_GOT="$(marker_state tdd_mode "$WT" "$HV_CLI")/$(marker_state full_suite "$WT" "$HV_CLI")|$(resolver_runs)"
+  if [ "$variant" = held ]; then
+    HV_WANT="vanilla/local|1"
+    printf '%s\n' "$HV_OUT" | grep -qx 'mode: vanilla' || HV_GOT="$HV_GOT|no vanilla mode line"
+  else
+    HV_WANT="none/none|0"
+  fi
+  [ "$HV_GOT" = "$HV_WANT" ] || L90C_BAD="$L90C_BAD [$variant $HV_VERB: $HV_GOT]"
+done
+[ -z "$L90C_BAD" ] \
+  && check "L90c the copy inside zensu-log.sh never replaces a marker the new key holds, so a vanilla choice keeps mode: vanilla while the runner is copied, and with a lineage kept as linked or none or outside Claude Desktop neither verb starts the resolver or copies a marker" PASS \
+  || check "L90c copy guards:$L90C_BAD" FAIL
+
+L90D_BAD=""
+for verb in --tdd-begin --full-suite-policy; do
+  session "$WT" "" --no-record; DS_CLI="$CLI"; DS_HOST="$HOST"
+  next_id; DS_PREV="$ID"
+  register "$DS_PREV" "$WT"
+  mark tdd_mode "$WT" "$DS_PREV" '{"mode":"strict"}'
+  mark full_suite "$WT" "$DS_PREV" '{"runner":"local"}'
+  mark delivery_route "$WT" "$DS_PREV" '{"route":"direct"}'
+  desk_record "$DS_HOST" "$DS_PREV" "" 6
+  mark linked_session "$WT" "$DS_CLI" '{"state":"unresolved"}'
+  : > "$TRACE"
+  DS_OUT="$(log_verb "$WT" "$DS_CLI" "$DS_HOST" "$verb")"
+  DS_GOT="$(marker_state tdd_mode "$WT" "$DS_CLI")/$(marker_state full_suite "$WT" "$DS_CLI")/$(marker_state delivery_route "$WT" "$DS_CLI")|$(linked_state "$WT" "$DS_CLI")|$(resolver_runs)"
+  DS_WANT="none/none/none|unresolved|1"
+  if [ "$verb" = --tdd-begin ]; then
+    printf '%s\n' "$DS_OUT" | grep -qx 'mode: vanilla' || DS_GOT="$DS_GOT|no vanilla mode line"
+  else
+    desk_record "$DS_HOST" "$DS_CLI" "" 6 "" "" "[\"$DS_PREV\"]"
+    DS_NEXT="$(remind "$WT" "$DS_CLI" "$DS_HOST" "add a function to foo.js")"
+    DS_GOT="$DS_GOT|$(marker_state tdd_mode "$WT" "$DS_CLI")/$(marker_state full_suite "$WT" "$DS_CLI")/$(linked_state "$WT" "$DS_CLI")|$(last_field "$DS_NEXT")"
+    DS_WANT="$DS_WANT|strict/local/none|$DIRECT"
+  fi
+  [ "$DS_GOT" = "$DS_WANT" ] || L90D_BAD="$L90D_BAD [$verb: $DS_GOT]"
+done
+[ -z "$L90D_BAD" ] \
+  && check "L90d while the own desktop record still names the previous Claude Code session, --tdd-begin and --full-suite-policy copy nothing and leave a kept unresolved answer as it was, so the next prompt, once the record names the new id, still takes its retry and carries the previous key's markers" PASS \
+  || check "L90d record still naming the previous session:$L90D_BAD" FAIL
+
+L90E_BAD=""
+for verb in --tdd-begin --full-suite-policy; do
+  session "$WT" "" --no-record; PL_CLI="$CLI"; PL_HOST="$HOST"
+  next_id; PL_PREV="$ID"
+  register "$PL_PREV" "$WT"
+  mark tdd_mode "$WT" "$PL_PREV" '{"mode":"strict"}'
+  mark full_suite "$WT" "$PL_PREV" '{"runner":"local"}'
+  mark linked_session "$WT" "$PL_PREV" '{"state":"linked"}'
+  mark inherited_route "$WT" "$PL_PREV" '{"route":"build"}'
+  desk_record "$PL_HOST" "$PL_CLI" "" 6 "" "" "[\"$PL_PREV\"]"
+  : > "$TRACE"
+  log_verb "$WT" "$PL_CLI" "$PL_HOST" "$verb" >/dev/null
+  PL_GOT="$(marker_state tdd_mode "$WT" "$PL_CLI")/$(marker_state full_suite "$WT" "$PL_CLI")|$(linked_state "$WT" "$PL_CLI")/$(inherited_state "$WT" "$PL_CLI")|$(resolver_runs)"
+  PL_WANT="strict/local|absent/none|1"
+  if [ "$verb" = --full-suite-policy ]; then
+    PL_NEXT="$(remind "$WT" "$PL_CLI" "$PL_HOST" "add a function to foo.js")"
+    PL_GOT="$PL_GOT|$(linked_state "$WT" "$PL_CLI")/$(inherited_state "$WT" "$PL_CLI")|$(last_field "$PL_NEXT")"
+    PL_WANT="$PL_WANT|linked/build|$INHERITED"
+  fi
+  [ "$PL_GOT" = "$PL_WANT" ] || L90E_BAD="$L90E_BAD [$verb: $PL_GOT]"
+done
+[ -z "$L90E_BAD" ] \
+  && check "L90e a previous key that kept linked with an inherited build passes only its own markers to either verb: the new key gets no linked answer and no inherited-route marker there, and the next prompt still takes the lineage and the inherited build from that key" PASS \
+  || check "L90e verb copy beside a previous linked lineage:$L90E_BAD" FAIL
+
+if [ -d "$RO/.zensu/state" ]; then
+  session "$RO" "" --no-record; RW_CLI="$CLI"; RW_HOST="$HOST"
+  next_id; RW_PREV="$ID"
+  register "$RW_PREV" "$RO"
+  mark tdd_mode "$RO" "$RW_PREV" '{"mode":"strict"}'
+  mark full_suite "$RO" "$RW_PREV" '{"runner":"local"}'
+  desk_record "$RW_HOST" "$RW_CLI" "" 6 "" "" "[\"$RW_PREV\"]"
+  chmod 500 "$RO/.zensu/state"
+  if [ -w "$RO/.zensu/state" ]; then
+    chmod 700 "$RO/.zensu/state"
+    check "L90f a verb beside an unwritable lineage cache (this host lets the suite write into a mode-500 directory)" SKIP
+  else
+    : > "$TRACE"
+    RW_OUT="$(log_verb "$RO" "$RW_CLI" "$RW_HOST" --full-suite-policy)"
+    RW_RUNS="$(resolver_runs)"
+    chmod 700 "$RO/.zensu/state"
+    RW_GOT="$RW_RUNS|$(marker_state tdd_mode "$RO" "$RW_CLI")/$(marker_state full_suite "$RO" "$RW_CLI")|$(printf '%s\n' "$RW_OUT" | grep -c '^full suite: ')"
+    [ "$RW_GOT" = "0|none/none|1" ] \
+      && check "L90f --full-suite-policy in a worktree whose .zensu/state cannot be written starts no resolver and copies nothing, and still prints its policy" PASS \
+      || check "L90f verb beside an unwritable cache (runs/mode/suite/policy lines=$RW_GOT)" FAIL
+  fi
+else
+  check "L90f the unwritable-cache worktree of L37 exists" FAIL
+fi
 
 echo "== The /zensu:doctor linked session row =="
 linked_row() {
@@ -3016,5 +3194,32 @@ LG_SCOPE="missing or a symlink"
 [ "$LG_VARIANTS" = "missing regular" ] \
   && check "L72e a copy of the lineage library beside a symlinked zensu-supervise.sh (this host cannot create a symlink)" SKIP
 for lg_mark in "$LG_DIR"/mark-*/sleep.120; do [ -e "$lg_mark" ] && pd_reap "$(cat "$lg_mark" 2>/dev/null)" sleep; done
+
+LV_DIR="$PD/verb-hung"; mkdir -p "$LV_DIR"
+session "$WT" "" --no-record; LV_CLI="$CLI"; LV_HOST="$HOST"
+next_id; LV_PREV="$ID"
+register "$LV_PREV" "$WT"
+mark tdd_mode "$WT" "$LV_PREV" '{"mode":"strict"}'
+mark full_suite "$WT" "$LV_PREV" '{"runner":"local"}'
+desk_record "$LV_HOST" "$LV_CLI" "" 6 "" "" "[\"$LV_PREV\"]"
+LV_T0=$SECONDS
+LV_OUT="$(MARK_DIR="$LV_DIR" ZT_HANG=resolver ZT_HANG_FOR=120 HOME="$HOOK_HOME" CLAUDE_CODE_SESSION_ID="$LV_CLI" \
+  CLAUDE_PROJECT_DIR="$WT" CLAUDE_CODE_HOST_SESSION_ID="$LV_HOST" CLAUDE_CODE_ACCOUNT_UUID="$HOOK_ACCT" \
+  CLAUDE_CODE_ORGANIZATION_UUID="$ORG" ZENSU_CONFIG="$CFG_DEFAULT" PATH="$PD/shim:$BSHIM:$PATH" \
+  bash "$LOG_HELPER" --full-suite-policy 2>/dev/null)"
+LV_TOOK=$((SECONDS - LV_T0))
+LV_PID="$(cat "$LV_DIR/sleep.120" 2>/dev/null)"
+LV_TRIES=0
+while [ -n "$LV_PID" ] && [ "$LV_TRIES" -lt 30 ] && kill -0 "$LV_PID" 2>/dev/null; do
+  sleep 0.1
+  LV_TRIES=$((LV_TRIES + 1))
+done
+LV_LEFT="reaped"
+[ -n "$LV_PID" ] && kill -0 "$LV_PID" 2>/dev/null && LV_LEFT="alive"
+LV_GOT="$([ -n "$LV_PID" ] && echo hung || echo no-resolver)/$([ -s "$LV_DIR/sleep.10" ] && echo budget-10 || echo no-budget)/$LV_LEFT|$(marker_state tdd_mode "$WT" "$LV_CLI")/$(marker_state full_suite "$WT" "$LV_CLI")|$(linked_state "$WT" "$LV_CLI")|$(printf '%s\n' "$LV_OUT" | grep -c '^full suite: ')"
+{ [ "$LV_GOT" = "hung/budget-10/reaped|none/none|absent|1" ] && [ "$LV_TOOK" -lt 60 ]; } \
+  && check "L72f a hung resolver started by --full-suite-policy is stopped at the verb's 10 s lineage budget, and the verb then prints its policy with nothing copied and no lineage answer written (${LV_TOOK}s)" PASS \
+  || check "L72f verb copy with a hung resolver (resolver/watchdog/left|mode/suite|lineage|policy lines=$LV_GOT took=${LV_TOOK}s)" FAIL
+[ "$LV_LEFT" = alive ] && pd_reap "$LV_PID" sleep
 
 finish

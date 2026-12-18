@@ -38,6 +38,20 @@ worktree sees it and no feature PR carries config noise. The question never writ
 committed config. It has no `ZENSU_*=off` stem: the choice is a mode, not a gate escape, so
 `ESCAPE_STEMS` and the bypass-ledger roster do not list it.
 
+**The session marker can be copied before the policy reads it.** Before `--full-suite-policy`
+resolves the runner, in its policy and `--chain` modes alike, and before `--tdd-begin` resolves the
+mode and the chain's full-suite snapshot, `_zensu_carry_session_markers` in `zensu-log.sh` copies
+the session's own full-suite, tdd-mode and delivery-route markers from its previous Claude Code
+session key, value unchanged and only where the current key holds none, while that key's lineage
+is still open. The copy may start the lineage resolver under a 10 s budget and create
+`.zensu/state`, and it writes no other file; the verb's other writes are the CI proofs of the
+private store. A runner chosen before a new Claude Code session id therefore still ranks as the
+session marker. The rules, the bounds and the tests are in
+`.claude/rules/session-delivery-route.md` §"Linked sessions inherit `build`", whose coupled sites
+name both calls. Moving the policy read above the copy, or the copy below it, reads the marker
+before it exists; `_zensu_full_suite_work_tree` reads no marker, so its place beside the copy does
+not matter.
+
 **Verified means the job ran, not that it passed, and the tree's version still runs it.** A
 workflow under `.github/workflows/` triggers on `pull_request`, the repository is not a fork, a job
 matching the bound pattern concluded `success` or `failure` in a completed pull-request run of the
@@ -102,7 +116,8 @@ A matcher without the reusable-workflow shape (`<caller> / <callee>`), block-sca
 built wholly from `${{ }}` would fail a strict check closed for most of CPython's test jobs.
 
 **Every refresh has one deadline.** `LIMITS.refreshDeadlineMs` (60 s, a judgement: half of the Bash
-tool's default 120 s timeout, so `--tdd-begin` keeps the rest for its own work) bounds the whole
+tool's default 120 s timeout, so `--tdd-begin` keeps the rest for its own work, of which the marker
+copy before it may spend up to 10 s on the lineage resolver) bounds the whole
 refresh, the Phase 0 one and the `--tdd-begin` snapshot alike. `verify` takes the deadline when it
 starts, and `discover` takes one for all its candidates. `ghApi` caps each call's timeout by the
 time left and, once it has passed, starts no call; either answer is transient and reads `the
@@ -332,7 +347,11 @@ CI in `skills/build/references/modes.md`, which names them; the router cell and 
 `skills/build/SKILL.md`, which open that section on a `full suite: ci` line from step 2 or step 3;
 the `--chain` flag of `--full-suite-policy` in `zensu-log.sh`, the module's `chain` mode and the
 CI-mode sentence of `skills/self-review/SKILL.md` Phase 4 that names it, whose body size the
-`self-review` entry of `tests/structure/test-skill-text-budget.sh` holds; the `__probe` and
+`self-review` entry of `tests/structure/test-skill-text-budget.sh` holds; the
+`_zensu_carry_session_markers` call of `--full-suite-policy` and of `--tdd-begin`, which must stay
+before the runner and the mode are read (`L90b` and `L90` in
+`tests/structure/test-linked-session-route.sh` observe that order, and `L90c` to `L90f` and `L72f`
+pin its guards); the `__probe` and
 `__delayMs` keys and `ghRequest` of `tests/structure/fixtures/gh-api-stub.js`, which must keep
 choosing the host the way gh does; `GITHUB_HOST` and the `--hostname` argument of `ghApi`;
 `LIMITS.refreshDeadlineMs` and the deadline reason, which the unit file matches
@@ -372,7 +391,8 @@ and `--tdd-begin` prints one more stdout line, only when a CI choice is recorded
 local. The job digest
 in the proof name and the `disproves` field move nothing a released reader reads: the name is a
 private store detail an older installation never lists, and an unverified result is never cached.
-`--chain` is an additive flag of a read-only verb whose one caller ships in the same installation. An older
+`--chain` is an additive flag of a verb whose writes, the CI proofs in the private store and the marker copy above in the
+markers' own format, leave nothing an older installation misreads, and its one caller ships in the same installation. An older
 installation of the lineage never lists the cache directory, so it neither reads nor removes the
 new files, and the newer one still reads the slot the older one writes. Judging a chain by its own
 work tree is `patch` on the same walk: `CACHE_KEYS`, `CLONE_KEYS` and `SNAPSHOT_KEYS` are unchanged
@@ -414,8 +434,9 @@ still run their own test gate locally; conditions are not evaluated per chain; t
   workflow from the pull request's merge commit, so a branch behind `main` is judged by a version
   CI no longer runs.
 - `--tdd-begin` may ask GitHub for up to `LIMITS.refreshDeadlineMs` (60 s), plus the moment a
-  stopped `gh` needs to exit and the name matching that `LIMITS.maxMatchCells` bounds per check;
-  the rest of the verb is not timed. A host without network records
+  stopped `gh` needs to exit and the name matching that `LIMITS.maxMatchCells` bounds per check,
+  after up to 10 s for the lineage resolver the marker copy starts, and `--full-suite-policy
+  --refresh` waits the same two bounds; the rest of the verb is not timed. A host without network records
   `local` there and prints why.
 - Proofs of a workflow that no session refreshes again are never pruned; each is about 600 bytes.
 - The post-review read of an Autopilot-bound chain starts one `zensu-log.sh --chain-work-tree

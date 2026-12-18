@@ -62,7 +62,9 @@ Both are handled by Session Control v1:
   chain or phase carries over, and no other marker, except that a session Claude
   Desktop continues under a new Claude Code session id copies its own
   delivery-route, tdd-mode and full-suite markers and its linked answer from the
-  earlier id on the next prompt that resolves its lineage (the same row). **The loss of the parent's chain is silent, and
+  earlier id on the next prompt that resolves its lineage, and its own markers also
+  at a `zensu-log.sh --tdd-begin` or `--full-suite-policy` that runs while that
+  lineage is open (the same row). **The loss of the parent's chain is silent, and
   `/zensu:doctor` is the only thing that reports it.** A fork is not announced: the host mints the new id
   mid-conversation, carries the whole history over and re-fires `SessionStart`,
   so nothing in the conversation marks the boundary while the chain armed under
