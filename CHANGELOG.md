@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.44.2] - 2026-12-18
+
+### Added
+
+- **autopilot**: Settle a durable run whose pull request is merged (#721)
+- **session-hub**: Report what a session waits for to the Session Hub (#716)
+
+### Fixed
+
+- **hooks**: Keep a session's inherited route and own markers across a new Claude Code session id (#722)
+
 ## [0.44.1] - 2026-12-08
 
 ### Added
