@@ -878,6 +878,19 @@ _zensu_acceptance_handoff_line() {
   return 0
 }
 
+_zensu_carry_session_markers() {
+  local project_dir="${1:-}" session_key="${2:-}" lib="${CLAUDE_PLUGIN_ROOT}/hooks/lib/zensu-linked-session.sh"
+  [ -n "$project_dir" ] && [ -n "$session_key" ] && [ -n "${CLAUDE_CODE_HOST_SESSION_ID:-}" ] \
+    && [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] && [ -f "$lib" ] && [ ! -L "$lib" ] || return 0
+  (
+    set +u
+    source "$lib" || exit 0
+    declare -F zensu_linked_session_carry_markers >/dev/null 2>&1 || exit 0
+    zensu_linked_session_carry_markers "$project_dir" "$session_key" "$CLAUDE_CODE_SESSION_ID" 10
+  ) </dev/null >/dev/null 2>&1
+  return 0
+}
+
 _zensu_full_suite_work_tree() {
   local scratch
   _fsw_tree=""
@@ -1260,6 +1273,7 @@ case "${1:-}" in
         *) echo "zensu-log.sh --full-suite-policy: unknown argument: $1" >&2; exit 2 ;;
       esac
     done
+    _zensu_carry_session_markers "${CLAUDE_PROJECT_DIR:-}" "${ZENSU_SESSION_KEY:-}"
     _zensu_full_suite_work_tree "${ZENSU_SESSION_KEY:-}"
     zensu_full_suite_policy_node "zensu-log.sh --full-suite-policy" "$_fsp_mode" "$_fsp_refresh" "$_fsw_tree" "$_fsw_fault"
     exit $?
@@ -2979,6 +2993,7 @@ case "${1:-}" in
         # the discipline. An unresolvable project dir yields `auto` and falls
         # through, never a forced mode.
         begin_project_dir="$(zensu_resolve_project_dir 2>/dev/null)" || begin_project_dir=""
+        _zensu_carry_session_markers "$begin_project_dir" "$session_val"
         begin_mode="$(zensu_tdd_mode_override "$begin_project_dir" "$session_val")"
         # `auto` (and anything unreadable, which the reader also reports as auto)
         # hands the decision down to the caller's flag, then to the config.

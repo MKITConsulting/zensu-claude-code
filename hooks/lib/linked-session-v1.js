@@ -22,6 +22,8 @@ const GIT_TIMEOUT_MS = 3000;
 const STORE_SEGMENTS = Object.freeze(['Claude', 'claude-code-sessions']);
 const HUB_PROFILE_SEGMENTS = Object.freeze(['Library', 'Application Support', 'Zensu Session Hub', 'Claude-Profile']);
 const EMPTY_FIELD = '-';
+const PRIOR_SESSION_LIMIT = 8;
+const KEY_SEPARATOR = ',';
 
 const KINDS = Object.freeze({
   LINKED: 'linked',
@@ -93,7 +95,23 @@ function verdict(kind, reason, extra = {}) {
     parentKey: extra.parentKey || null,
     repository: extra.repository || null,
     turn: extra.turn || null,
+    previousKeys: keyList(extra.previousKeys),
+    parentPreviousKeys: keyList(extra.parentPreviousKeys),
   });
+}
+
+function keyList(keys) {
+  return Array.isArray(keys) && keys.length ? Object.freeze(keys.slice()) : null;
+}
+
+function earlierSessionIds(record, currentId) {
+  const prior = record.priorCliSessionIds;
+  if (!Array.isArray(prior)) return [];
+  const ids = [];
+  for (const id of prior.slice(-PRIOR_SESSION_LIMIT)) {
+    if (typeof id === 'string' && UUID_RE.test(id) && id !== currentId && !ids.includes(id)) ids.push(id);
+  }
+  return ids;
 }
 
 function turnOf(record) {
@@ -106,6 +124,19 @@ function isUserFork(record, spawnedFrom, parentSession) {
   const source = record.forkedFromSessionId;
   return typeof source === 'string' && HOST_SESSION_RE.test(source)
     && source !== parentSession && source !== record.sessionId;
+}
+
+function forkSourceIds(directory, record, parentSession) {
+  const source = record.forkedFromSessionId;
+  if (typeof source !== 'string' || !HOST_SESSION_RE.test(source) || source === record.sessionId
+    || source === parentSession) {
+    return [];
+  }
+  const forked = readDesktopRecord(directory, source);
+  if (forked.state !== 'read' || forked.record.sessionId !== source) return null;
+  const cli = forked.record.cliSessionId;
+  if (typeof cli !== 'string' || !UUID_RE.test(cli)) return null;
+  return [cli, ...earlierSessionIds(forked.record, cli)];
 }
 
 function absoluteStore(value, platform) {
@@ -292,7 +323,16 @@ function compareRepositories(ownRoot, parentRoot, env, run) {
   return own === parent ? REPOSITORY.SAME : REPOSITORY.FOREIGN;
 }
 
-function readParentRoot(pluginData, expected, deps) {
+function contextExpectation(sessionId, deps) {
+  return {
+    key: deps.sessionKey(sessionId),
+    hash: deps.sessionIdHash(sessionId),
+    schema: deps.contextSchema(),
+    host: CONTEXT_HOST,
+  };
+}
+
+function readContextRoot(pluginData, expected, deps) {
   let recordsDirectory;
   try {
     recordsDirectory = deps.recordsDirectory(pluginData);
@@ -311,18 +351,57 @@ function readParentRoot(pluginData, expected, deps) {
   ) {
     return { reason: REASONS.PARENT_CONTEXT_UNAVAILABLE };
   }
+  const createdAt = typeof context.created_at === 'string' ? Date.parse(context.created_at) : NaN;
   const root = context.project_root;
   if (typeof root !== 'string' || !path.isAbsolute(root) || UNSAFE_PATH_RE.test(root)) {
-    return { reason: REASONS.PARENT_CONTEXT_UNAVAILABLE };
+    return { reason: REASONS.PARENT_CONTEXT_UNAVAILABLE, createdAt };
   }
   try {
     if (!realDirectory(root, anyOwnerOrMode) || fs.realpathSync.native(root) !== root) {
-      return { reason: REASONS.PARENT_ROOT_UNAVAILABLE };
+      return { reason: REASONS.PARENT_ROOT_UNAVAILABLE, createdAt };
     }
   } catch (_) {
-    return { reason: REASONS.PARENT_ROOT_UNAVAILABLE };
+    return { reason: REASONS.PARENT_ROOT_UNAVAILABLE, createdAt };
   }
-  return { root };
+  return { root, createdAt };
+}
+
+function canonicalRoot(value, platform) {
+  const root = msysDrivePrefix(value, platform);
+  if (typeof root !== 'string' || root === '' || !path.isAbsolute(root)) return null;
+  try {
+    return fs.realpathSync.native(root);
+  } catch (_) {
+    return null;
+  }
+}
+
+function previousSessionKeys(ids, excluded, root, pluginData, deps) {
+  if (!root || excluded === null) return [];
+  const records = [];
+  for (const id of ids) {
+    if (excluded.includes(id)) continue;
+    let expected;
+    try {
+      expected = contextExpectation(id, deps);
+    } catch (_) {
+      continue;
+    }
+    const context = readContextRoot(pluginData, expected, deps);
+    if (!Number.isFinite(context.createdAt)) continue;
+    records.push({ key: expected.key, root: context.root, createdAt: context.createdAt, order: records.length });
+  }
+  records.sort((a, b) => b.createdAt - a.createdAt || b.order - a.order);
+  const keys = [];
+  for (const record of records) {
+    if (record.root !== root) break;
+    keys.push(record.key);
+  }
+  return keys;
+}
+
+function excludedIds(...groups) {
+  return groups.includes(null) ? null : [].concat(...groups);
 }
 
 function controlCore() {
@@ -385,11 +464,16 @@ function resolveVerdict(input, detail) {
   if (own.record.sessionId !== hostSession) return verdict(KINDS.NONE, REASONS.OWN_RECORD_MISMATCH);
   const ownCli = own.record.cliSessionId;
   if (ownCli !== undefined && ownCli !== null && ownCli !== sessionId) {
-    return verdict(KINDS.NONE, REASONS.CLI_SESSION_MISMATCH);
+    return verdict(KINDS.UNRESOLVED, REASONS.CLI_SESSION_MISMATCH);
   }
+  const earlier = ownCli === sessionId ? earlierSessionIds(own.record, sessionId) : [];
+  const ownRoot = earlier.length ? canonicalRoot(input.projectRoot, platform) : null;
   const spawnedFrom = own.record.spawnedFrom;
   if (!spawnedFrom || typeof spawnedFrom !== 'object' || Array.isArray(spawnedFrom)) {
-    return verdict(KINDS.NONE, REASONS.NOT_LINKED);
+    const sources = earlier.length ? forkSourceIds(directory, own.record, null) : [];
+    return verdict(KINDS.NONE, REASONS.NOT_LINKED, {
+      previousKeys: previousSessionKeys(earlier, excludedIds([sessionId], sources), ownRoot, input.pluginData, deps),
+    });
   }
   const parentSession = spawnedFrom.sessionId;
   if (typeof parentSession !== 'string' || !HOST_SESSION_RE.test(parentSession) || parentSession === hostSession) {
@@ -408,23 +492,25 @@ function resolveVerdict(input, detail) {
   }
   let expected;
   try {
-    expected = {
-      key: deps.sessionKey(parentCli),
-      hash: deps.sessionIdHash(parentCli),
-      schema: deps.contextSchema(),
-      host: CONTEXT_HOST,
-    };
+    expected = contextExpectation(parentCli, deps);
   } catch (_) {
     return verdict(KINDS.LINKED, REASONS.PARENT_SESSION_UNKNOWN, { turn });
   }
-  const parentRoot = readParentRoot(input.pluginData, expected, deps);
-  if (!parentRoot.root) return verdict(KINDS.LINKED, parentRoot.reason, { turn });
+  const parentEarlier = earlierSessionIds(parent.record, parentCli);
+  const sources = earlier.length || parentEarlier.length ? forkSourceIds(directory, own.record, parentSession) : [];
+  const previousKeys = previousSessionKeys(earlier, excludedIds([sessionId, parentCli], parentEarlier, sources),
+    ownRoot, input.pluginData, deps);
+  const parentRoot = readContextRoot(input.pluginData, expected, deps);
+  if (!parentRoot.root) return verdict(KINDS.LINKED, parentRoot.reason, { turn, previousKeys });
   const repository = compareRepositories(input.projectRoot, parentRoot.root, env, deps.run);
   return verdict(KINDS.LINKED, REASONS.RESOLVED, {
     parentRoot: parentRoot.root,
     parentKey: expected.key,
     repository,
     turn,
+    previousKeys,
+    parentPreviousKeys: previousSessionKeys(parentEarlier, excludedIds([parentCli, sessionId], earlier, sources),
+      parentRoot.root, input.pluginData, deps),
   });
 }
 
@@ -436,7 +522,13 @@ function renderVerdict(result) {
     result.parentKey || EMPTY_FIELD,
     result.repository || EMPTY_FIELD,
     result.turn || EMPTY_FIELD,
+    keyField(result.previousKeys),
+    keyField(result.parentPreviousKeys),
   ].join('\t');
+}
+
+function keyField(keys) {
+  return Array.isArray(keys) && keys.length ? keys.join(KEY_SEPARATOR) : EMPTY_FIELD;
 }
 
 function main() {
