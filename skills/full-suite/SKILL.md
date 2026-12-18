@@ -74,7 +74,8 @@ CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" bash "${CLAUDE_PLUGIN_ROOT}/hooks/lib
 ```
 
 `--local --session` keeps local full-suite runs for this session, and `--auto --session`
-releases the session choice.
+releases the session choice. When Claude Desktop continues the session under a new Claude Code
+session id, Zensu copies the session choice, unchanged, to the new id.
 
 ## Precedence
 

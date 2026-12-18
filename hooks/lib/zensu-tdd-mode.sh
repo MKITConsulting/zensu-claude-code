@@ -48,8 +48,8 @@
 # and CLAUDE_PLUGIN_DATA. SessionStart deliberately exports no Zensu selectors, so
 # there is no environment variable to read instead. The marker is keyed by the
 # resolved Session Control key, so a session with a new key starts from the
-# configured default, one that keeps its key keeps the choice, and one session's
-# choice can never leak into another.
+# configured default unless zensu-linked-session.sh copies the choice from its
+# previous Claude Code session id, and one that keeps its key keeps the choice.
 set -u
 
 _ZENSU_EXECUTED_PLUGIN_ROOT="$(cd "$(dirname "$0")/../.." && pwd -P)" || exit 2
