@@ -3063,9 +3063,10 @@ fi
 # reviewer-denial note TTL; the same bound applies here.
 #
 # COUNTED, not merely found. The bound now lives in ONE evaluation, `ownerLiveness`,
-# which both verbs call and map, so the pin is the single definition, exactly one
-# future return and one window comparison inside it, and exactly two call sites — a
-# verb that stopped calling it, or a third hand-rolled copy beside it, changes a count.
+# which release, adopt and the settle's open-chain check call and map, so the pin is the
+# single definition, exactly one future return and one window comparison inside it, and
+# exactly three call sites — a verb that stopped calling it, or a hand-rolled copy beside
+# it, changes a count.
 # R7-10: counted over CODE LINES, like every needle below it. An unfiltered count
 # let a comment quoting the bound expression hold a total after a code copy was
 # deleted — and this file narrates that expression in prose.
@@ -3076,7 +3077,7 @@ W19_WINDOW="$(w19_code 'return { verdict: ageMs < ttlHours * 3600000 ? "fresh" :
 W19_CALLS="$(w19_code '= ownerLiveness(')"
 W19_BOUNDS=0
 [ "$W19_HELPER" -eq 1 ] && [ "$W19_FUTURE_RETURN" -eq 1 ] && [ "$W19_WINDOW" -eq 1 ] \
-  && [ "$W19_CALLS" -eq 2 ] && W19_BOUNDS=2
+  && [ "$W19_CALLS" -eq 3 ] && W19_BOUNDS=2
 # COUNTED OVER CODE LINES ONLY. An earlier spelling counted over the whole file, so a
 # comment carrying the same words satisfied the count while the code path that emits
 # it was deleted — the check could not tell a disclosure from a description of one.
@@ -3106,9 +3107,9 @@ W19_FUTURE_REFUSE="$(w19_emitted 'fail(7' 'dated in the future, so its age canno
   || W19_FUTURE_DISCLOSE=0
 if [ "$W19_BOUNDS" -eq 2 ] && [ "$W19_NO_DOC" -eq 2 ] \
   && [ "$W19_FUTURE_DISCLOSE" -eq 1 ] && [ "$W19_FUTURE_REFUSE" -eq 1 ]; then
-  check "W19 one evaluation bounds the owner-liveness age for both verbs, both disclose an absent beacon, and both refuse a future-dated one under their own wording" PASS
+  check "W19 one evaluation bounds the owner-liveness age for release, adopt and the settle's open-chain check, release and adopt both disclose an absent beacon, and both refuse a future-dated one under their own wording" PASS
 else
-  check "W19 owner-liveness helper=$W19_HELPER future-return=$W19_FUTURE_RETURN window=$W19_WINDOW (each must be 1) calls=$W19_CALLS no-doc-disclosures=$W19_NO_DOC (each must be 2), future-disclose=$W19_FUTURE_DISCLOSE future-refuse=$W19_FUTURE_REFUSE (each must be 1)" FAIL
+  check "W19 owner-liveness helper=$W19_HELPER future-return=$W19_FUTURE_RETURN window=$W19_WINDOW (each must be 1) calls=$W19_CALLS (must be 3) no-doc-disclosures=$W19_NO_DOC (must be 2), future-disclose=$W19_FUTURE_DISCLOSE future-refuse=$W19_FUTURE_REFUSE (each must be 1)" FAIL
 fi
 
 # W19b is the CONTROL for the filter W19 now applies: it proves the needles are

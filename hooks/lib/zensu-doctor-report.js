@@ -3745,9 +3745,15 @@ function autopilotRun(file, stem, projectRoot) {
     && AUTOPILOT_STAGES.indexOf(parsed.blocked.from) !== -1) {
     pendingStage = parsed.blocked.from;
   }
+  var prNumber = null;
+  if (autopilotPlainObject(parsed.evidence) && autopilotPlainObject(parsed.evidence.pr)
+    && Number.isSafeInteger(parsed.evidence.pr.number) && parsed.evidence.pr.number > 0
+    && parsed.evidence.pr.number < 1000000000) {
+    prNumber = parsed.evidence.pr.number;
+  }
   return {
     runId: runId, stage: stage, pendingStage: pendingStage, owner: owner,
-    workspace: workspace, ownerWouldAccept: ownerWouldAccept,
+    workspace: workspace, ownerWouldAccept: ownerWouldAccept, prNumber: prNumber,
   };
 }
 
@@ -4481,6 +4487,13 @@ function autopilotRows(entries, dir, nowMs, ownKey, projectRoot) {
         remedy += '. Whether this session owns a nonterminal run of its own — which'
           + ' adoption refuses with exit 4 — was NOT established here, because this report'
           + ' stopped at ' + AUTOPILOT_SCAN_MAX + ' run documents and the verb reads them all';
+      }
+      if (run.prNumber !== null) {
+        remedy = 'it records pull request #' + run.prNumber + '; first run /zensu:autopilot-settle,'
+          + ' which ends it without a question once the forge reports that pull request merged'
+          + (adoptBlocked ? ' and, because its inner build chain is open, once that chain\'s'
+            + ' session has been quiet for the release window' : '')
+          + ', and otherwise ' + remedy;
       }
     }
     // An OWN run whose pointer still designates it is an ordinary run in

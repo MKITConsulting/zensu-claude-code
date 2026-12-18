@@ -19,4 +19,8 @@ if ! git cat-file -e "$PLM_TAG:hooks/user-prompt-session-hub-takeover-notice.sh"
   echo "::error::the newest Zensu release $PLM_TAG ships no takeover notice for /session-hub:session-trail; release Zensu first, then the companion"
   exit 1
 fi
-echo "Zensu $PLM_TAG ships this companion's usage feed byte for byte and its takeover notice."
+if ! git cat-file -e "$PLM_TAG:skills/autopilot-settle/SKILL.md" 2>/dev/null; then
+  echo "::error::the newest Zensu release $PLM_TAG ships no /zensu:autopilot-settle, which /session-hub:session-trail names for an Autopilot run that records a pull request; release Zensu first, then the companion"
+  exit 1
+fi
+echo "Zensu $PLM_TAG ships this companion's usage feed byte for byte, its takeover notice and /zensu:autopilot-settle."

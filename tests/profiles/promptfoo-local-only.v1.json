@@ -19,6 +19,7 @@
     "test-autopilot-release-cli.sh",
     "test-autopilot-review-rearm.sh",
     "test-autopilot-session-resume.sh",
+    "test-autopilot-settle-cli.sh",
     "test-autopilot-skill.sh",
     "test-autopilot-state-machine.sh",
     "test-autopilot-stop-enforcer.sh",

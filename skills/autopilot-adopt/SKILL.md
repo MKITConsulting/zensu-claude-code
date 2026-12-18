@@ -59,21 +59,12 @@ yes, and why the id must come from a surface that named it rather than from a di
   behind it, and every later status read would fail.
 - It does **not** take a run from a session that is still working. While the previous owner's
   pointer still designates the run and its workflow document is newer than the configured
-  owner-activity window (`hooks.autopilotOwnerActivityTtlHours`, default 1 hour), the verb
-  refuses with exit `7`. A document dated in the FUTURE refuses too, because its age cannot
-  show that the owner has stopped. That key governs adoption only: `/zensu:autopilot-release`
-  reads its own, `hooks.autopilotReleaseOwnerActivityTtlHours` (default 6 hours), because a
-  cancel taken too early cannot be undone. State the bound honestly when you report it: this
-  is a guard against an accidental takeover, **not** an authorization boundary — the owner id
-  is an unauthenticated field in a directory any session in the project can write, and the age
-  check has THREE ways to stand down, each of which says so on stderr as
-  `owner liveness unchecked`: the previous owner's active pointer no longer designates the
-  run, there is NO workflow document for the recorded owner, or the window is `0`. The first
-  two are files any session in the project can create or delete, so one such write takes a
-  live owner's run with no refusal at all. A BACKDATED document leaves no line whatsoever —
-  it simply reads as stale — so the absence of that line is not proof that the clock was
-  consulted and passed. Relay every `owner liveness unchecked` line to the user, from the
-  Step 1 report and from the `--confirm` run alike.
+  owner-activity window (`hooks.autopilotOwnerActivityTtlHours`, default 1 hour), or dated in
+  the FUTURE, the verb refuses with exit `7`. `/zensu:autopilot-release` reads its own window,
+  `hooks.autopilotReleaseOwnerActivityTtlHours` (default 6 hours). The check guards against an
+  accidental takeover and is **not** an authorization boundary; it can stand down. Read
+  `references/owner-liveness.md` before you report a verdict, and relay every
+  `owner liveness unchecked` line to the user, from the Step 1 report and the `--confirm` run.
 - It does **not** move a run across repositories, and it does not move a run whose recorded
   working tree differs from its recorded project root: one begun from a checkout that drives a
   nested worktree, or from a directory inside the worktree it drives. A relocation is taken
@@ -96,6 +87,13 @@ find one: a run id is an ordinary filename there, and a naming surface is what t
 the working tree the run holds, which is the tree this skill has to be run from (or one
 containing it or inside it). A relocation is the exception: it runs only from the moved tree
 itself, as the paragraphs below say.
+
+When that surface shows the run's pull request, run `/zensu:autopilot-settle` with the run id
+first, and with the run's folder when that is not this project root. It asks nothing and ends a
+run whose pull request is merged; when it prints `SETTLED`, there is nothing left to adopt.
+A run that moved with its worktree is out of its reach, so its refusal is expected, until the
+confirmed relocation below has moved the record; then run `/zensu:autopilot-settle` with the run
+id alone.
 
 Then run the same command WITHOUT `--confirm`. It is a read-only report: it takes every check a
 confirmed adoption takes, prints what it found, and changes nothing — no record, no pointer, no

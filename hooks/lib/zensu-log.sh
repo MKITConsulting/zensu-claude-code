@@ -2396,6 +2396,10 @@ case "${1:-}" in
         echo "zensu-log.sh --autopilot-event: the 'release-' event-id namespace is reserved for --autopilot-release" >&2
         exit 2
         ;;
+      pr-merged-*)
+        echo "zensu-log.sh --autopilot-event: the 'pr-merged-' event-id namespace is reserved for --autopilot-settle" >&2
+        exit 2
+        ;;
       work-order-release-*)
         echo "zensu-log.sh --autopilot-event: the 'work-order-release-' event-id namespace is reserved for zensu-work-order.sh" >&2
         exit 2
@@ -2601,6 +2605,46 @@ case "${1:-}" in
       exit 2
     fi
     autopilot_release_run "$run_val" "$event_val" "${CLAUDE_PROJECT_DIR:-.}" "$session_val"
+    exit $?
+    ;;
+  --autopilot-settle)
+    run_val=""
+    root_val=""
+    seen_run=false
+    seen_root=false
+    shift
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --run)
+          [ "$seen_run" = false ] && [ $# -ge 2 ] || { echo "zensu-log.sh --autopilot-settle: duplicate/missing --run" >&2; exit 2; }
+          seen_run=true; run_val="$2"; shift 2
+          ;;
+        --root)
+          [ "$seen_root" = false ] && [ $# -ge 2 ] || { echo "zensu-log.sh --autopilot-settle: duplicate/missing --root" >&2; exit 2; }
+          seen_root=true; root_val="$2"; shift 2
+          ;;
+        *) echo "zensu-log.sh --autopilot-settle: unknown argument '$1'" >&2; exit 2 ;;
+      esac
+    done
+    if [ "$seen_run" = true ] && [ -z "$run_val" ]; then
+      echo "zensu-log.sh --autopilot-settle: --run needs a run id" >&2; exit 2
+    fi
+    if [ "$seen_root" = true ] && [ -z "$root_val" ]; then
+      echo "zensu-log.sh --autopilot-settle: --root needs a folder" >&2; exit 2
+    fi
+    export ZENSU_OWN_CMD="${ZENSU_OWN_CMD:-bash $0 --autopilot-settle}"
+    source "${CLAUDE_PLUGIN_ROOT}/hooks/lib/zensu-session.sh"
+    session_val="$(zensu_resolve_session_id "")" || {
+      echo "zensu-log.sh: Session Control session identity unavailable" >&2
+      exit 2
+    }
+    source "${CLAUDE_PLUGIN_ROOT}/hooks/lib/zensu-autopilot-state.sh"
+    source "${CLAUDE_PLUGIN_ROOT}/hooks/lib/zensu-autopilot-settle.sh"
+    if ! command -v autopilot_settle_run >/dev/null 2>&1 || ! command -v autopilot_settle_cli >/dev/null 2>&1; then
+      echo "zensu-log.sh --autopilot-settle: the Autopilot state library did not load; no run was settled" >&2
+      exit 2
+    fi
+    autopilot_settle_cli "${CLAUDE_PROJECT_DIR:-.}" "$session_val" "$run_val" "$root_val"
     exit $?
     ;;
   --autopilot-adopt)

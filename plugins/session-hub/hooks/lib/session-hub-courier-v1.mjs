@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import childProcess from 'node:child_process';
 
-export const CONTRACT = 1;
+export const CONTRACT = 2;
 export const PROTOCOL = 1;
 export const POINTER_SCHEMA = 1;
 export const POINTER = 'zensu/session-hub/v1/hub.json';

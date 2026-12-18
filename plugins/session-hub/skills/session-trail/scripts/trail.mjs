@@ -4932,6 +4932,15 @@ function planCardRunId(run) {
 }
 
 function planCardRunRoute(run, moveOffered) {
+  const route = planCardCarryRoute(run, moveOffered);
+  if (!run.pr) return route;
+  const chain = run.innerChain
+    ? ', but while its inner build chain is open it refuses until the session of that chain has been quiet for the release window, six hours by default'
+    : '';
+  return `after the yes, \`/zensu:autopilot-settle\` runs first with the session root its line under "The old session's state" names: it asks nothing and ends the run once the forge reports its pull request merged${chain}; if the run stays, ${route}`;
+}
+
+function planCardCarryRoute(run, moveOffered) {
   if (run.innerChain) return 'its inner build chain still runs under the old session, so nothing carries it over yet: the user chooses in this answer between letting the old session finish that chain and cancelling the run with `/zensu:autopilot-release`, and nothing moves before that choice';
   if (run.layout !== 'own-tree' || run.workOrder) return 'do not move its worktree: it continues only through `/zensu:autopilot-adopt` from a session whose project root is the session root its line under "The old session\'s state" names, so say that it stays there';
   if (!moveOffered) return 'its record moves only with its worktree, and item 3 offers no move route here, so it stays with the old session, where `release` refuses to free that tree';

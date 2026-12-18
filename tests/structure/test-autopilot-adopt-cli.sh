@@ -1431,7 +1431,8 @@ b20_body() { awk -v f="$1" '$0 ~ "^" f "\\(\\) *\\{" { p = 1 } p { print } p && 
 B20_OK=true
 B20_DETAIL=""
 for B20_PAIR in autopilot_adopt_run:zensu_autopilot_owner_activity_ttl_hours \
-  autopilot_release_run:zensu_autopilot_release_owner_activity_ttl_hours; do
+  autopilot_release_run:zensu_autopilot_release_owner_activity_ttl_hours \
+  autopilot_settle_run:zensu_autopilot_release_owner_activity_ttl_hours; do
   B20_VERB="${B20_PAIR%%:*}"
   B20_GETTER="${B20_PAIR#*:}"
   B20_DEFAULT="$(sed -n "s/^${B20_GETTER}().*_zensu_config_bounded_int [A-Za-z]* \([0-9][0-9]*\) .*/\1/p" "$CFG")"
@@ -1445,7 +1446,7 @@ done
 B20_ZERO_SITES="$(grep -cE 'ttl_hours=0[[:space:]]*;;' "$LIB" || true)"
 [ "${B20_ZERO_SITES:-0}" -eq 0 ] || B20_OK=false
 if [ "$B20_OK" = true ]; then
-  check "B20 each verb reads its own window getter and falls back to that getter's default, never to the disabling 0" PASS
+  check "B20 each verb reads its own window getter and falls back to that getter's default, never to the disabling 0, the settle through the release window" PASS
 else
   check "B20 TTL fallback (${B20_DETAIL# }, zero-sites=${B20_ZERO_SITES:-0} expected 0)" FAIL
 fi

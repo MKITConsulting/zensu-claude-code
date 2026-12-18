@@ -44,6 +44,7 @@ hooks/lib/claude-path-v1.js
 hooks/lib/desktop-store-read-v1.js
 hooks/lib/git-environment-v1.js
 hooks/lib/session-hub-courier-v1.mjs
+hooks/lib/session-hub-decision-v1.mjs
 hooks/lib/session-hub-receipt-v1.mjs
 hooks/lib/worktree-keep-v1.js
 hooks/usage-feed-contract.json
@@ -70,7 +71,7 @@ else
 fi
 WANT="$(printf '%s\n' "$ALLOWED" | LC_ALL=C sort -u)"
 if [ "$LISTED" = "$WANT" ]; then
-  check "H1 plugins/session-hub holds exactly the allowlisted files: the manifest, the license, the hooks, the interaction contract, the vendored libraries, the courier launcher, the session-trail skill and its docs" PASS
+  check "H1 plugins/session-hub holds exactly the allowlisted files: the manifest, the license, the hooks, the interaction contract, the vendored libraries, the courier launcher, the decision hook, the session-trail skill and its docs" PASS
 else
   EXTRA="$(LC_ALL=C comm -13 <(printf '%s\n' "$WANT") <(printf '%s\n' "$LISTED") | tr '\n' ' ')"
   MISSING="$(LC_ALL=C comm -23 <(printf '%s\n' "$WANT") <(printf '%s\n' "$LISTED") | tr '\n' ' ')"
@@ -125,11 +126,11 @@ ENTRY_SOURCE="$(node -e '
 
 HOOKS_SHAPE="$(node -e '
   const doc = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-  const want = { hooks: { UserPromptSubmit: [{ hooks: [{ type: "command", command: "node", args: ["${CLAUDE_PLUGIN_ROOT}/hooks/lib/session-hub-receipt-v1.mjs"], timeout: 10 }] }] }, modules: ["./usage-feed.ts"] };
+  const want = { hooks: { UserPromptSubmit: [{ hooks: [{ type: "command", command: "node", args: ["${CLAUDE_PLUGIN_ROOT}/hooks/lib/session-hub-receipt-v1.mjs"], timeout: 10 }] }], PermissionRequest: [{ matcher: "*", hooks: [{ type: "command", command: "node", args: ["${CLAUDE_PLUGIN_ROOT}/hooks/lib/session-hub-decision-v1.mjs"], timeout: 3600 }] }] }, modules: ["./usage-feed.ts"] };
   process.stdout.write(JSON.stringify(doc) === JSON.stringify(want) ? "ok" : JSON.stringify(doc));
 ' "$HUB_HOOKS_JSON" 2>&1)"
 [ "$HOOKS_SHAPE" = "ok" ] \
-  && check "H3 hooks.json registers one UserPromptSubmit entry that runs the receipt module in exec form, plus the usage-feed module, and nothing else" PASS \
+  && check "H3 hooks.json registers one UserPromptSubmit entry that runs the receipt module and one PermissionRequest entry for every tool that runs the decision hook with a 3600-second timeout, both in exec form, plus the usage-feed module, and nothing else" PASS \
   || check "H3 the companion hooks.json is $HOOKS_SHAPE" FAIL
 
 VENDORED='LICENSE:LICENSE
@@ -780,6 +781,11 @@ printf '%s\n' '#!/bin/bash' > "$ORDER_REPO/hooks/user-prompt-session-hub-takeove
 order_git add -A && order_git commit -q -m "notice"
 STALE_TAG="$(order_run)"
 order_git tag v0.10.0
+NO_SETTLE="$(order_run)"
+mkdir -p "$ORDER_REPO/skills/autopilot-settle"
+printf '%s\n' '# /zensu:autopilot-settle' > "$ORDER_REPO/skills/autopilot-settle/SKILL.md"
+order_git add -A && order_git commit -q -m "settle"
+order_git tag v0.11.0
 READY="$(order_run)"
 order_git tag v1.0.0-rc.1 HEAD~1
 PRERELEASE="$(order_run)"
@@ -788,10 +794,10 @@ FEED_DRIFT="$(order_run)"
 cp "$ORDER_REPO/hooks/usage-feed.ts" "$ORDER_REPO/plugins/session-hub/hooks/usage-feed.ts"
 printf '%s\n' '{"schemaVersion":2}' > "$ORDER_REPO/plugins/session-hub/hooks/usage-feed-contract.json"
 CONTRACT_DRIFT="$(order_run)"
-ORDER_RESULT="$NO_TAG $NO_NOTICE $STALE_TAG $READY $PRERELEASE $FEED_DRIFT $CONTRACT_DRIFT"
-[ "$ORDER_RESULT" = "1 1 1 0 0 1 1" ] \
-  && check "H14 the release-order script refuses without a Zensu tag, while the newest one by version lacks the takeover notice, and while the companion's usage feed or its contract differs from it, ignores a pre-release tag, and passes once Zensu released both" PASS \
-  || check "H14 the release-order script decided no-tag, no-notice, stale-tag, ready, pre-release, feed-drift, contract-drift as $ORDER_RESULT, want 1 1 1 0 0 1 1" FAIL
+ORDER_RESULT="$NO_TAG $NO_NOTICE $STALE_TAG $NO_SETTLE $READY $PRERELEASE $FEED_DRIFT $CONTRACT_DRIFT"
+[ "$ORDER_RESULT" = "1 1 1 1 0 0 1 1" ] \
+  && check "H14 the release-order script refuses without a Zensu tag, while the newest one by version lacks the takeover notice or /zensu:autopilot-settle, and while the companion's usage feed or its contract differs from it, ignores a pre-release tag, and passes once Zensu released all of them" PASS \
+  || check "H14 the release-order script decided no-tag, no-notice, stale-tag, no-settle, ready, pre-release, feed-drift, contract-drift as $ORDER_RESULT, want 1 1 1 1 0 0 1 1" FAIL
 
 PROBE_REPO="$WORK/probe-repo"
 STUB_BIN="$WORK/probe-stub"

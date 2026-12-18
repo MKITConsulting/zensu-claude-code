@@ -30,8 +30,9 @@ paths:
 
 **Two plugins, one repository.** `plugins/session-hub/` is `session-hub@zensu`, the plugin
 the Zensu Session Hub needs: `/session-hub:session-trail`, one `UserPromptSubmit` entry that
-runs `hooks/lib/session-hub-receipt-v1.mjs` in exec form, and the `hooks/usage-feed.ts`
-module. Its marketplace entry is a `git-subdir` source (`url`, `path: plugins/session-hub`,
+runs `hooks/lib/session-hub-receipt-v1.mjs` in exec form, one `PermissionRequest` entry that
+runs `hooks/lib/session-hub-decision-v1.mjs` in exec form (`.claude/rules/session-hub-interaction.md`),
+and the `hooks/usage-feed.ts` module. Its marketplace entry is a `git-subdir` source (`url`, `path: plugins/session-hub`,
 `ref: session-hub--v<version>`, no `sha`), so an install copies only that directory. It loads
 nothing from PLM: `test-session-hub-plugin.sh` H5 fails on a `require`, `import` or `source`
 that leaves the tree and on a `require`, `requireFromHere` or `import()` whose argument is not
@@ -298,7 +299,9 @@ PLM older than the companion writes by the older rule. `.github/scripts/session-
 enforces it in both `prepare-commit` and `publish-gate`: it takes the newest `vX.Y.Z` tag by
 version, ignoring pre-release tags, and refuses unless that tag carries `hooks/usage-feed.ts` and
 `hooks/usage-feed-contract.json` byte for byte as the companion's working tree and ships
-`hooks/user-prompt-session-hub-takeover-notice.sh`. H14 drives it on a scratch history. The order bounds
+`hooks/user-prompt-session-hub-takeover-notice.sh` and `skills/autopilot-settle/SKILL.md`, the skill
+the companion's takeover names first for an Autopilot run that records a pull request
+(`.claude/rules/autopilot-settle.md`). H14 drives it on a scratch history. The order bounds
 releases, not installs: a user who updates the companion and keeps an older PLM runs two writers
 by different rules until PLM is updated, and the last write wins. Both writers stay, because
 AC-006 keeps the schema and PLM's copy is frozen. The release that removes PLM's feed (P4) must
