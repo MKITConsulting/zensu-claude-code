@@ -281,8 +281,12 @@ writes a new one. A Bash redirect from the main thread can still
 forge any of them, the documented residual of every plugin store.
 
 **Tests.** `CI=true` resolves `local`, so `test-full-suite-ci.sh` unsets the CI variables and
-the unit file passes a clean environment. `gh` is a PATH shim that answers canned JSON. The
-suite drives real chains to `deferred-ci`, through a mid-chain switch in both directions, and
+the unit file passes a clean environment. `tests/structure/test-linked-session-route.sh` unsets
+them too, because `L90b` reads the policy's `decided by:` field, and its check `L0b` asks
+`insideCi` itself and stops the suite while the environment still reads as CI, so a variable
+`insideCi` learns fails there by name; the two shell suites and `CLEAN_ENV` in the unit file
+each keep their own copy of the five names. In `test-full-suite-ci.sh`, `gh` is a PATH shim that
+answers canned JSON, and that suite drives real chains to `deferred-ci`, through a mid-chain switch in both directions, and
 through the helper's repo and session verbs. C24 to C26 add a second worktree whose workflow file
 differs and a branch switch between the refresh and `--tdd-begin`, the last two with a failing
 and a healthy shim; C25 swaps the fixture file and restores it. C28 pins the order of the

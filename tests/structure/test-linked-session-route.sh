@@ -910,7 +910,16 @@ trap 'rm -rf "$T"' EXIT
 
 unset CLAUDE_CODE_HOST_SESSION_ID CLAUDE_CODE_ACCOUNT_UUID CLAUDE_CODE_ORGANIZATION_UUID XDG_CONFIG_HOME ZENSU_CCD_STORE ZENSU_CCD_EXTRA_STORES \
   CLAUDE_CODE_SESSION_ID CLAUDE_PROJECT_DIR CLAUDE_AGENT_TYPE ZENSU_TDD_GATE ZENSU_CHAIN ZDOC_DELIVERY_ROUTE \
+  CI GITHUB_ACTIONS GITLAB_CI TF_BUILD BUILDKITE \
   2>/dev/null || true
+node -e 'process.exit(require(process.argv[1]).insideCi(process.env) ? 3 : 0)' "$PLUGIN_DIR/hooks/lib/ci-contract-v1.js"
+L0B_RC=$?
+if [ "$L0B_RC" -eq 0 ]; then
+  check "L0b insideCi in hooks/lib/ci-contract-v1.js reads the suite's environment as outside CI, so the full-suite policy reaches the session markers" PASS
+else
+  check "L0b insideCi in hooks/lib/ci-contract-v1.js (rc=$L0B_RC; 3 means it still reads CI: unset the variable it reads beside the five above)" FAIL
+  finish; exit
+fi
 export CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR"
 export HOME="$T/home"
 mkdir -p "$HOME"
