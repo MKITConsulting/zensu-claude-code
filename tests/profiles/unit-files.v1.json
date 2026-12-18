@@ -266,6 +266,11 @@
       "summary": "The companion's courier launcher for the Session Hub channel: its constants against the interaction contract, the development-courier switch in ~/.zensu/config.json, the config root and pointer rules, the request and reply lines, the codesign check and its requirement, the trust rule, and the relay's spawn, exits, bounds and refusals, against a stand-in courier."
     },
     {
+      "path": "tests/structure/session-hub-decision-v1.test.js", "registered": 15, "skips": {"win32": 4},
+      "runs": [{ "driver": "tests/structure/test-session-hub-interaction.sh" }],
+      "summary": "The companion's PermissionRequest hook for the Session Hub: its entry in hooks.json and its wait inside the hook timeout, the cut of every text to 64 KiB and then to smaller bounds until the line fits, the request it builds and the events it ignores, the relay it hands the request, and, against a stand-in courier, the exact line, the withdrawn reply and a courier that ends with the hook, with no output and exit 0."
+    },
+    {
       "path": "tests/structure/session-hub-receipt-v1.test.js", "registered": 21,
       "runs": [{ "driver": "tests/structure/test-session-hub-receipt.sh" }],
       "summary": "The companion's Session Hub takeover receipt entry: the command token, the refused prompt shapes, the receipt fields, the config switch, the principal and plugin-root guards, the hook entry, the home it writes under, and its exit 0 with no output when the home lookup, the clock or the lineage module fails."
