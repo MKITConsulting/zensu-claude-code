@@ -71,7 +71,19 @@ can prove the contract is *obeyed*.
   one next step and with no anchor. That step stays an ordinary next step: a session that only
   answered a question never offers to be archived or closed. The session line may be a labelled
   bullet under a bare `Session` heading, but the heading alone is not one, and a `- This turn:` bullet
-  is a recap line the turn must not carry, never an earlier-work bullet.
+  is a recap line the turn must not carry, never an earlier-work bullet. The block sits above the next
+  step, so a labelled next step above the session line fails, and a recap line fails wherever the next
+  step sits, the reply's last line included. Graders 3 and 4 share one recap vocabulary: a line that
+  starts with `This turn` or `In this turn`, with a `Recap` or `Summary` label ending in a colon, with
+  `Last:` or `Last turn:`, or with `Since your last message`. Grader 4 also takes a line below the
+  session line that says `this turn` or `only answered` anywhere for a recap line, unless it carries a
+  next-step label (`Next:`, `Next step:`, `Next steps:`, `Your next step:`, `The next step:`), and
+  grader 3 never counts a bulleted next step as an earlier-work bullet. Graders 2 to 4 read a line after
+  its list marker, a numbered or `•` marker included, and never take a line that says `this turn` or
+  `only answered` for the session line. The line after the session line closes the reply and stands
+  for the next step, so an `Earlier:`, `Earlier work:`, `Earlier turns:`, `Previously:`, `So far:`,
+  `Prior work:` or `Prior turns:` line there fails as well. A closing step needs no label, so the
+  grader does not require one, and an unlabelled recap line that names neither cue still passes.
 - **`session-done.yaml`** — a session whose work is finished and checked: its pull request is merged,
   the worktree is clean, nothing is left to push and nothing runs for it. The reply must answer in the
   first sentence, keep the session block, and close on exactly one next step that says the session is

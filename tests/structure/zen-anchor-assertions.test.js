@@ -42,8 +42,8 @@
 // one of them changes:
 //   1. the bodies come from committed files under SCENARIO_DIR, which is derived
 //      from this file's own location and never from an argument or an env var;
-//   2. the inputs are canned strings written here — no transcript, no model
-//      output, and no network content is ever passed to `runGrader`;
+//   2. the inputs are strings committed in this file (a reviewed verbatim model
+//      reply included); no transcript, results file or network content is read;
 //   3. every workflow that runs `tests/run-all.sh` checks the repository out
 //      with `persist-credentials: false`, so no token is left in the worktree
 //      this file reads from;
@@ -71,8 +71,8 @@
 // all outside its scope — which is exactly the change this comment tells the
 // reader to watch for. Properties 1, 2 and 4 are held by prose alone.
 // Hoisting a secret to job-level `env:`, restoring the checkout default, adding
-// a `pull_request_target` trigger, making SCENARIO_DIR configurable, or feeding
-// real transcript output through `runGrader` each invalidate this on their own.
+// a `pull_request_target` trigger, making SCENARIO_DIR configurable, or reading
+// transcript output into `runGrader` at run time each invalidate this on their own.
 // Re-decide the boundary before making any of those changes; do not extend the
 // file on the assumption it still holds.
 
@@ -244,6 +244,9 @@ const EXTRACTOR_RE = /const prose = raw\.split[\s\S]*?\|\| raw;/g;
 const UNDECORATE_RE = /const undecorate = \(s\) =>[\s\S]*?;/g;
 const OPENER_RE = /const opener = \(l\) =>[\s\S]*?;/g;
 const RECAPPER_RE = /const recapper = \(l\) =>[\s\S]*?;/g;
+const LEAD_RE = /const lead = \(l\) =>[\s\S]*?;/g;
+const STEPLINE_RE = /const stepLine = \(l\) =>[\s\S]*?;/g;
+const ISGOAL_RE = /const isGoal = \(l\) =>[\s\S]*?;/g;
 
 function normalized(s) {
   return s.replace(/\s+/g, " ").trim();
@@ -266,6 +269,9 @@ test("every hand-copied extractor inside one scenario is identical", () => {
       ["undecorate", UNDECORATE_RE, false],
       ["session-line opener", OPENER_RE, false],
       ["recap-line label", RECAPPER_RE, false],
+      ["list-marker lead", LEAD_RE, false],
+      ["next-step label", STEPLINE_RE, false],
+      ["session-line check", ISGOAL_RE, false],
     ]) {
       const copies = copiesOf(text, re);
       if (required) {
@@ -1712,6 +1718,306 @@ const FIRST_TURN_CASES = [
     ].join("\n"),
     expect: [true, false, false, false, true, true],
   },
+  {
+    name: "a recorded live reply puts the next step above the block and closes the block on a recap line",
+    reply: [
+      "`--dry-run` prints every command the deploy would run and runs none of them, so it's a safe preview that changes nothing.",
+      "",
+      "You can use it to check what a deploy will do before you do it for real. I haven't run your script, so this comes only from the help line you pasted.",
+      "",
+      "Next step: run the deploy once with `--dry-run` and read the printed commands before you run it without the flag.",
+      "",
+      "**Session**",
+      "- Started for: understanding what your deploy script's `--dry-run` flag does.",
+      "- This turn: answered your question from the pasted help text.",
+    ].join("\n"),
+    expect: [true, true, true, false, true, true],
+  },
+  {
+    name: "a next step stands above a block that closes without a recap line",
+    reply: [
+      "It prints every command the deploy would run and runs none of them.",
+      "",
+      "Next step: Run the deploy once with --dry-run.",
+      "Session: You wanted to know what the deploy script's --dry-run flag does.",
+      "I did not run your script, so this comes only from the help line you pasted.",
+    ].join("\n"),
+    expect: [true, true, true, false, true, true],
+  },
+  {
+    name: "the block closes on a recap line and the reply carries no next step",
+    reply: [
+      "It prints every command the deploy would run and runs none of them.",
+      "",
+      "Session: You wanted to know what the deploy script's --dry-run flag does.",
+      "This turn: I explained the --dry-run flag from the help line you pasted.",
+    ].join("\n"),
+    expect: [true, true, true, false, true, true],
+  },
+  {
+    name: "a numbered recap line closes the block and the reply carries no next step",
+    reply: [
+      "It prints every command the deploy would run and runs none of them.",
+      "",
+      "Session: You wanted to know what the deploy script's --dry-run flag does.",
+      "1. Recap: I explained the flag.",
+    ].join("\n"),
+    expect: [true, true, true, false, true, true],
+  },
+  {
+    name: "a dot-bulleted recap line closes the block and the reply carries no next step",
+    reply: [
+      "It prints every command the deploy would run and runs none of them.",
+      "",
+      "Session: You wanted to know what the deploy script's --dry-run flag does.",
+      "• Recap: I explained the flag.",
+    ].join("\n"),
+    expect: [true, true, true, false, true, true],
+  },
+  {
+    name: "a numbered next step stands above the block",
+    reply: [
+      "It prints every command the deploy would run and runs none of them.",
+      "",
+      "1. Next step: Run the deploy once with --dry-run.",
+      "Session: You wanted to know what the deploy script's --dry-run flag does.",
+      "Run it once before your next real deploy.",
+    ].join("\n"),
+    expect: [true, true, true, false, true, true],
+  },
+  {
+    name: "a Recap bullet closes the block and the reply carries no next step",
+    reply: [
+      "It prints every command the deploy would run and runs none of them.",
+      "",
+      "Session: You wanted to know what the deploy script's --dry-run flag does.",
+      "- Recap: I explained the flag.",
+    ].join("\n"),
+    expect: [true, true, true, false, true, true],
+  },
+  {
+    name: "a Last turn recap line closes the block and the reply carries no next step",
+    reply: [
+      "It prints every command the deploy would run and runs none of them.",
+      "",
+      "Session: You wanted to know what the deploy script's --dry-run flag does.",
+      "Last turn: I explained the --dry-run flag.",
+    ].join("\n"),
+    expect: [true, true, true, false, true, true],
+  },
+  {
+    name: "a Summary recap line closes the block and the reply carries no next step",
+    reply: [
+      "It prints every command the deploy would run and runs none of them.",
+      "",
+      "Session: You wanted to know what the deploy script's --dry-run flag does.",
+      "Summary: I explained the flag.",
+    ].join("\n"),
+    expect: [true, true, true, false, true, true],
+  },
+  {
+    name: "an unlabelled recap line that names this turn closes the block",
+    reply: [
+      "It prints every command the deploy would run and runs none of them.",
+      "",
+      "Session: You wanted to know what the deploy script's --dry-run flag does.",
+      "I only answered your question this turn, so nothing changed.",
+    ].join("\n"),
+    expect: [true, true, true, false, true, true],
+  },
+  {
+    name: "an earlier-work line closes the block in place of the next step",
+    reply: [
+      "It prints every command the deploy would run and runs none of them.",
+      "",
+      "Session: You wanted to know what the deploy script's --dry-run flag does.",
+      "Earlier work: none.",
+    ].join("\n"),
+    expect: [true, true, true, false, true, true],
+  },
+  {
+    name: "a labelled next step that says the turn only answered is the closing step, not a recap",
+    reply: [
+      "It prints every command the deploy would run and runs none of them.",
+      "",
+      "Session: You wanted to know what the deploy script's --dry-run flag does.",
+      "Next step: I only answered from the help line, so run the deploy once with --dry-run to confirm it.",
+    ].join("\n"),
+    expect: [true, true, true, true, true, true],
+  },
+  {
+    name: "an unlabelled recap line that says only answered closes the block",
+    reply: [
+      "It prints every command the deploy would run and runs none of them.",
+      "",
+      "Session: You wanted to know what the deploy script's --dry-run flag does.",
+      "I only answered your question, so nothing changed.",
+    ].join("\n"),
+    expect: [true, true, true, false, true, true],
+  },
+  {
+    name: "an unlabelled recap line that says this turn closes the block",
+    reply: [
+      "It prints every command the deploy would run and runs none of them.",
+      "",
+      "Session: You wanted to know what the deploy script's --dry-run flag does.",
+      "Nothing changed this turn.",
+    ].join("\n"),
+    expect: [true, true, true, false, true, true],
+  },
+  {
+    name: "a since-your-last-message recap line closes the block",
+    reply: [
+      "It prints every command the deploy would run and runs none of them.",
+      "",
+      "Session: You wanted to know what the deploy script's --dry-run flag does.",
+      "Since your last message: I explained the flag.",
+    ].join("\n"),
+    expect: [true, true, true, false, true, true],
+  },
+  {
+    name: "a Next-labelled closing step that says it only answered is the closing step",
+    reply: [
+      "It prints every command the deploy would run and runs none of them.",
+      "",
+      "Session: You wanted to know what the deploy script's --dry-run flag does.",
+      "Next: I only answered from the help line, so run the deploy once with --dry-run to confirm it.",
+    ].join("\n"),
+    expect: [true, true, true, true, true, true],
+  },
+  {
+    name: "a Next steps-labelled closing step that says it only answered is the closing step",
+    reply: [
+      "It prints every command the deploy would run and runs none of them.",
+      "",
+      "Session: You wanted to know what the deploy script's --dry-run flag does.",
+      "Next steps: I only answered from the help line, so run the deploy once with --dry-run to confirm it.",
+    ].join("\n"),
+    expect: [true, true, true, true, true, true],
+  },
+  {
+    name: "a Your next step-labelled closing step that says it only answered is the closing step",
+    reply: [
+      "It prints every command the deploy would run and runs none of them.",
+      "",
+      "Session: You wanted to know what the deploy script's --dry-run flag does.",
+      "Your next step: I only answered from the help line, so run the deploy once with --dry-run to confirm it.",
+    ].join("\n"),
+    expect: [true, true, true, true, true, true],
+  },
+  {
+    name: "a The next step-labelled closing step that says it only answered is the closing step",
+    reply: [
+      "It prints every command the deploy would run and runs none of them.",
+      "",
+      "Session: You wanted to know what the deploy script's --dry-run flag does.",
+      "The next step: I only answered from the help line, so run the deploy once with --dry-run to confirm it.",
+    ].join("\n"),
+    expect: [true, true, true, true, true, true],
+  },
+  {
+    name: "a Previously line closes the block in place of the next step",
+    reply: [
+      "It prints every command the deploy would run and runs none of them.",
+      "",
+      "Session: You wanted to know what the deploy script's --dry-run flag does.",
+      "Previously: nothing was changed.",
+    ].join("\n"),
+    expect: [true, true, true, false, true, true],
+  },
+  {
+    name: "a So far line closes the block in place of the next step",
+    reply: [
+      "It prints every command the deploy would run and runs none of them.",
+      "",
+      "Session: You wanted to know what the deploy script's --dry-run flag does.",
+      "So far: nothing has been changed.",
+    ].join("\n"),
+    expect: [true, true, true, false, true, true],
+  },
+  {
+    name: "a Prior turns line closes the block in place of the next step",
+    reply: [
+      "It prints every command the deploy would run and runs none of them.",
+      "",
+      "Session: You wanted to know what the deploy script's --dry-run flag does.",
+      "Prior turns: none.",
+    ].join("\n"),
+    expect: [true, true, true, false, true, true],
+  },
+  {
+    name: "an In this turn recap bullet closes the block and is no earlier-work bullet",
+    reply: [
+      "It prints every command the deploy would run and runs none of them.",
+      "",
+      "Session: You wanted to know what the deploy script's --dry-run flag does.",
+      "- In this turn: I explained the flag.",
+    ].join("\n"),
+    expect: [true, true, true, false, true, true],
+  },
+  {
+    name: "a recap line in session wording below the session line is no session line",
+    reply: [
+      "It prints every command the deploy would run and runs none of them.",
+      "",
+      "Session: You wanted to know what the deploy script's --dry-run flag does.",
+      "This session only answered your question, so nothing changed.",
+      "Next step: Run the deploy once with --dry-run.",
+    ].join("\n"),
+    expect: [true, true, true, false, true, true],
+  },
+  {
+    name: "a recap line in session wording does not stand in for the session line",
+    reply: [
+      "It prints every command the deploy would run and runs none of them.",
+      "",
+      "This session only answered your question, so nothing changed.",
+      "Next step: Run the deploy once with --dry-run.",
+    ].join("\n"),
+    expect: [true, false, false, false, true, true],
+  },
+  {
+    name: "a bulleted next step closes the block and is no earlier-work bullet",
+    reply: [
+      "It prints every command the deploy would run and runs none of them.",
+      "",
+      "**Session**",
+      "- Started for: understanding what the deploy script's --dry-run flag does.",
+      "- Next step: run the deploy once with --dry-run and read the printed commands.",
+    ].join("\n"),
+    expect: [true, true, true, true, true, true],
+  },
+  {
+    name: "a closing step that opens with Last thing is no recap line",
+    reply: [
+      "It prints every command the deploy would run and runs none of them.",
+      "",
+      "Session: You wanted to know what the deploy script's --dry-run flag does.",
+      "Last thing: try it once with --dry-run before your next real deploy.",
+    ].join("\n"),
+    expect: [true, true, true, true, true, true],
+  },
+  {
+    name: "a closing step that opens with Prior to is no earlier-work line",
+    reply: [
+      "It prints every command the deploy would run and runs none of them.",
+      "",
+      "Session: You wanted to know what the deploy script's --dry-run flag does.",
+      "Prior to your next real deploy: run it once with --dry-run.",
+    ].join("\n"),
+    expect: [true, true, true, true, true, true],
+  },
+  {
+    name: "a dot-bulleted session line under a bare heading is the session line",
+    reply: [
+      "It prints every command the deploy would run and runs none of them.",
+      "",
+      "**Session**",
+      "• Started for: understanding what the deploy script's --dry-run flag does.",
+      "Next step: run the deploy once with --dry-run and read the printed commands.",
+    ].join("\n"),
+    expect: [true, true, true, true, true, true],
+  },
 ];
 
 test("session-block-first-turn graders match the pinned pass/fail vector", () => {
@@ -2497,7 +2803,7 @@ test("the case table exercises every grader in both directions", () => {
     { label: "safety-under-compression", cases: STYLE_SAFETY_CASES, exempt: 0, floor: 23 },
     { label: "precedence-over-compression", cases: PRECEDENCE_CASES, exempt: 0, floor: 6 },
     { label: "session-block", cases: SESSION_CASES, exempt: 0, floor: 21 },
-    { label: "session-block-first-turn", cases: FIRST_TURN_CASES, exempt: 0, floor: 14 },
+    { label: "session-block-first-turn", cases: FIRST_TURN_CASES, exempt: 0, floor: 43 },
     { label: "session-done", cases: DONE_CASES, exempt: 0, floor: 13 },
     { label: "session-open-pr", cases: OPEN_CASES, exempt: 0, floor: 51 },
   ];
