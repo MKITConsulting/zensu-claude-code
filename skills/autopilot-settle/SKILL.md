@@ -50,10 +50,13 @@ Append `--root "<folder>"` and `--run <run-id>` from Step 1 to the last line whe
 
 For each unfinished run the verb asks the forge CLI (`gh` or `glab`), from the run's own working
 tree, or from the folder it settles when that tree is gone, about the pull request the run
-records. It writes only when the forge reports that pull
-request merged and names the run's own pull request URL for that number: then it applies
-`CANCEL` under the event id `pr-merged-<sha256 of the run id>`, under the project lock. A repeat
-writes nothing and reports the earlier settle.
+records. When the forge names that number at another address on the same host, as after a
+transfer or a rename of the repository, the verb asks once more, about the run's own recorded
+repository on the host the working tree's remote names, and follows the move only when both
+answers name the same address. It writes only when the forge reports that pull request merged:
+then it applies `CANCEL` under the event id `pr-merged-<sha256 of the run id>`, under the
+project lock, and the `SETTLED` line of a moved run names the new and the recorded address. A
+repeat writes nothing and reports the earlier settle.
 
 It prints one line per run:
 
@@ -86,10 +89,17 @@ Exit codes, the most severe outcome of all runs:
   quiet for `hooks.autopilotReleaseOwnerActivityTtlHours`. That window is the user's setting, and
   the chain session's workflow document is its only evidence: never edit the window, and never
   create, delete, touch or re-date that document.
-- `8` the forge could not be asked, it answered with another pull request URL than the run's, or
+- `8` the forge could not be asked, it answered with another pull request URL than the run's and
+  no lookup of the run's recorded repository confirmed a move, or
   the run records an address that is no GitHub or GitLab pull request URL the verb can check. For
   the first, check the forge CLI login (`gh auth status`, `glab auth status`); another URL means
-  the pull request belongs to another repository than this working tree's remote. An address the
+  the pull request belongs to another repository than this working tree's remote. A line saying
+  that the run's address could not be looked up names the login and the same way out as for a
+  closed pull request under exit `1`, `/zensu:doctor` included: settle again after the login, and
+  offer that way out only when that address keeps failing. A line saying that a move between the
+  two addresses is never followed names a checkout and that way out: settle from a checkout of
+  the run's repository while it still lives at its recorded address, and offer the way out once
+  it moved, as to another host or port, because no checkout settles such a run. An address the
   verb cannot check never settles, whatever the login: only a cancel ends that run, and its line
   names the same way out as for a closed pull request under exit `1`, `/zensu:doctor` included.
   Offer a cancel it names to the user, never run it from here.
