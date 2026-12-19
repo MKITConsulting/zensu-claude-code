@@ -8,6 +8,13 @@ and this plugin adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-19
+
+### Added
+
+- **autopilot**: Settle a durable run whose pull request is merged (#721)
+- **session-hub**: Report what a session waits for to the Session Hub (#716)
+
 ## [1.3.0] - 2026-12-08
 
 ### Added
