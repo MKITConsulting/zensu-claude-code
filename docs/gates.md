@@ -94,18 +94,27 @@ To keep Claude on the Bash tool anyway, set `CLAUDE_CODE_USE_POWERSHELL_TOOL=0`;
 The main thread may run the AI-work capture commands without a workflow window,
 also during direct implementation: `ai-work bind` records the product the person
 confirmed, `ai-work start` and `ai-work submit` report an agreed goal and result,
+`ai-work report` sends the progress facts a session states about a piece of work,
 and `ai-work recover` inspects, archives or restores the local capture receipts of
 the capture key its `--session` names. They remain classified as mutations and are
 denied to subagents; this narrow exception does not admit other commands chained
-after them. `recover` sends no request, but its `--archive` form moves the active
-receipt that capture reports from into the archive and its `--restore` form copies an
-archived receipt back into an empty active slot, and the gate classifies the verb, not
-its flags, so its inspection is denied to a subagent as well. It reaches no backend,
-so a localhost backend reading never lifts that deny. The gate does not compare the
-`--session` key with the session's own capture key: the plugin supplies that key,
-and only the rule in `docs/ai-work-capture.md` keeps a call to it. Personal OAuth
-and the separate capture API enforce the reporting account of every capture command
-that reaches the backend. There is no CLI acceptance/revocation command.
+after them. `ai-work context`, `ai-work get` and `ai-work status`, which reads the
+status the server derives for a piece of work, are reads and pass for every principal.
+`report` sends its request to the backend the call names, so a localhost backend
+reading lifts a subagent's deny, as it does for `start` and `submit`. Its queue of unsent
+facts is bound to the API host, so such a call never hands a fact to the real backend, but
+with an explicit work id it discards the facts that work still has queued for another
+host. `recover` sends
+no request, but its `--archive` form moves the active receipt that capture reports
+from into the archive and its `--restore` form copies an archived receipt back into an
+empty active slot, and the gate classifies the verb, not its flags, so its inspection
+is denied to a subagent as well. It reaches no backend, so a localhost backend reading
+never lifts that deny. The gate does not compare the `--session` key of `report` or
+`recover` with the session's own capture key, and the CLI checks only the key's shape:
+the plugin supplies that key, and only the rules in `docs/ai-work-capture.md` keep a
+`recover` or `report` call to it. Personal OAuth and the separate capture API enforce
+the reporting account of every capture command that reaches the backend. There is no
+CLI acceptance/revocation command.
 
 The `zensu` CLI is **read-free, write-gated**. Any state-mutating command (creating or
 updating features, security classifications, tiers, journeys and their steps, revisions, mocks,
@@ -237,7 +246,7 @@ flowchart TD
     C -->|"yes (escape hatch)"| ALLOW
     C -->|"no"| T{"zensu auth token?"}
     T -->|"yes (every principal, every window)"| DENY
-    T -->|"no — state mutation"| K{"AI-work capture command?<br/>ai-work bind / start / submit / recover"}
+    T -->|"no — state mutation"| K{"AI-work capture command?<br/>ai-work bind / start / submit / report / recover"}
     K -->|"yes (main thread only)"| ALLOW
     K -->|"no"| E{"Inside an active main-thread skill workflow?<br/>workflowActive = true<br/>AND tool in workflowTools (per-skill scope),<br/>never a decision, a work-order verb or a CI upload"}
     E -->|"yes"| ALLOW
