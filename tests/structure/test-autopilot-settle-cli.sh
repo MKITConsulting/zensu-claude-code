@@ -57,11 +57,26 @@ case "${1:-} ${2:-}" in
       printf 'gh stub: could not reach the forge\n' >&2
       exit 1
     fi
-    number=""
-    for argument in "$@"; do number="$argument"; done
-    url="${FAKE_GH_URL:-https://github.com/acme/repo/pull/$number}"
+    number="" repo="" previous=""
+    for argument in "$@"; do
+      [ "$previous" = -R ] && repo="$argument"
+      number="$argument"
+      previous="$argument"
+    done
+    if [ -n "$repo" ]; then
+      if [ "${FAKE_GH_REPO_FAIL:-0}" = 1 ]; then
+        printf 'gh stub: could not reach the forge for %s\n' "$repo" >&2
+        exit 1
+      fi
+      url="${FAKE_GH_REPO_ANSWER:-https://$repo/pull/$number}"
+      number="${FAKE_GH_REPO_NUMBER:-$number}"
+      state="${FAKE_GH_REPO_STATE:-${FAKE_GH_STATE:-MERGED}}"
+    else
+      url="${FAKE_GH_URL:-https://github.com/acme/repo/pull/$number}"
+      state="${FAKE_GH_STATE:-MERGED}"
+    fi
     printf '{"number":%s,"url":"%s","state":"%s","headRefName":"feature","baseRefName":"main"}\n' \
-      "$number" "$url" "${FAKE_GH_STATE:-MERGED}"
+      "$number" "$url" "$state"
     exit 0
     ;;
 esac
@@ -76,8 +91,22 @@ case "${1:-} ${2:-}" in
   "mr view")
     number=""
     for argument in "$@"; do number="$argument"; done
-    printf '{"iid":%s,"web_url":"https://gitlab.com/acme/repo/-/merge_requests/%s","state":"%s","target_branch":"main","source_branch":"feature"}\n' \
-      "$number" "$number" "${FAKE_GLAB_STATE:-merged}"
+    url="${FAKE_GLAB_URL:-https://gitlab.com/acme/repo/-/merge_requests/$number}"
+    printf '{"iid":%s,"web_url":"%s","state":"%s","target_branch":"main","source_branch":"feature"}\n' \
+      "$number" "$url" "${FAKE_GLAB_STATE:-merged}"
+    exit 0
+    ;;
+  "api projects/"*)
+    if [ "${FAKE_GLAB_PROJECT_FAIL:-0}" = 1 ]; then
+      printf 'glab stub: could not reach the forge\n' >&2
+      exit 1
+    fi
+    target="${2#projects/}"
+    number="${target##*/}"
+    project="$(printf '%s' "${target%%/merge_requests/*}" | sed 's|%2F|/|g')"
+    url="${FAKE_GLAB_PROJECT_ANSWER:-https://gitlab.com/$project/-/merge_requests/$number}"
+    printf '{"iid":%s,"web_url":"%s","state":"%s","target_branch":"main","source_branch":"feature"}\n' \
+      "$number" "$url" "${FAKE_GLAB_STATE:-merged}"
     exit 0
     ;;
 esac
@@ -263,12 +292,14 @@ new_project() {
 
 if ! { ( build_templates ) && ( build_gitlab_template ) \
   && ( build_owned_template review-t11 https://github.com/acme/repo.git https://github.com/acme/repo/pull/712 "$T11_OWNER_KEY" ) \
-  && ( build_owned_template review-unchecked https://bitbucket.org/acme/repo.git https://bitbucket.org/acme/repo/pull-requests/712 "$T12_OWNER_KEY" ); } \
+  && ( build_owned_template review-unchecked https://bitbucket.org/acme/repo.git https://bitbucket.org/acme/repo/pull-requests/712 "$T12_OWNER_KEY" ) \
+  && ( build_owned_template review-ghe https://ghe.example.com/acme/repo.git https://ghe.example.com/acme/repo/pull/712 "$OWNER_KEY" ) \
+  && ( build_owned_template review-deep https://github.com/acme/team/repo.git https://github.com/acme/team/repo/pull/712 "$OWNER_KEY" ); } \
   >/dev/null 2>"$TMP/template.err"; then
   check "T0 the template runs could not be built through the state library ($(tail -n 3 "$TMP/template.err" | tr '\n' ' '))" FAIL
   finish; exit 1
 fi
-for kind in nopr review fixing review-gitlab review-t11 review-unchecked; do
+for kind in nopr review fixing review-gitlab review-t11 review-unchecked review-ghe review-deep; do
   if [ ! -s "$TEMPLATES/$kind.json" ]; then
     check "T0 template $kind is missing" FAIL
     finish; exit 1
@@ -279,8 +310,10 @@ if json_ok "$TEMPLATES/nopr.json" "value.stage === 'AWAIT_TDD' && value.evidence
   && json_ok "$TEMPLATES/fixing.json" "value.stage === 'TDD_RUNNING' && value.evidence.pr.number === 712 && value.tdd.sessionId === '$OWNER_KEY'" \
   && json_ok "$TEMPLATES/review-gitlab.json" "value.stage === 'TEAM_REVIEW' && value.evidence.pr.number === 712 && value.evidence.pr.url === 'https://gitlab.com/acme/repo/-/merge_requests/712'" \
   && json_ok "$TEMPLATES/review-t11.json" "value.stage === 'TEAM_REVIEW' && value.evidence.pr.number === 712 && value.ownerSessionId === '$T11_OWNER_KEY'" \
-  && json_ok "$TEMPLATES/review-unchecked.json" "value.stage === 'TEAM_REVIEW' && value.evidence.pr.number === 712 && value.evidence.pr.url === 'https://bitbucket.org/acme/repo/pull-requests/712' && value.ownerSessionId === '$T12_OWNER_KEY'"; then
-  check "T0 the template runs reach AWAIT_TDD without a pull request, TEAM_REVIEW on GitHub, on GitLab and at an address no forge check reads, and TDD_RUNNING through the state library" PASS
+  && json_ok "$TEMPLATES/review-unchecked.json" "value.stage === 'TEAM_REVIEW' && value.evidence.pr.number === 712 && value.evidence.pr.url === 'https://bitbucket.org/acme/repo/pull-requests/712' && value.ownerSessionId === '$T12_OWNER_KEY'" \
+  && json_ok "$TEMPLATES/review-ghe.json" "value.stage === 'TEAM_REVIEW' && value.evidence.pr.number === 712 && value.evidence.pr.url === 'https://ghe.example.com/acme/repo/pull/712'" \
+  && json_ok "$TEMPLATES/review-deep.json" "value.stage === 'TEAM_REVIEW' && value.evidence.pr.number === 712 && value.evidence.pr.url === 'https://github.com/acme/team/repo/pull/712'"; then
+  check "T0 the template runs reach AWAIT_TDD without a pull request, TEAM_REVIEW on GitHub, on a GitHub Enterprise host, at a deep GitHub path, on GitLab and at an address no forge check reads, and TDD_RUNNING through the state library" PASS
 else
   check "T0 template run stages" FAIL
   finish; exit 1
@@ -326,17 +359,23 @@ T2_CLOSED="$(FAKE_GH_STATE=CLOSED run_verb "$P2" settle_actor_t2 --autopilot-set
 T2_CLOSED_RC=$?
 T2_FAIL="$(FAKE_GH_FAIL=1 run_verb "$P2" settle_actor_t2 --autopilot-settle 2>/dev/null)"
 T2_FAIL_RC=$?
+CALLS_T2_OTHER="$(gh_calls)"
 T2_OTHER="$(FAKE_GH_URL=https://github.com/acme/fork/pull/712 run_verb "$P2" settle_actor_t2 --autopilot-settle 2>/dev/null)"
 T2_OTHER_RC=$?
+T2_OTHER_CALLS="$(tail -n "+$((CALLS_T2_OTHER + 1))" "$FAKE_GH_LOG")"
+T2_OTHER_EXPECTED_CALLS="pr view --json number,url,state,headRefName,baseRefName -- 712
+pr view -R github.com/acme/repo --json number,url,state,headRefName,baseRefName -- 712"
+T2_OTHER_LINE="NOT SETTLED $RUN — the forge answers for https://github.com/acme/fork/pull/712 as pull request #712 of this working tree, not for the run's https://github.com/acme/repo/pull/712; settle it from a checkout of that repository."
 if [ "$T2_OPEN_RC" -eq 1 ] && [ "$T2_CLOSED_RC" -eq 1 ] && [ "$T2_FAIL_RC" -eq 8 ] && [ "$T2_OTHER_RC" -eq 8 ] \
   && printf '%s\n' "$T2_OPEN" | grep -qF "NOT SETTLED $RUN — pull request #712 is still open" \
   && printf '%s\n' "$T2_CLOSED" | grep -qF 'was closed without a merge; /zensu:autopilot-release cancels the run' \
   && printf '%s\n' "$T2_FAIL" | grep -qF 'the forge could not be asked about pull request #712' \
-  && printf '%s\n' "$T2_OTHER" | grep -qF 'https://github.com/acme/fork/pull/712' \
+  && [ "$T2_OTHER" = "$T2_OTHER_LINE" ] \
+  && [ "$T2_OTHER_CALLS" = "$T2_OTHER_EXPECTED_CALLS" ] \
   && [ "$(digest "$RUN2_FILE")" = "$BEFORE_T2" ]; then
-  check "T2 an open or closed pull request, a failed lookup and a foreign answer leave the record byte-identical" PASS
+  check "T2 an open or closed pull request, a failed lookup and a foreign answer leave the record byte-identical, and the foreign answer is asked about the run's own repository once before it is refused" PASS
 else
-  check "T2 unmerged outcomes (rc=$T2_OPEN_RC/$T2_CLOSED_RC/$T2_FAIL_RC/$T2_OTHER_RC)" FAIL
+  check "T2 unmerged outcomes (rc=$T2_OPEN_RC/$T2_CLOSED_RC/$T2_FAIL_RC/$T2_OTHER_RC other=$T2_OTHER calls=$T2_OTHER_CALLS)" FAIL
 fi
 
 P2B="$(new_project "$TMP/no-pr")" && stamp_run nopr "$P2B" \
@@ -887,6 +926,375 @@ else
   check "T12 unchecked address (rc=$T12_FOREIGN_RC/$T12_UNPOINTED_RC/$T12_OWN_ROOT_RC/$T12_UNKNOWN_RC out=$T12_FOREIGN / $T12_UNPOINTED / $T12_OWN_ROOT / $T12_UNKNOWN)" FAIL
 fi
 
+calls_since() { tail -n "+$(($1 + 1))" "$FAKE_GH_LOG"; }
+T13_RECORDED_URL=https://github.com/acme/repo/pull/712
+T13_MOVED_URL=https://github.com/acme-moved/repo/pull/712
+T13_NUMBER_CALL='pr view --json number,url,state,headRefName,baseRefName -- 712'
+T13_REPO_CALL='pr view -R github.com/acme/repo --json number,url,state,headRefName,baseRefName -- 712'
+T13_BOTH_CALLS="$T13_NUMBER_CALL
+$T13_REPO_CALL"
+T13_MOVED_LINE="SETTLED $RUN — pull request #712 is merged; the forge now names it $T13_MOVED_URL instead of the recorded $T13_RECORDED_URL; the run is now CANCELLED and holds no working tree."
+T13_UNCONFIRMED_LINE="NOT SETTLED $RUN — the forge answers for $T13_MOVED_URL as pull request #712 of this working tree, but the run's $T13_RECORDED_URL could not be looked up to confirm it is the same pull request; check the login of the forge CLI and run the settle again, and if that address keeps failing, /zensu:autopilot-release cancels the run."
+T13_UNMOVED_LINE="SETTLED $RUN — pull request #712 is merged; the run is now CANCELLED and holds no working tree."
+t13_foreign_line() {
+  printf '%s' "NOT SETTLED $RUN — the forge answers for $1 as pull request #712 of this working tree, not for the run's ${2:-$T13_RECORDED_URL}; settle it from a checkout of that repository."
+}
+t13_unfollowed_line() {
+  printf '%s' "NOT SETTLED $RUN — the forge answers for $1 as pull request #712 of this working tree, not for the run's ${2:-$T13_RECORDED_URL}, and a move between these two addresses is never followed; settle it from a checkout of that repository, or, if the repository moved, ${3:-/zensu:autopilot-release cancels the run.}"
+}
+t13_unconfirmed_line() {
+  printf '%s' "NOT SETTLED $RUN — the forge answers for ${2:-$T13_MOVED_URL} as pull request #712 of this working tree, but the run's ${3:-$T13_RECORDED_URL} could not be looked up to confirm it is the same pull request; check the login of the forge CLI and run the settle again, and if that address keeps failing, $1"
+}
+
+P13="$(new_project "$TMP/t13-moved")" && stamp_run review "$P13" \
+  || { check "T13 fixture could not be stamped" FAIL; finish; exit 1; }
+RUN13_FILE="$P13/.zensu/state/$RUN_FILE_NAME"
+CALLS_T13="$(gh_calls)"
+T13_OUT="$(FAKE_GH_STATE=MERGED FAKE_GH_URL="$T13_MOVED_URL" FAKE_GH_REPO_ANSWER="$T13_MOVED_URL" \
+  run_verb "$P13" settle_actor_t13 --autopilot-settle 2>"$TMP/t13.err")"
+T13_RC=$?
+T13_CALLS="$(calls_since "$CALLS_T13")"
+P13P="$(new_project "$TMP/t13-second-case")" && stamp_run review "$P13P" \
+  || { check "T13 letter-case fixture could not be stamped" FAIL; finish; exit 1; }
+CALLS_T13P="$(gh_calls)"
+T13P_OUT="$(FAKE_GH_STATE=MERGED FAKE_GH_URL="$T13_MOVED_URL" FAKE_GH_REPO_ANSWER=https://GitHub.com/ACME-Moved/Repo/pull/712 \
+  run_verb "$P13P" settle_actor_t13p --autopilot-settle 2>>"$TMP/t13.err")"
+T13P_RC=$?
+T13P_CALLS="$(calls_since "$CALLS_T13P")"
+if [ "$T13_RC" -eq 0 ] && [ "$T13_OUT" = "$T13_MOVED_LINE" ] && [ "$T13_CALLS" = "$T13_BOTH_CALLS" ] \
+  && json_ok "$RUN13_FILE" "value.stage === 'CANCELLED' && value.events[value.events.length - 1].eventId === '$RUN_EVENT' && value.events[value.events.length - 1].eventType === 'CANCEL' && Object.keys(value.events[value.events.length - 1].payload).length === 0 && value.events[value.events.length - 1].fromStage === 'TEAM_REVIEW' && value.evidence.pr.url === '$T13_RECORDED_URL'" \
+  && [ "$T13P_RC" -eq 0 ] && [ "$T13P_OUT" = "$T13_MOVED_LINE" ] && [ "$T13P_CALLS" = "$T13_BOTH_CALLS" ] \
+  && json_ok "$P13P/.zensu/state/$RUN_FILE_NAME" "value.stage === 'CANCELLED' && value.events[value.events.length - 1].eventId === '$RUN_EVENT'"; then
+  check "T13 a run recorded at an old owner of the working tree's repository settles when the forge names the recorded repository's pull request at the working tree's address: the number lookup, then one lookup of the recorded repository on the pinned host, the moved line, and the recorded address kept, also when the second answer differs from the first only in letter case" PASS
+else
+  check "T13 moved repository (rc=$T13_RC/$T13P_RC out=$T13_OUT / $T13P_OUT calls=$(printf '%s' "$T13_CALLS / $T13P_CALLS" | tr '\n' '|') err=$(cat "$TMP/t13.err"))" FAIL
+fi
+
+P13N="$(new_project "$TMP/t13-refused")" && stamp_run review "$P13N" \
+  || { check "T13b fixture could not be stamped" FAIL; finish; exit 1; }
+RUN13N_FILE="$P13N/.zensu/state/$RUN_FILE_NAME"
+BEFORE_T13N="$(digest "$RUN13N_FILE")"
+T13B_LINE="$(t13_foreign_line "$T13_MOVED_URL")"
+CALLS_T13B="$(gh_calls)"
+T13B_OTHER="$(FAKE_GH_URL="$T13_MOVED_URL" FAKE_GH_REPO_ANSWER=https://github.com/acme-other/repo/pull/712 \
+  run_verb "$P13N" settle_actor_t13n --autopilot-settle 2>/dev/null)"
+T13B_OTHER_RC=$?
+T13B_OTHER_CALLS="$(calls_since "$CALLS_T13B")"
+CALLS_T13B="$(gh_calls)"
+T13B_SELF="$(FAKE_GH_URL="$T13_MOVED_URL" run_verb "$P13N" settle_actor_t13n --autopilot-settle 2>/dev/null)"
+T13B_SELF_RC=$?
+T13B_SELF_CALLS="$(calls_since "$CALLS_T13B")"
+if [ "$T13B_OTHER_RC" -eq 8 ] && [ "$T13B_SELF_RC" -eq 8 ] \
+  && [ "$T13B_OTHER" = "$T13B_LINE" ] && [ "$T13B_SELF" = "$T13B_LINE" ] \
+  && [ "$T13B_OTHER_CALLS" = "$T13_BOTH_CALLS" ] && [ "$T13B_SELF_CALLS" = "$T13_BOTH_CALLS" ] \
+  && [ "$(digest "$RUN13N_FILE")" = "$BEFORE_T13N" ]; then
+  check "T13b a second answer that names another repository, or the recorded address itself, leaves the run as it is with the foreign line after the two lookups" PASS
+else
+  check "T13b second answer at another address (rc=$T13B_OTHER_RC/$T13B_SELF_RC out=$T13B_OTHER / $T13B_SELF calls=$(printf '%s' "$T13B_OTHER_CALLS / $T13B_SELF_CALLS" | tr '\n' '|'))" FAIL
+fi
+
+CALLS_T13C="$(gh_calls)"
+T13C_FAIL="$(FAKE_GH_URL="$T13_MOVED_URL" FAKE_GH_REPO_FAIL=1 run_verb "$P13N" settle_actor_t13n --autopilot-settle 2>/dev/null)"
+T13C_FAIL_RC=$?
+T13C_FAIL_CALLS="$(calls_since "$CALLS_T13C")"
+CALLS_T13C="$(gh_calls)"
+T13C_NUMBER="$(FAKE_GH_URL="$T13_MOVED_URL" FAKE_GH_REPO_ANSWER="$T13_MOVED_URL" FAKE_GH_REPO_NUMBER=713 \
+  run_verb "$P13N" settle_actor_t13n --autopilot-settle 2>/dev/null)"
+T13C_NUMBER_RC=$?
+T13C_NUMBER_CALLS="$(calls_since "$CALLS_T13C")"
+if [ "$T13C_FAIL_RC" -eq 8 ] && [ "$T13C_NUMBER_RC" -eq 8 ] \
+  && [ "$T13C_FAIL" = "$T13_UNCONFIRMED_LINE" ] && [ "$T13C_NUMBER" = "$T13_UNCONFIRMED_LINE" ] \
+  && [ "$T13C_FAIL_CALLS" = "$T13_BOTH_CALLS" ] && [ "$T13C_NUMBER_CALLS" = "$T13_BOTH_CALLS" ] \
+  && [ "$(digest "$RUN13N_FILE")" = "$BEFORE_T13N" ]; then
+  check "T13c a lookup of the recorded repository that fails or answers another number leaves the run as it is with its own line, which names the forge login and the cancel" PASS
+else
+  check "T13c unconfirmed second lookup (rc=$T13C_FAIL_RC/$T13C_NUMBER_RC out=$T13C_FAIL / $T13C_NUMBER calls=$(printf '%s' "$T13C_FAIL_CALLS / $T13C_NUMBER_CALLS" | tr '\n' '|'))" FAIL
+fi
+
+T13Q_ELSEWHERE=https://ghe.example.com/acme-moved/repo/pull/712
+t13q_unconfirmed() { FAKE_GH_URL="$T13_MOVED_URL" FAKE_GH_REPO_FAIL=1 run_verb "$P11" "$T11_OWNER_RAW" --autopilot-settle 2>/dev/null; }
+t13q_unfollowed() { FAKE_GH_URL="$T13Q_ELSEWHERE" run_verb "$P11" "$T11_OWNER_RAW" --autopilot-settle 2>/dev/null; }
+remove_pointer "$P11" "$T11_OWNER_KEY" && rm -f "$P11/.zensu/state/autopilot-active.json" \
+  || { check "T13q owner pointers could not be removed" FAIL; finish; exit 1; }
+T13Q_UNPOINTED="$(t13q_unconfirmed)"
+T13Q_UNPOINTED_RC=$?
+CALLS_T13Q="$(gh_calls)"
+T13Q_UNPOINTED_UNFOLLOWED="$(t13q_unfollowed)"
+T13Q_UNPOINTED_UNFOLLOWED_RC=$?
+T13Q_UNPOINTED_UNFOLLOWED_CALLS="$(calls_since "$CALLS_T13Q")"
+plant_pointer "$P11" "$T11_OWNER_KEY" || { check "T13q owner pointer could not be planted" FAIL; finish; exit 1; }
+T13Q_OWN="$(t13q_unconfirmed)"
+T13Q_OWN_RC=$?
+CALLS_T13Q="$(gh_calls)"
+T13Q_OWN_UNFOLLOWED="$(t13q_unfollowed)"
+T13Q_OWN_UNFOLLOWED_RC=$?
+T13Q_OWN_UNFOLLOWED_CALLS="$(calls_since "$CALLS_T13Q")"
+plant_pointer "$P11" "$T11_OWNER_KEY" 'not json' \
+  || { check "T13q broken owner pointer could not be planted" FAIL; finish; exit 1; }
+T13Q_UNKNOWN="$(t13q_unconfirmed)"
+T13Q_UNKNOWN_RC=$?
+CALLS_T13Q="$(gh_calls)"
+T13Q_UNKNOWN_UNFOLLOWED="$(t13q_unfollowed)"
+T13Q_UNKNOWN_UNFOLLOWED_RC=$?
+T13Q_UNKNOWN_UNFOLLOWED_CALLS="$(calls_since "$CALLS_T13Q")"
+T13Q_ROOT_UNCONFIRMED="$(FAKE_GH_URL="$T13_MOVED_URL" FAKE_GH_REPO_FAIL=1 \
+  run_verb "$S11" settle_actor_t11 --autopilot-settle --root "$P11" 2>/dev/null)"
+T13Q_ROOT_UNCONFIRMED_RC=$?
+CALLS_T13Q="$(gh_calls)"
+T13Q_ROOT_UNFOLLOWED="$(FAKE_GH_URL="$T13Q_ELSEWHERE" run_verb "$S11" settle_actor_t11 --autopilot-settle --root "$P11" 2>/dev/null)"
+T13Q_ROOT_UNFOLLOWED_RC=$?
+T13Q_ROOT_UNFOLLOWED_CALLS="$(calls_since "$CALLS_T13Q")"
+if [ "$T13Q_UNPOINTED_RC" -eq 8 ] && [ "$T13Q_OWN_RC" -eq 8 ] && [ "$T13Q_UNKNOWN_RC" -eq 8 ] \
+  && [ "$T13Q_UNPOINTED" = "$(t13_unconfirmed_line "$T11_UNPOINTED_HINT")" ] \
+  && [ "$T13Q_OWN" = "$(t13_unconfirmed_line "$T11_OWN_HINT")" ] \
+  && [ "$T13Q_UNKNOWN" = "$(t13_unconfirmed_line "$T11_UNKNOWN_HINT")" ] \
+  && [ "$T13Q_UNPOINTED_UNFOLLOWED_RC" -eq 8 ] && [ "$T13Q_OWN_UNFOLLOWED_RC" -eq 8 ] && [ "$T13Q_UNKNOWN_UNFOLLOWED_RC" -eq 8 ] \
+  && [ "$T13Q_UNPOINTED_UNFOLLOWED" = "$(t13_unfollowed_line "$T13Q_ELSEWHERE" "" "$T11_UNPOINTED_HINT")" ] \
+  && [ "$T13Q_OWN_UNFOLLOWED" = "$(t13_unfollowed_line "$T13Q_ELSEWHERE" "" "$T11_OWN_HINT")" ] \
+  && [ "$T13Q_UNKNOWN_UNFOLLOWED" = "$(t13_unfollowed_line "$T13Q_ELSEWHERE" "" "$T11_UNKNOWN_HINT")" ] \
+  && [ "$T13Q_UNPOINTED_UNFOLLOWED_CALLS" = "$T13_NUMBER_CALL" ] && [ "$T13Q_OWN_UNFOLLOWED_CALLS" = "$T13_NUMBER_CALL" ] \
+  && [ "$T13Q_UNKNOWN_UNFOLLOWED_CALLS" = "$T13_NUMBER_CALL" ] \
+  && [ "$T13Q_ROOT_UNCONFIRMED_RC" -eq 8 ] && [ "$T13Q_ROOT_UNCONFIRMED" = "$(t13_unconfirmed_line "$T11_FOREIGN_HINT")" ] \
+  && [ "$T13Q_ROOT_UNFOLLOWED_RC" -eq 8 ] \
+  && [ "$T13Q_ROOT_UNFOLLOWED" = "$(t13_unfollowed_line "$T13Q_ELSEWHERE" "" "$T11_FOREIGN_HINT")" ] \
+  && [ "$T13Q_ROOT_UNFOLLOWED_CALLS" = "$T13_NUMBER_CALL" ] \
+  && [ "$(digest "$RUN11_FILE")" = "$BEFORE_T11" ]; then
+  check "T13q for the run's own session the unconfirmed line and the line of a move the verb does not follow name the cancel its owner pointer allows: the adoption first without a pointer, its own CANCEL once the pointer designates the run, and only /zensu:doctor for a pointer that cannot be read, each not-followed line after one forge call; another session under --root gets the release with the folder on both lines" PASS
+else
+  check "T13q owner and --root arms of the unconfirmed and the not-followed line (rc=$T13Q_UNPOINTED_RC/$T13Q_OWN_RC/$T13Q_UNKNOWN_RC/$T13Q_UNPOINTED_UNFOLLOWED_RC/$T13Q_OWN_UNFOLLOWED_RC/$T13Q_UNKNOWN_UNFOLLOWED_RC/$T13Q_ROOT_UNCONFIRMED_RC/$T13Q_ROOT_UNFOLLOWED_RC out=$T13Q_UNPOINTED / $T13Q_OWN / $T13Q_UNKNOWN / $T13Q_UNPOINTED_UNFOLLOWED / $T13Q_OWN_UNFOLLOWED / $T13Q_UNKNOWN_UNFOLLOWED / $T13Q_ROOT_UNCONFIRMED / $T13Q_ROOT_UNFOLLOWED)" FAIL
+fi
+
+P13E="$(new_project "$TMP/t13-ghe-recorded")" && stamp_run review-ghe "$P13E" \
+  || { check "T13d fixture with a GitHub Enterprise address could not be stamped" FAIL; finish; exit 1; }
+P13D="$(new_project "$TMP/t13-deep")" && stamp_run review-deep "$P13D" \
+  || { check "T13d fixture with a deep address could not be stamped" FAIL; finish; exit 1; }
+BEFORE_T13E="$(digest "$P13E/.zensu/state/$RUN_FILE_NAME")"
+BEFORE_T13D="$(digest "$P13D/.zensu/state/$RUN_FILE_NAME")"
+T13D_OK=true
+T13D_REPORT=""
+while IFS='|' read -r t13d_project t13d_actor t13d_answer t13d_recorded; do
+  [ -n "$t13d_project" ] || continue
+  t13d_calls="$(gh_calls)"
+  t13d_out="$(FAKE_GH_URL="$t13d_answer" FAKE_GH_REPO_ANSWER="$t13d_answer" \
+    run_verb "$t13d_project" "$t13d_actor" --autopilot-settle 2>/dev/null </dev/null)"
+  t13d_rc=$?
+  t13d_seen="$(calls_since "$t13d_calls")"
+  if [ "$t13d_rc" -ne 8 ] || [ "$t13d_out" != "$(t13_unfollowed_line "$t13d_answer" "$t13d_recorded")" ] \
+    || [ "$t13d_seen" != "$T13_NUMBER_CALL" ]; then
+    T13D_OK=false
+    T13D_REPORT="$T13D_REPORT [$t13d_answer for $t13d_recorded: rc=$t13d_rc out=$t13d_out calls=$(printf '%s' "$t13d_seen" | tr '\n' '|')]"
+  fi
+done <<T13D
+$P13N|settle_actor_t13n|https://ghe.example.com/acme-moved/repo/pull/712|$T13_RECORDED_URL
+$P13N|settle_actor_t13n|https://github.com:8443/acme-moved/repo/pull/712|$T13_RECORDED_URL
+$P13N|settle_actor_t13n|http://github.com/acme-moved/repo/pull/712|$T13_RECORDED_URL
+$P13N|settle_actor_t13n|https://github.com/acme-moved/repo/pull/713|$T13_RECORDED_URL
+$P13N|settle_actor_t13n|https://github.com/acme-moved/re%70o/pull/712|$T13_RECORDED_URL
+$P13E|settle_actor_t13e|$T13_RECORDED_URL|https://ghe.example.com/acme/repo/pull/712
+$P13D|settle_actor_t13d|$T13_RECORDED_URL|https://github.com/acme/team/repo/pull/712
+T13D
+if [ "$T13D_OK" = true ] && [ "$(digest "$RUN13N_FILE")" = "$BEFORE_T13N" ] \
+  && [ "$(digest "$P13E/.zensu/state/$RUN_FILE_NAME")" = "$BEFORE_T13E" ] \
+  && [ "$(digest "$P13D/.zensu/state/$RUN_FILE_NAME")" = "$BEFORE_T13D" ]; then
+  check "T13d an answer on another host or port, over http, outside the address shape or at another number, and a recorded address on another host or at a path that names no repository, make no second lookup and print the line that a move between the two addresses is never followed, which names the checkout and the cancel" PASS
+else
+  check "T13d no second lookup ($T13D_REPORT)" FAIL
+fi
+
+CALLS_T13F="$(gh_calls)"
+T13F_OUT="$(FAKE_GH_STATE=OPEN FAKE_GH_REPO_STATE=MERGED FAKE_GH_URL="$T13_MOVED_URL" FAKE_GH_REPO_ANSWER="$T13_MOVED_URL" \
+  run_verb "$P13N" settle_actor_t13n --autopilot-settle 2>/dev/null)"
+T13F_RC=$?
+T13F_CALLS="$(calls_since "$CALLS_T13F")"
+CALLS_T13G="$(gh_calls)"
+T13G_OUT="$(FAKE_GH_STATE=CLOSED FAKE_GH_REPO_STATE=MERGED FAKE_GH_URL="$T13_MOVED_URL" FAKE_GH_REPO_ANSWER="$T13_MOVED_URL" \
+  run_verb "$P13N" settle_actor_t13n --autopilot-settle 2>/dev/null)"
+T13G_RC=$?
+T13G_CALLS="$(calls_since "$CALLS_T13G")"
+P13T="$(new_project "$TMP/t13-states")" && stamp_run review "$P13T" \
+  || { check "T13f fixture for a second answer in another state could not be stamped" FAIL; finish; exit 1; }
+CALLS_T13T="$(gh_calls)"
+T13T_OUT="$(FAKE_GH_STATE=MERGED FAKE_GH_REPO_STATE=OPEN FAKE_GH_URL="$T13_MOVED_URL" FAKE_GH_REPO_ANSWER="$T13_MOVED_URL" \
+  run_verb "$P13T" settle_actor_t13t --autopilot-settle 2>/dev/null)"
+T13T_RC=$?
+T13T_CALLS="$(calls_since "$CALLS_T13T")"
+if [ "$T13F_RC" -eq 1 ] && [ "$T13F_OUT" = "NOT SETTLED $RUN — pull request #712 is still open; the run is left as it is." ] \
+  && [ "$T13G_RC" -eq 1 ] \
+  && [ "$T13G_OUT" = "NOT SETTLED $RUN — pull request #712 was closed without a merge; /zensu:autopilot-release cancels the run." ] \
+  && [ "$T13F_CALLS" = "$T13_BOTH_CALLS" ] && [ "$T13G_CALLS" = "$T13_BOTH_CALLS" ] \
+  && [ "$(digest "$RUN13N_FILE")" = "$BEFORE_T13N" ] \
+  && [ "$T13T_RC" -eq 0 ] && [ "$T13T_OUT" = "$T13_MOVED_LINE" ] && [ "$T13T_CALLS" = "$T13_BOTH_CALLS" ] \
+  && json_ok "$P13T/.zensu/state/$RUN_FILE_NAME" "value.stage === 'CANCELLED' && value.events[value.events.length - 1].eventId === '$RUN_EVENT'"; then
+  check "T13f after a confirmed move the working tree's answer decides, whatever state the second answer reports: an open pull request prints the open line and a closed one the closed line with its cancel, each exit 1 with the record left as it is while the second answer says merged, and a merged one settles while the second answer says open" PASS
+else
+  check "T13f state after a confirmed move (rc=$T13F_RC/$T13G_RC/$T13T_RC out=$T13F_OUT / $T13G_OUT / $T13T_OUT)" FAIL
+fi
+
+P13H="$(new_project "$TMP/t13-gone")" && stamp_run review "$P13H" \
+  && set_workspace "$P13H/.zensu/state/$RUN_FILE_NAME" "$P13H/removed-tree" \
+  || { check "T13h fixture could not be stamped" FAIL; finish; exit 1; }
+: > "$TMP/t13h-pwd.log"
+CALLS_T13H="$(gh_calls)"
+T13H_OUT="$(FAKE_GH_STATE=MERGED FAKE_GH_URL="$T13_MOVED_URL" FAKE_GH_REPO_ANSWER="$T13_MOVED_URL" \
+  FAKE_GH_PWD_LOG="$TMP/t13h-pwd.log" run_verb "$P13H" settle_actor_t13h --autopilot-settle 2>"$TMP/t13h.err")"
+T13H_RC=$?
+T13H_CALLS="$(calls_since "$CALLS_T13H")"
+P13U="$(new_project "$TMP/t13-nested")" && stamp_run review "$P13U" \
+  && git -C "$P13U" worktree add -q "$P13U/nested-tree" -b t13-nested >/dev/null 2>&1 \
+  || { check "T13h fixture with a nested worktree could not be built" FAIL; finish; exit 1; }
+N13U="$(cd "$P13U/nested-tree" && pwd -P)" && set_workspace "$P13U/.zensu/state/$RUN_FILE_NAME" "$N13U" \
+  || { check "T13h nested worktree could not be recorded" FAIL; finish; exit 1; }
+: > "$TMP/t13u-pwd.log"
+CALLS_T13U="$(gh_calls)"
+T13U_OUT="$(FAKE_GH_STATE=MERGED FAKE_GH_URL="$T13_MOVED_URL" FAKE_GH_REPO_ANSWER="$T13_MOVED_URL" \
+  FAKE_GH_PWD_LOG="$TMP/t13u-pwd.log" run_verb "$P13U" settle_actor_t13u --autopilot-settle 2>>"$TMP/t13h.err")"
+T13U_RC=$?
+T13U_CALLS="$(calls_since "$CALLS_T13U")"
+if [ "$T13H_RC" -eq 0 ] && [ "$T13H_OUT" = "$T13_MOVED_LINE" ] && [ "$T13H_CALLS" = "$T13_BOTH_CALLS" ] \
+  && [ "$(cat "$TMP/t13h-pwd.log")" = "$P13H
+$P13H" ] \
+  && json_ok "$P13H/.zensu/state/$RUN_FILE_NAME" "value.stage === 'CANCELLED' && value.events[value.events.length - 1].eventId === '$RUN_EVENT'" \
+  && [ "$T13U_RC" -eq 0 ] && [ "$T13U_OUT" = "$T13_MOVED_LINE" ] && [ "$T13U_CALLS" = "$T13_BOTH_CALLS" ] \
+  && [ "$(cat "$TMP/t13u-pwd.log")" = "$N13U
+$N13U" ] \
+  && json_ok "$P13U/.zensu/state/$RUN_FILE_NAME" "value.stage === 'CANCELLED' && value.events[value.events.length - 1].eventId === '$RUN_EVENT'"; then
+  check "T13h a moved run asks both lookups from its own working tree while that tree exists, here a worktree nested in the project, and from the settle root once it is gone, and settles either way" PASS
+else
+  check "T13h lookup directory of a moved run (rc=$T13H_RC/$T13U_RC out=$T13H_OUT / $T13U_OUT pwd=$(cat "$TMP/t13h-pwd.log" "$TMP/t13u-pwd.log" | tr '\n' '|') err=$(cat "$TMP/t13h.err"))" FAIL
+fi
+
+P13R="$(new_project "$TMP/t13-lease-fault")" && stamp_run review "$P13R" \
+  || { check "T13r fixture could not be stamped" FAIL; finish; exit 1; }
+T13R_OUT="$(export FAKE_GH_URL="$T13_MOVED_URL" FAKE_GH_REPO_ANSWER="$T13_MOVED_URL"; \
+  settle_with_fault "$P13R" landed 2>"$TMP/t13r.err")"
+T13R_RC=$?
+if [ "$T13R_RC" -eq 0 ] && [ "$T13R_OUT" = "$T13_MOVED_LINE" ] \
+  && grep -qF "the settle of $RUN landed, then the project lease reported a fault (exit 1)" "$TMP/t13r.err" \
+  && json_ok "$P13R/.zensu/state/$RUN_FILE_NAME" "value.stage === 'CANCELLED' && value.events[value.events.length - 1].eventId === '$RUN_EVENT'"; then
+  check "T13r a moved run whose settle landed before the project lease reported a fault still prints the moved line, with the fault on stderr" PASS
+else
+  check "T13r moved line after a lease fault (rc=$T13R_RC out=$T13R_OUT err=$(cat "$TMP/t13r.err"))" FAIL
+fi
+
+P13J="$(new_project "$TMP/t13-unmoved")" && stamp_run review "$P13J" \
+  || { check "T13j fixture could not be stamped" FAIL; finish; exit 1; }
+P13L="$(new_project "$TMP/t13-letter-case")" && stamp_run review "$P13L" \
+  || { check "T13j letter-case fixture could not be stamped" FAIL; finish; exit 1; }
+CALLS_T13J="$(gh_calls)"
+T13J_OUT="$(FAKE_GH_STATE=MERGED run_verb "$P13J" settle_actor_t13j --autopilot-settle 2>/dev/null)"
+T13J_RC=$?
+T13J_CALLS="$(calls_since "$CALLS_T13J")"
+CALLS_T13L="$(gh_calls)"
+T13L_OUT="$(FAKE_GH_STATE=MERGED FAKE_GH_URL=https://GitHub.com/ACME/Repo/pull/712 \
+  run_verb "$P13L" settle_actor_t13l --autopilot-settle 2>/dev/null)"
+T13L_RC=$?
+T13L_CALLS="$(calls_since "$CALLS_T13L")"
+if [ "$T13J_RC" -eq 0 ] && [ "$T13J_OUT" = "$T13_UNMOVED_LINE" ] && [ "$T13J_CALLS" = "$T13_NUMBER_CALL" ] \
+  && [ "$T13L_RC" -eq 0 ] && [ "$T13L_OUT" = "$T13_UNMOVED_LINE" ] && [ "$T13L_CALLS" = "$T13_NUMBER_CALL" ]; then
+  check "T13j a run the forge names at its recorded address, in any letter case, settles with the unchanged line after one lookup" PASS
+else
+  check "T13j unmoved settle (rc=$T13J_RC/$T13L_RC out=$T13J_OUT / $T13L_OUT calls=$(printf '%s' "$T13J_CALLS / $T13L_CALLS" | tr '\n' '|'))" FAIL
+fi
+
+P13K="$(new_project "$TMP/t13-gitlab" https://gitlab.com/acme/repo.git)" && stamp_run review-gitlab "$P13K" \
+  || { check "T13k fixture could not be stamped" FAIL; finish; exit 1; }
+RUN13K_FILE="$P13K/.zensu/state/$RUN_FILE_NAME"
+BEFORE_T13K="$(digest "$RUN13K_FILE")"
+T13K_RECORDED=https://gitlab.com/acme/repo/-/merge_requests/712
+T13K_MOVED=https://gitlab.com/acme-moved/repo/-/merge_requests/712
+T13K_OTHER_HOST=https://gitlab.example.com/acme-moved/repo/-/merge_requests/712
+T13K_NUMBER_CALL='glab mr view --output json -- 712'
+CALLS_T13K="$(gh_calls)"
+T13K_HOST_OUT="$(FAKE_GLAB_URL="$T13K_OTHER_HOST" FAKE_GLAB_PROJECT_ANSWER="$T13K_OTHER_HOST" \
+  run_verb "$P13K" settle_actor_t13k --autopilot-settle 2>/dev/null)"
+T13K_HOST_RC=$?
+T13K_HOST_CALLS="$(calls_since "$CALLS_T13K")"
+AFTER_T13K_HOST="$(digest "$RUN13K_FILE")"
+T13K_BOTH_CALLS="$T13K_NUMBER_CALL
+glab api projects/acme%2Frepo/merge_requests/712"
+CALLS_T13K="$(gh_calls)"
+T13K_FAIL_OUT="$(FAKE_GLAB_URL="$T13K_MOVED" FAKE_GLAB_PROJECT_FAIL=1 \
+  run_verb "$P13K" settle_actor_t13k --autopilot-settle 2>/dev/null)"
+T13K_FAIL_RC=$?
+T13K_FAIL_CALLS="$(calls_since "$CALLS_T13K")"
+CALLS_T13K="$(gh_calls)"
+T13K_FOREIGN_OUT="$(FAKE_GLAB_URL="$T13K_MOVED" FAKE_GLAB_PROJECT_ANSWER=https://gitlab.com/acme-other/repo/-/merge_requests/712 \
+  run_verb "$P13K" settle_actor_t13k --autopilot-settle 2>/dev/null)"
+T13K_FOREIGN_RC=$?
+T13K_FOREIGN_CALLS="$(calls_since "$CALLS_T13K")"
+AFTER_T13K_REFUSALS="$(digest "$RUN13K_FILE")"
+CALLS_T13K="$(gh_calls)"
+T13K_OUT="$(FAKE_GLAB_URL="$T13K_MOVED" FAKE_GLAB_PROJECT_ANSWER="$T13K_MOVED" \
+  run_verb "$P13K" settle_actor_t13k --autopilot-settle 2>"$TMP/t13k.err")"
+T13K_RC=$?
+T13K_CALLS="$(calls_since "$CALLS_T13K")"
+if [ "$T13K_HOST_RC" -eq 8 ] && [ "$T13K_HOST_OUT" = "$(t13_unfollowed_line "$T13K_OTHER_HOST" "$T13K_RECORDED")" ] \
+  && [ "$T13K_HOST_CALLS" = "$T13K_NUMBER_CALL" ] && [ "$AFTER_T13K_HOST" = "$BEFORE_T13K" ] \
+  && [ "$T13K_FAIL_RC" -eq 8 ] \
+  && [ "$T13K_FAIL_OUT" = "$(t13_unconfirmed_line '/zensu:autopilot-release cancels the run.' "$T13K_MOVED" "$T13K_RECORDED")" ] \
+  && [ "$T13K_FAIL_CALLS" = "$T13K_BOTH_CALLS" ] \
+  && [ "$T13K_FOREIGN_RC" -eq 8 ] && [ "$T13K_FOREIGN_OUT" = "$(t13_foreign_line "$T13K_MOVED" "$T13K_RECORDED")" ] \
+  && [ "$T13K_FOREIGN_CALLS" = "$T13K_BOTH_CALLS" ] && [ "$AFTER_T13K_REFUSALS" = "$BEFORE_T13K" ] \
+  && [ "$T13K_RC" -eq 0 ] \
+  && [ "$T13K_OUT" = "SETTLED $RUN — pull request #712 is merged; the forge now names it $T13K_MOVED instead of the recorded $T13K_RECORDED; the run is now CANCELLED and holds no working tree." ] \
+  && [ "$T13K_CALLS" = "$T13K_NUMBER_CALL
+glab api projects/acme%2Frepo/merge_requests/712" ] \
+  && json_ok "$RUN13K_FILE" "value.stage === 'CANCELLED' && value.events[value.events.length - 1].eventId === '$RUN_EVENT' && value.evidence.pr.url === '$T13K_RECORDED'"; then
+  check "T13k a GitLab merge request recorded at an old project path settles through the project API of the encoded old path, an answer on another host makes no second lookup, and a project lookup that fails or names another address leaves the run as it is with the unconfirmed or the foreign line" PASS
+else
+  check "T13k GitLab moved project (rc=$T13K_HOST_RC/$T13K_FAIL_RC/$T13K_FOREIGN_RC/$T13K_RC out=$T13K_HOST_OUT / $T13K_FAIL_OUT / $T13K_FOREIGN_OUT / $T13K_OUT calls=$(printf '%s' "$T13K_HOST_CALLS / $T13K_FAIL_CALLS / $T13K_FOREIGN_CALLS / $T13K_CALLS" | tr '\n' '|') err=$(cat "$TMP/t13k.err"))" FAIL
+fi
+
+T13M_OK=true
+T13M_REPORT=""
+while IFS='|' read -r t13m_provider t13m_recorded t13m_answer t13m_expected; do
+  [ -n "$t13m_provider" ] || continue
+  t13m_out="$(source "$SETTLE_LIB" && _zensu_settle_alias_repo "$t13m_provider" 712 "$t13m_recorded" "$t13m_answer" 2>/dev/null </dev/null)"
+  t13m_rc=$?
+  t13m_valid=-
+  case "$t13m_provider" in (github) t13m_validator=_zensu_vcs_is_gh_repoid ;; (*) t13m_validator=_zensu_vcs_is_gl_repoid ;; esac
+  if [ "$t13m_expected" = - ]; then
+    { [ "$t13m_rc" -ne 0 ] && [ -z "$t13m_out" ]; } && continue
+  elif [ "$t13m_rc" -eq 0 ] && [ "$t13m_out" = "$t13m_expected" ]; then
+    ( source "$PLUGIN_DIR/hooks/lib/zensu-vcs.sh" && "$t13m_validator" "$t13m_out" ) </dev/null >/dev/null 2>&1 && continue
+    t13m_valid="refused by $t13m_validator"
+  fi
+  T13M_OK=false
+  T13M_REPORT="$T13M_REPORT [$t13m_recorded -> $t13m_answer: rc=$t13m_rc out=$t13m_out validator=$t13m_valid]"
+done <<'T13M'
+github|https://github.com/acme.io/my-repo_1/pull/712|https://github.com/acme-moved/repo/pull/712|acme.io/my-repo_1
+gitlab|https://gitlab.com/grp.x/sub-y/repo_z/-/merge_requests/712|https://gitlab.com/acme-moved/repo/-/merge_requests/712|grp.x%2Fsub-y%2Frepo_z
+gitlab|https://gitlab.com/repo/-/merge_requests/712|https://gitlab.com/acme-moved/repo/-/merge_requests/712|-
+gitlab|https://gitlab.com/42/merge_requests/712|https://gitlab.com/acme-moved/repo/-/merge_requests/712|-
+github|https://github.com/acme/repo/pull/712|https://github.com/acme-moved/repo/pull/712|acme/repo
+github|https://GitHub.com/acme/repo/pull/712|https://github.com/acme-moved/repo/pull/712|acme/repo
+github|https://github.com/acme/team/repo/pull/712|https://github.com/acme-moved/repo/pull/712|-
+github|https://github.com/acme/repo/pull/712|https://ghe.example.com/acme-moved/repo/pull/712|-
+github|https://github.com/acme/repo/pull/712|https://github.com:8443/acme-moved/repo/pull/712|-
+github|https://github.com/acme/repo/pull/712|http://github.com/acme-moved/repo/pull/712|-
+github|http://github.com/acme/repo/pull/712|https://github.com/acme-moved/repo/pull/712|-
+github|https://github.com/acme/repo/pull/712|https://github.com/acme-moved/repo/pull/713|-
+github|https://github.com/acme/repo/pull/712|https://github.com/acme-moved/re%70o/pull/712|-
+github|https://github.com/acme/re%70o/pull/712|https://github.com/acme-moved/repo/pull/712|-
+github|https://github.com/acme/../pull/712|https://github.com/acme-moved/repo/pull/712|-
+github|https://github.com//repo/pull/712|https://github.com/acme-moved/repo/pull/712|-
+github|https://github.com/pull/712|https://github.com/acme-moved/repo/pull/712|-
+github|https://github.com/acme/repo/pull/712|https://github.com/acme-moved/repo/merge_requests/712|-
+gitlab|https://gitlab.com/acme/repo/-/merge_requests/712|https://gitlab.com/acme-moved/repo/-/merge_requests/712|acme%2Frepo
+gitlab|https://gitlab.com/grp/sub/repo/-/merge_requests/712|https://gitlab.com/grp/sub/repo-moved/-/merge_requests/712|grp%2Fsub%2Frepo
+gitlab|https://gitlab.com/acme/repo/merge_requests/712|https://gitlab.com/acme-moved/repo/-/merge_requests/712|acme%2Frepo
+gitlab|https://gitlab.com/acme/-/repo/-/merge_requests/712|https://gitlab.com/acme-moved/repo/-/merge_requests/712|-
+gitlab|https://gitlab.com/acme/re..po/-/merge_requests/712|https://gitlab.com/acme-moved/repo/-/merge_requests/712|-
+gitlab|https://gitlab.com/acme/./repo/-/merge_requests/712|https://gitlab.com/acme-moved/repo/-/merge_requests/712|-
+gitlab|https://gitlab.com/acme/repo/-/merge_requests/712|https://gitlab.example.com/acme-moved/repo/-/merge_requests/712|-
+gitlab|https://gitlab.com/acme/repo/-/merge_requests/712|https://gitlab.com/acme-moved/repo/pull/712|-
+T13M
+if [ "$T13M_OK" = true ]; then
+  check "T13m the repo id of the second lookup comes only from an https address on the answer's host and port whose project path has no empty, dot, dot-dot or dash segment: exactly owner/name on GitHub, the %2F-encoded path of at least two segments on GitLab, and every derived id passes the driver's own repo-id validator" PASS
+else
+  check "T13m repo id screen ($T13M_REPORT)" FAIL
+fi
+
 SETTLE_SKILL="$PLUGIN_DIR/skills/autopilot-settle/SKILL.md"
 T7_OK=true
 [ -f "$SETTLE_SKILL" ] || T7_OK=false
@@ -908,6 +1316,12 @@ for t7_needle in \
   '`/zensu:doctor`, which reports the pointer as unreadable from a session anchored in the run' \
   'the cause, for a `--root` folder only when it runs in a session in that folder, because it scans' \
   'the run records an address that is no GitHub or GitLab pull request URL the verb can check.' \
+  'records. When the forge names that number at another address on the same host, as after a' \
+  'answers name the same address. It writes only when the forge reports that pull request merged:' \
+  'project lock, and the `SETTLED` line of a moved run names the new and the recorded address. A' \
+  'closed pull request under exit `1`, `/zensu:doctor` included: settle again after the login, and' \
+  'two addresses is never followed names a checkout and that way out: settle from a checkout of' \
+  'it moved, as to another host or port, because no checkout settles such a run. An address the' \
   'verb cannot check never settles, whatever the login: only a cancel ends that run, and its line' \
   'names the same way out as for a closed pull request under exit `1`, `/zensu:doctor` included.' \
   'Say a run ended only when its line reads `SETTLED`.'; do
@@ -918,7 +1332,7 @@ for t7_code in 0 1 2 3 6 7 8; do
 done
 grep -qF '"./skills/autopilot-settle"' "$PLUGIN_DIR/.claude-plugin/plugin.json" || T7_OK=false
 if [ "$T7_OK" = true ]; then
-  check "T7 /zensu:autopilot-settle asks no question, runs the verb for the project root, a named folder or a run id, names every outcome line and exit code, names both cancels for a closed or unchecked pull request and the doctor for an owner pointer that cannot be read, and says where the doctor runs for a --root folder" PASS
+  check "T7 /zensu:autopilot-settle asks no question, runs the verb for the project root, a named folder or a run id, follows a repository move only on the remote's host, names every outcome line and exit code, names both cancels for a closed or unchecked pull request, an unconfirmed lookup and a move it does not follow, and the doctor for an owner pointer that cannot be read, and says where the doctor runs for a --root folder" PASS
 else
   check "T7 the settle skill text, its exit codes or its plugin registration is missing a pinned part" FAIL
 fi

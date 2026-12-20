@@ -125,9 +125,11 @@ _zensu_settle_event_id() {
 }
 
 _zensu_settle_lookup() {
-  local provider="$1" number="$2" dir="$3" answer
+  local provider="$1" number="$2" dir="$3" repo_id="${4:-}" answer
+  local -a selector=("$number")
+  [ -z "$repo_id" ] || selector=(--repo-id "$repo_id" "$number")
   answer="$(cd -- "$dir" 2>/dev/null \
-    && bash "${CLAUDE_PLUGIN_ROOT}/hooks/lib/zensu-vcs.sh" --locate-pr --provider "$provider" "$number" </dev/null)" \
+    && bash "${CLAUDE_PLUGIN_ROOT}/hooks/lib/zensu-vcs.sh" --locate-pr --provider "$provider" "${selector[@]}" </dev/null)" \
     || return 1
   printf '%s' "$answer" | NUMBER="$number" node -e '
     let text = "";
@@ -147,6 +149,47 @@ _zensu_settle_lower() {
   printf '%s' "$1" | LC_ALL=C tr '[:upper:]' '[:lower:]'
 }
 
+_zensu_settle_alias_repo() {
+  local provider="$1" number="$2" recorded="$3" answer="$4" recorded_rest answer_rest recorded_path answer_path project
+  case "$recorded" in (https://*/*) ;; (*) return 1 ;; esac
+  case "$answer" in (https://*/*) ;; (*) return 1 ;; esac
+  recorded_rest="${recorded#https://}"
+  answer_rest="${answer#https://}"
+  [ "$(_zensu_settle_lower "${recorded_rest%%/*}")" = "$(_zensu_settle_lower "${answer_rest%%/*}")" ] || return 1
+  recorded_path="${recorded_rest#*/}"
+  answer_path="${answer_rest#*/}"
+  case "$answer_path" in (''|*[!A-Za-z0-9._/-]*) return 1 ;; esac
+  case "$provider" in
+    (github)
+      case "$answer_path" in (*/pull/"$number") ;; (*) return 1 ;; esac
+      project="${recorded_path%/pull/"$number"}"
+      ;;
+    (gitlab)
+      case "$answer_path" in (*/merge_requests/"$number") ;; (*) return 1 ;; esac
+      case "$recorded_path" in
+        (*/-/merge_requests/"$number") project="${recorded_path%/-/merge_requests/"$number"}" ;;
+        (*) project="${recorded_path%/merge_requests/"$number"}" ;;
+      esac
+      ;;
+    (*) return 1 ;;
+  esac
+  [ -n "$project" ] && [ "$project" != "$recorded_path" ] || return 1
+  case "$project" in (*[!A-Za-z0-9._/-]*) return 1 ;; esac
+  case "/$project/" in (*//*|*/./*|*/../*) return 1 ;; esac
+  case "$provider" in
+    (github)
+      case "$project" in (*/*/*) return 1 ;; (*/*) ;; (*) return 1 ;; esac
+      printf '%s' "$project"
+      ;;
+    (gitlab)
+      case "$project" in (*/*) ;; (*) return 1 ;; esac
+      case "/$project/" in (*/-/*) return 1 ;; esac
+      case "$project" in (*..*) return 1 ;; esac
+      printf '%s' "${project//\//%2F}"
+      ;;
+  esac
+}
+
 _zensu_settle_landed() {
   local run_id="$1" listing
   listing="$(_zensu_settle_in_root autopilot_settle_candidates "$_ZENSU_SETTLE_ROOT" 2>/dev/null)" || return 1
@@ -158,7 +201,7 @@ _zensu_settle_one() {
   local session="$1" run_id="$2" stage="$3" number="$4" provider="$5" url="$6" shown="$7" workspace="$8"
   local owner="$9" pointer="${10}"
   local probe probe_text answer forge_url state event err_file message worker_line lease_line rc release_hint tab
-  local owned anchored
+  local owned anchored moved repo_id second
   tab="$(printf '\t')"
   if [ "$owner" = "$session" ]; then
     owned="its run record names this session as its owner"
@@ -208,10 +251,34 @@ _zensu_settle_one() {
   fi
   forge_url="${answer%%"$tab"*}"
   state="${answer#*"$tab"}"
+  moved=false
   if [ "$(_zensu_settle_lower "$forge_url")" != "$(_zensu_settle_lower "$url")" ]; then
-    printf 'NOT SETTLED %s — the forge answers for %s as pull request #%s of this working tree, not for the run'"'"'s %s; settle it from a checkout of that repository.\n' "$run_id" "$forge_url" "$number" "$url"
-    _zensu_settle_note 8
-    return 0
+    moved=unfollowed
+    if repo_id="$(_zensu_settle_alias_repo "$provider" "$number" "$url" "$forge_url")"; then
+      moved=foreign
+      if second="$(_zensu_settle_lookup "$provider" "$number" "$probe" "$repo_id")" && [ -n "$second" ]; then
+        [ "$(_zensu_settle_lower "${second%%"$tab"*}")" != "$(_zensu_settle_lower "$forge_url")" ] || moved=true
+      else
+        moved=unconfirmed
+      fi
+    fi
+    case "$moved" in
+      (unconfirmed)
+        printf 'NOT SETTLED %s — the forge answers for %s as pull request #%s of this working tree, but the run'"'"'s %s could not be looked up to confirm it is the same pull request; check the login of the forge CLI and run the settle again, and if that address keeps failing, %s.\n' "$run_id" "$forge_url" "$number" "$url" "$release_hint"
+        _zensu_settle_note 8
+        return 0
+        ;;
+      (unfollowed)
+        printf 'NOT SETTLED %s — the forge answers for %s as pull request #%s of this working tree, not for the run'"'"'s %s, and a move between these two addresses is never followed; settle it from a checkout of that repository, or, if the repository moved, %s.\n' "$run_id" "$forge_url" "$number" "$url" "$release_hint"
+        _zensu_settle_note 8
+        return 0
+        ;;
+      (foreign)
+        printf 'NOT SETTLED %s — the forge answers for %s as pull request #%s of this working tree, not for the run'"'"'s %s; settle it from a checkout of that repository.\n' "$run_id" "$forge_url" "$number" "$url"
+        _zensu_settle_note 8
+        return 0
+        ;;
+    esac
   fi
   case "$state" in
     OPEN)
@@ -261,7 +328,11 @@ _zensu_settle_one() {
     rc=0
   fi
   if [ "$rc" -eq 0 ]; then
-    printf 'SETTLED %s — pull request #%s is merged; the run is now CANCELLED and holds no working tree.\n' "$run_id" "$number"
+    if [ "$moved" = true ]; then
+      printf 'SETTLED %s — pull request #%s is merged; the forge now names it %s instead of the recorded %s; the run is now CANCELLED and holds no working tree.\n' "$run_id" "$number" "$forge_url" "$url"
+    else
+      printf 'SETTLED %s — pull request #%s is merged; the run is now CANCELLED and holds no working tree.\n' "$run_id" "$number"
+    fi
     return 0
   fi
   if [ "$rc" -eq 1 ]; then

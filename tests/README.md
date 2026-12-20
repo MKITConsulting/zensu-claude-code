@@ -251,8 +251,11 @@ drives every verb that reaches glab (`--post-review`, `--fetch-threads`, `--reso
 `--review-summary`, `--pr-diff`, `--open-pr` and `--edit-pr-body`), and asserts what GitLab stored
 through its API. A second merge request, opened through `--open-pr`, starts with resolvable
 discussions only (`GL64`-`GL68`); its approval then adds a system note that `--fetch-threads` has to
-pass over (`GL71`, `GL72`), and `--edit-pr-body` rewrites its description (`GL73`, `GL74`). The
-summary line reads `N PASS / M FAIL / K XFAIL`.
+pass over (`GL71`, `GL72`), and `--edit-pr-body` rewrites its description (`GL73`, `GL74`). Last,
+the project is renamed (`GL75`), and `--locate-pr` must answer the first merge request at its new
+address when it is asked about the old path, through `--repo-id` (`GL76`) and through the checkout
+whose remote still names the old path (`GL77`); `GL53b` asks the `--repo-id` lookup before the
+rename. The summary line reads `N PASS / M FAIL / K XFAIL`.
 
 - **Known bugs are XFAIL, strictly.** `xeq` takes the fixed result and the result the reported
   driver bug produces. The bug's result counts as `XFAIL`, the fixed result prints `XPASS` and

@@ -33,15 +33,17 @@ namespace, beside `release-`.
 **The forge decides, never the caller.** For each unfinished run the CLI derives the provider from
 the recorded address (`/pull/N` GitHub, `/merge_requests/N` GitLab, `settleTarget`), runs
 `zensu-vcs.sh --locate-pr --provider <p> <n>` outside the project lock, and accepts the answer only
-when the URL it reports equals the recorded one, compared without letter case, and carries no
-whitespace, control character or backtick. The lookup runs from the run's working tree, or from the
+when the URL it reports equals the recorded one, compared without letter case, or a lookup of the
+recorded repository confirms a move (next paragraph), and only when it carries no whitespace,
+control character or backtick. The lookup runs from the run's working tree, or from the
 settle root when that tree is gone: a run's recorded tree lies at, below or around its project root,
 so the root is mostly a checkout of the same repository, and the URL comparison refuses an answer
 about any other one. Under the lock the worker re-reads the record and refuses unless the run is still
 nonterminal and records the same number and URL. Only `MERGED` settles. `OPEN` changes nothing;
 a run that records no pull request and a lookup that fails or answers another URL change nothing,
 each with its own line. `CLOSED` changes nothing and names the cancel that ends the run, and so
-does a recorded address no forge check reads. For a run whose record names the caller as its owner
+do a recorded address no forge check reads, a move the verb does not follow and a second lookup
+that fails (next paragraph). For a run whose record names the caller as its owner
 that is its own `CANCEL` through `--autopilot-event --event CANCEL` once the user asks for it,
 while its owner pointer designates the run, because the release verb refuses the owner with exit 4
 exactly then; without such a pointer the event path refuses with exit 4 and the release verb would
@@ -54,6 +56,44 @@ folder when `--root` names another worktree. The `settle-candidates` listing car
 its tenth field and the owner pointer's state as its eleventh, `designated`, `unknown` or `-`, read
 with `guardedRead` so one damaged pointer never fails the listing; the ladder copies
 `activePointerFileFor`, the owner-keyed pointer first and the legacy one only when it is absent.
+
+**A repository that moved on its forge is followed once, on the host of the working tree's remote
+(`_zensu_settle_alias_repo`).** After a transfer or a rename the forge answers the working tree's
+lookup with the new canonical address, which never equals the recorded one, so such a run used to
+answer exit 8 from every checkout, for good. Measured on 2026-12-19 on three real runs. When the
+two addresses differ, the CLI asks once more, from the same directory, through
+`zensu-vcs.sh --locate-pr --provider <p> --repo-id <recorded repo id> <n>`. It asks only when both
+addresses start with `https://`, their authorities (host and port) are equal without letter case,
+the first answer's path uses `[A-Za-z0-9._/-]` alone and ends in `/pull/<n>` or
+`/merge_requests/<n>`, and the recorded address yields a repo id: on GitHub its path is exactly
+`<owner>/<name>/pull/<n>`, on GitLab the project path before `/-/merge_requests/<n>` or
+`/merge_requests/<n>` has at least two segments, no empty, `.`, `..` or `-` segment and no `..`
+anywhere, and every `/` is encoded as `%2F`; a one-segment path names no project, and a numeric
+one would reach the API as a project id. Otherwise no second call is made, and the exit-8 line says
+that a move between the two addresses is never followed and names both ways out: a checkout of the
+run's repository, for a pull request whose repository still lives at its recorded address, and
+the run's cancel, for a repository that moved where the verb does not follow it. The recorded
+address never chooses the host of the second lookup: on GitHub the driver pins it from the working
+tree's remote, as for every GitHub op, and on GitLab it passes no host flag, as the number lookup
+passes none, so glab resolves the host in the same directory. The address lives in a
+session-writable directory, so it must never choose the host the forge CLI contacts or the
+credentials it sends there; the record does choose that directory, through its `workspaceRoot`
+(known gaps). The move is accepted only when the second
+answer passes the lookup's own screen (the recorded number, a URL without whitespace, C0, DEL, C1
+or backtick, a state of `OPEN`, `MERGED` or `CLOSED`) and its URL equals the first answer's,
+compared without letter case. The first answer's state then decides exactly as for a run that did
+not move, and a moved run's `SETTLED` line names both addresses. A second answer at another URL, a
+fork or the recorded address itself, prints the foreign exit-8 line, which names a checkout of the
+run's repository alone, because that repository answers at an address of its own. A second lookup
+that fails or answers another number prints its own exit-8 line, which names the forge login and
+the run's cancel, because a logged-out CLI and a deleted old repository look the same from here. The
+worker's re-check under the lock still compares the recorded number and the recorded URL, which a
+move leaves as they are. Measured on 2026-12-19 with gh 2.101.0:
+`gh pr view -R github.com/<old owner>/<repo> --json number,url,state,headRefName,baseRefName -- <n>`
+answered the new address, the same number, `MERGED` and both refs, also from a directory outside
+every checkout. For GitLab, `GL75` to `GL77` of the live tier rename a project and assert that its
+old path answers with the merge request's new address, through `--repo-id` and through a checkout
+whose remote still names the old path.
 
 **No confirmation, one wait.** Closing a run whose pull request is merged loses nothing, so the
 verb takes no `--confirm` and no owner-activity window. The one exception is a run whose pending
@@ -80,6 +120,8 @@ subshell with `ZENSU_PROJECT_ROOT`, `ZENSU_SESSION_KEY` and `ZENSU_SESSION_CONTE
 root.
 
 **Output.** One line per run: `SETTLED`, `NOT SETTLED` with the reason, or `NOTHING TO SETTLE`.
+The `SETTLED` line of a run that did not move is byte for byte the line it was before moves were
+followed; a moved run's line adds the forge's address and the recorded one.
 The exit status is the most severe outcome, ranked 2, 5, 4, 8, 7, 3, 1, 0 (`_zensu_settle_rank`);
 `skills/autopilot-settle/SKILL.md` names each code. A listing that fails, an unsafe state
 directory or a record the inventory refuses, exits 2 with one stderr line that names
@@ -167,7 +209,11 @@ mode with its display and owner fields and the `settle` mode, their `path_indexe
 entries, `autopilot_settle_run`, `_autopilot_settle_critical`, `autopilot_settle_candidates`,
 `autopilot_run_id_ok`, `autopilot_shell_path`, the reservation in `autopilot_apply_event`,
 `holderSettleWhen`, `holderSettleLead` and the `settleWhen`, `settleLead` and `operatorSettle` texts
-in `hooks/lib/zensu-autopilot-state.sh`; the CLI in `hooks/lib/zensu-autopilot-settle.sh`; the
+in `hooks/lib/zensu-autopilot-state.sh`; the CLI in `hooks/lib/zensu-autopilot-settle.sh`, whose
+`_zensu_settle_alias_repo` derives the repo id through a hand copy, stricter in every arm, of the
+driver's `_zensu_vcs_is_gh_repoid` and `_zensu_vcs_is_gl_repoid`, which `T13m` runs every derived
+id through; `--locate-pr --repo-id` in
+`hooks/lib/zensu-vcs.sh`, with its row and its bullet in `docs/vcs-driver-spec.md`; the
 `--autopilot-settle` arm and the reservation of `--autopilot-event` in `hooks/lib/zensu-log.sh`,
 whose added lines move the line citations of `docs/multi-repo-chains-spec.md` and
 `docs/multi-repo-chains-overview.html` (`test-multi-repo-doc-citations.sh`); the skill, its
@@ -202,8 +248,21 @@ each of the two builds its run for an owner session of its own, because a test s
 project root and the shared owner is bound by `T4`; `T7` and `T7b` for the
 settle skill, its two cancels, the doctor for an owner pointer that cannot be read, the doctor's
 folder for exit 2 under `--root` and its exit-8 row, and the settle step of the adopt and release
-skills.
-Elsewhere: `D18` in `test-autopilot-durable-skill.sh` for the Autopilot's own settle on `MERGED`,
+skills. `T2` also requires a foreign answer to be asked about the recorded repository once and
+still refused, and the `T13` family pins the move: `T13` a move on GitHub, also with a second
+answer in another letter case, `T13b` a second answer at another address or at the recorded one,
+`T13c` a second lookup that fails or answers another number, `T13d` each screen that makes no
+second call and the line it prints, `T13q` the owner arms of both lines and both lines for another
+session through `--root`, `T13f` an open and a closed
+pull request after a move and a second answer in another state, `T13h` the directory of both
+lookups, the run's own tree and, once it is gone, the settle root, `T13r` the moved line after a
+lease fault that followed the write, `T13j` the unchanged line of a run that did not move, in any
+letter case, `T13k` a renamed GitLab project against the `glab` stub, with a project lookup that
+fails or names another address, and `T13m` the repo-id derivation on its own, each derived id
+checked by the driver's validator.
+Elsewhere: `A3c` to `A5e`, `G9` to `G16b`, `HP2b`, `HP13c` and `HP13d` in `test-vcs-pr-ops.sh` for
+`--locate-pr --repo-id`; `GL53b` and `GL75` to `GL77` in
+`tests/integration/gitlab/test-vcs-gitlab-live.sh`; `D18` in `test-autopilot-durable-skill.sh` for the Autopilot's own settle on `MERGED`,
 its head-mismatch block, the `git cat-file` proof before both commit directions of §3 and before
 the commit list of §6, the fallback bases of both sections (the remote-tracking base of §3 and the
 recorded head of §6, each after the proof's line), the `--diff-refs` head of §6 and the two cancels
@@ -233,6 +292,30 @@ the settle case of `autopilot-runs-v1.test.js` and the route needles of `PC17` a
   lists a pushed commit whose remote-tracking branch this checkout lacks, such as one pruned after
   a squash merge.
 - A forge CLI that is logged out, rate-limited or offline answers exit 8 and changes nothing.
+- A repository moved to another host or another port is not followed, because the authorities must
+  match: its run answers exit 8 from every checkout, with the line that names the run's cancel, and
+  only that cancel ends it.
+- After a transfer another repository may take the old owner and name. The second lookup then asks
+  that repository, whose pull request of that number, if it has one, sits at the recorded address
+  and never at the first answer's, so this working tree refuses the run with the foreign line,
+  which names a checkout of the recorded repository. A checkout of the repository that took the
+  name answers the recorded address itself and settles the run on that repository's pull request
+  of the same number, as such a checkout did before moves were followed; the worst outcome is the
+  `CANCEL` the first gap names.
+- The lookups run from the record's `workspaceRoot` while that directory exists, and its remote
+  picks the host both lookups contact, as it picked the host of the one lookup before moves were
+  followed. The record lives in a session-writable directory, so a planted record can point both
+  lookups at another checkout on this machine. A GitHub host other than `github.com` and `GH_HOST`
+  then gets no environment token, because the driver clears them for it, only what a `gh` login
+  for that host holds; what glab sends to such a host is unmeasured.
+- A GitLab instance served under a relative URL root (`https://<host>/<root>/…`) records that root
+  as part of the project path, so the derived repo id names no project and the second lookup fails:
+  exit 8, and a cancel ends the run.
+- A moved run costs one more authenticated forge read per settle, and only when the two addresses
+  differ.
+- No local run reaches a real `glab`: the GitLab move is pinned against the stub in `T13k`, and the
+  live tier, which only CI runs, asserts it against a real GitLab in `GL75` to `GL77`. That tier
+  renames a project inside its namespace; a transfer to another namespace is not measured.
 - `T9` pins the session-trail prose of the release window's default to its config getter; the
   `docs/` prose that names the same default is not pinned.
 - Windows is unmeasured: `T8g` drives the drive-letter conversion against a `cygpath` stub that
@@ -249,4 +332,7 @@ admits, so every installation of the lineage reads it. The verb, the skill and t
 library verbs are new and ship with their only caller, and the refusal of `pr-merged-` ids in
 `--autopilot-event` reaches no released caller, because none sends such an id. The companion's
 change is `patch` as well (module and skill text), and it ships after Zensu PLM, because it names
-the new PLM skill; the release-order check now enforces that order.
+the new PLM skill; the release-order check now enforces that order. Following a moved repository
+is `patch` on the same walk: no event type, record field, strict key set, hook, matcher, config key
+or attestation moves; `--locate-pr` gains an optional `--repo-id` whose absence leaves every argv
+byte for byte, and the CLI adds one lookup and three lines of output.

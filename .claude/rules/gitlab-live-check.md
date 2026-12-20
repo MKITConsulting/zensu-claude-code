@@ -33,8 +33,13 @@ driver with explicit `--provider gitlab` and `--repo-id`, because the SSRF guard
 rebuilds the first merge request's diff (`GL58`-`GL59b`). The second merge request, opened through
 `--open-pr`, starts with resolvable discussions only (`GL64`-`GL68`); its approval then adds a
 system note that `--fetch-threads` has to pass over (`GL71`, `GL72`), and `--edit-pr-body` then
-rewrites its description (`GL73`, `GL74`). Not covered: the `changesRequested` arm of
-`--review-summary`, which needs a second GitLab user.
+rewrites its description (`GL73`, `GL74`). Last, the project is renamed (`GL75`), and
+`--locate-pr` must answer the first merge request at its new address for the old path, through
+`--repo-id` (`GL76`) and through the checkout whose remote still names the old path (`GL77`):
+that is what `/zensu:autopilot-settle` relies on to follow a renamed project
+(`.claude/rules/autopilot-settle.md`). `GL53b` asks the `--repo-id` lookup before the rename. Not
+covered: the `changesRequested` arm of `--review-summary`, which needs a second GitLab user, and a
+project moved to another namespace, which takes a second namespace the seed does not create.
 
 **Where it runs, and why not in `tests/run-all.sh`.** A GitLab container costs a 1.2-1.6 GiB pull,
 several GB of memory and minutes of boot, so it runs only where its signal pays for it:

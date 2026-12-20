@@ -377,6 +377,8 @@ eq "GL52 --scout-pr reads the merge request with its labels as strings" \
   "[\"$IID\",\"$MR_URL\",\"OPEN\",\"Zensu live check\",\"Live check body.\",\"main\",\"feature\",\"root\",[\"area/vcs\",\"zensu-live\"]]"
 LOCATED="{\"id\":\"$IID\",\"url\":\"$MR_URL\",\"state\":\"OPEN\",\"base\":\"main\",\"head\":\"feature\"}"
 eq "GL53 --locate-pr reads the merge request by its number" "$(vcs --locate-pr --provider gitlab "$IID" 2>&1)" "$LOCATED"
+eq "GL53b --locate-pr --repo-id reads the merge request of the named project by its number" \
+  "$(vcs --locate-pr --provider gitlab --repo-id "$RID" "$IID" 2>&1)" "$LOCATED"
 isolated git -c user.name=zensu -c user.email=zensu@example.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null \
   commit -q --allow-empty -m 'Seed the local checkout' >/dev/null 2>&1 \
   && isolated git checkout -q -b feature >/dev/null 2>&1 \
@@ -473,5 +475,15 @@ eq "GL73 --edit-pr-body updates the merge request and prints its URL" \
   "$edit_rc $edited" "0 $URL/root/$NAME/-/merge_requests/$IID2" "$WORK/edit.err"
 eq "GL74 GitLab stores the edited description verbatim" \
   "$(api GET "projects/$PROJECT_ID/merge_requests/$IID2" | json 'd.description')" "$(cat "$WORK/mr2-edit.md")"
+
+MOVED_NAME="$NAME-moved"
+renamed="$(api PUT "projects/$PROJECT_ID" "{\"path\":\"$MOVED_NAME\",\"name\":\"$MOVED_NAME\"}" 2>&1)" \
+  || abort "GL75 the project is renamed" "$renamed"
+eq "GL75 the project is renamed" "$(printf '%s' "$renamed" | json 'd.path_with_namespace')" "root/$MOVED_NAME"
+MOVED_LOCATED="{\"id\":\"$IID\",\"url\":\"$URL/root/$MOVED_NAME/-/merge_requests/$IID\",\"state\":\"OPEN\",\"base\":\"main\",\"head\":\"feature\"}"
+eq "GL76 --locate-pr --repo-id with the old project path answers the merge request at its new address" \
+  "$(vcs --locate-pr --provider gitlab --repo-id "$RID" "$IID" 2>&1)" "$MOVED_LOCATED"
+eq "GL77 --locate-pr from a checkout whose remote still names the old path answers the merge request at its new address" \
+  "$(vcs --locate-pr --provider gitlab "$IID" 2>&1)" "$MOVED_LOCATED"
 
 finish

@@ -152,7 +152,7 @@ run the matching auth check — `gh auth status` / `glab auth status` — to set
 |----|-------------|--------|--------|
 | `detect` | all | remote+probe | remote+probe |
 | `conventions(repo)` | autopilot, pilot, fix, cover, implement | tracked files + `git log` | tracked files + `git log` |
-| `locate_pr(branch\|num)` | fix, autopilot, pilot | `gh pr view` | `glab mr view --output json` |
+| `locate_pr(branch\|num[, repo-id])` | fix, autopilot, pilot, settle | `gh pr view`; with a repo id and a number `gh pr view -R <host>/<repo-id> <n>` | `glab mr view --output json`; with a repo id and a number `glab api projects/<repo-id>/merge_requests/<iid>` |
 | `review_summary(id)` | pilot | `gh pr view -R <host>/<repo-id> <n> --json reviewDecision,latestReviews` | `GET …/merge_requests/:iid/approvals` + `GET …/merge_requests/:iid` (`detailed_merge_status`) |
 | `review_markers(id)` | pilot, work-order review import | the `zensu-review:v1` first-part markers of the PR's reviews (GraphQL) | the same markers in the MR's notes and discussions |
 | `pr_state(id)` | all (pre-push guard) | `gh pr view <n> --json state,mergedAt` | `glab mr view <iid> --output json` → `.state` |
@@ -434,7 +434,7 @@ specified in `skills/autopilot/rules/conventions.md`.
 
 - **Phase 1 — DONE** (PR #158): `hooks/lib/zensu-vcs.sh --detect` + `test-vcs-detect.sh` / `test-vcs-reconcile.sh`.
 - **Phase 2 — DONE**: mechanical PR ops on the helper + `pr-fix-findings` wired to them.
-  - Subcommands: `--pr-state <id>` → `OPEN|MERGED|CLOSED`; `--locate-pr [<num>]` →
+  - Subcommands: `--pr-state <id>` → `OPEN|MERGED|CLOSED`; `--locate-pr [--repo-id R] [<num>]` →
     `{id,url,state,base,head}`; `--fetch-threads <id>` → normalized unresolved-thread
     array; `--resolve-thread <id> <threadId> [<replyTo>] [--reply <text>]`.
   - Each op = an argv-builder (dry-printable via `ZENSU_VCS_PRINT_ARGV=1` under
@@ -576,6 +576,22 @@ specified in `skills/autopilot/rules/conventions.md`.
     forge CLI's message on stderr. Existing callers treat any status other than 0 as "not located".
     Tests L1-L6 in `test-vcs-pr-ops.sh` and GL55 in
     `tests/integration/gitlab/test-vcs-gitlab-live.sh`.
+  - `--locate-pr --repo-id R <num>` asks the named repository instead of the working tree's,
+    normalized like the number lookup. GitHub runs
+    `gh pr view -R <pinned host>/<R> --json number,url,state,headRefName,baseRefName -- <num>`, on
+    the host pinned from the working tree's remote, as every GitHub op is. GitLab runs
+    `glab api projects/<R>/merge_requests/<num>` with no host flag, as the number lookup
+    `glab mr view` has none, so glab resolves the host in the working directory for both. The host
+    is never taken from `R`, which is a repo id only: `owner/name` on GitHub, a `%2F`-encoded project
+    path on GitLab. Without a numeric selector the flag has no effect, so the current-branch lookup
+    and a URL selector keep their argv; a caller such as `pr-fix-findings`, which passes its repo id
+    to every op, gets the pinned lookup for a number and the current-branch lookup without one. An
+    `R` that is no repo id, a second `--repo-id` and a `--repo-id` without a value exit 1 before any
+    forge call. `/zensu:autopilot-settle` uses it to confirm that a repository moved on its forge:
+    gh 2.101.0 answered a transferred repository's old `owner/name` with the pull request at its new
+    address (measured 2026-12-19), and GL76 and GL77 assert the same for a renamed GitLab project's
+    old path. Tests A3c-A5e, G9-G16b, HP2b, HP13c and HP13d in `test-vcs-pr-ops.sh` and GL53b,
+    GL76 and GL77 in `tests/integration/gitlab/test-vcs-gitlab-live.sh`.
   - `--review-markers --provider <p> --repo-id R <id>` (PR #428) → the distinct first-part markers
     `<!-- zensu-review:v1:…:part=1/<N> -->` in the body fields of the PR's reviews (GitHub GraphQL,
     every page) or of the MR's notes and discussions (GitLab), one per line, and nothing when there

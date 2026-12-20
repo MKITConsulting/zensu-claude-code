@@ -35,6 +35,18 @@ eq  "A3 locate-pr github num"   "$(argv --locate-pr --provider github 42)" "env 
 eq  "A4 locate-pr github branch" "$(argv --locate-pr --provider github)"   "env GH_HOST=github.com GH_REPO= gh pr view --json number,url,state,headRefName,baseRefName"
 eq  "A5 locate-pr gitlab branch" "$(argv --locate-pr --provider gitlab)"   "glab mr view --output json"
 eq  "A5b locate-pr gitlab num"  "$(argv --locate-pr --provider gitlab 7)"  "glab mr view --output json -- 7"
+eq  "A3c locate-pr github with --repo-id and a number asks that repository on the remote's host" \
+  "$(argv --locate-pr --provider github --repo-id acme/widget 42)" "gh pr view -R github.com/acme/widget --json number,url,state,headRefName,baseRefName -- 42"
+eq  "A3d locate-pr github with --repo-id and no number keeps the current-branch lookup" \
+  "$(argv --locate-pr --provider github --repo-id acme/widget)" "env GH_HOST=github.com GH_REPO= gh pr view --json number,url,state,headRefName,baseRefName"
+eq  "A5c locate-pr gitlab with --repo-id and a number reads that project's merge request through the API" \
+  "$(argv --locate-pr --provider gitlab --repo-id grp%2Fproj 7)" "glab api projects/grp%2Fproj/merge_requests/7"
+eq  "A5d locate-pr gitlab with --repo-id and no number keeps the current-branch lookup" \
+  "$(argv --locate-pr --provider gitlab --repo-id grp%2Fproj)" "glab mr view --output json"
+eq  "A3e locate-pr github with --repo-id and a pull request URL keeps the URL lookup" \
+  "$(argv --locate-pr --provider github --repo-id acme/widget https://github.com/acme/widget/pull/42)" "env GH_HOST=github.com GH_REPO= gh pr view --json number,url,state,headRefName,baseRefName -- https://github.com/acme/widget/pull/42"
+eq  "A5e locate-pr gitlab with --repo-id and a merge request URL keeps the URL lookup" \
+  "$(argv --locate-pr --provider gitlab --repo-id grp%2Fproj https://gitlab.com/grp/proj/-/merge_requests/7)" "glab mr view --output json -- https://gitlab.com/grp/proj/-/merge_requests/7"
 
 GHF="$(argv --fetch-threads --provider github --repo-id acme/widget 42)"
 has "A6a fetch github -> gh api graphql" "$GHF" "gh api graphql"
@@ -80,6 +92,16 @@ fails "G5 non-id thread rejected (resolve)"      --resolve-thread --provider git
 fails "G6 github repo-id rejects extra path segments" --fetch-threads --provider github --repo-id acme/widget/extra 42
 fails "G7 gitlab repo-id rejects malformed percent escapes" --fetch-threads --provider gitlab --repo-id 'grp%ZZproj' 7
 fails "G8 gitlab repo-id rejects traversal-like dot pairs" --resolve-thread --provider gitlab --repo-id 'grp..proj' 7 d1
+fails "G9 locate-pr rejects a github repo-id with a shell character" --locate-pr --provider github --repo-id 'acme/widget;id' 42
+fails "G10 locate-pr rejects a github repo-id with extra path segments" --locate-pr --provider github --repo-id a/b/c 42
+fails "G11 locate-pr rejects a github repo-id naming a dot segment" --locate-pr --provider github --repo-id acme/.. 42
+fails "G12 locate-pr rejects a duplicate --repo-id" --locate-pr --provider github --repo-id acme/widget --repo-id acme/other 42
+fails "G13 locate-pr rejects a --repo-id without a value" --locate-pr --provider github 42 --repo-id
+fails "G14 locate-pr rejects an empty --repo-id, also without a number" --locate-pr --provider github --repo-id ''
+fails "G15 locate-pr rejects a gitlab repo-id with a raw slash" --locate-pr --provider gitlab --repo-id grp/proj 7
+fails "G15b locate-pr rejects a gitlab repo-id with a dot pair" --locate-pr --provider gitlab --repo-id 'grp%2F..' 7
+fails "G16 locate-pr rejects a gitlab repo-id with a raw slash also without a number" --locate-pr --provider gitlab --repo-id grp/proj
+fails "G16b locate-pr rejects an invalid repo-id also beside a pull request URL" --locate-pr --provider github --repo-id 'acme/widget;id' https://github.com/acme/widget/pull/42
 
 GHRN="$(argv --resolve-thread --provider github --repo-id acme/widget 42 RT_1 111)"
 has    "A10 resolve github no-reply -> mutation"     "$GHRN" "resolveReviewThread"
@@ -486,6 +508,8 @@ hp_run bash "$LIB" --pr-state --provider github 42
 hp_reached "HP1 --pr-state reaches the remote's github.com while GH_HOST names another host" OPEN github.com 1
 hp_run bash "$LIB" --locate-pr --provider github
 hp_reached "HP2 --locate-pr of the current branch reaches github.com while GH_HOST names another host" "$PR_JSON" github.com 1
+hp_run bash "$LIB" --locate-pr --provider github --repo-id acme/widget 42
+hp_reached "HP2b --locate-pr with --repo-id reaches github.com while GH_HOST names another host" "$PR_JSON" github.com 1
 hp_run bash "$LIB" --review-summary --provider github --repo-id acme/widget 42
 hp_reached "HP3 --review-summary with --repo-id reaches github.com while GH_HOST names another host" "$SUMMARY_JSON" github.com 1
 hp_run bash "$LIB" --review-summary --provider github 42
@@ -523,6 +547,9 @@ hp_tokens "HP12b --locate-pr of the current branch sends no environment token to
 hp_run "${HP_GHE[@]}" "${GH_HOST_FAKE_TOKENS[@]}" bash "$LIB" --locate-pr --provider github 42
 hp_reached "HP13 --locate-pr by number reaches the GitHub Enterprise host of the remote" "$PR_JSON" ghe.example.com 1
 hp_tokens "HP13b --locate-pr by number sends no environment token to that host" ghe.example.com
+hp_run "${HP_GHE[@]}" "${GH_HOST_FAKE_TOKENS[@]}" bash "$LIB" --locate-pr --provider github --repo-id acme/widget 42
+hp_reached "HP13c --locate-pr with --repo-id reaches the GitHub Enterprise host of the remote" "$PR_JSON" ghe.example.com 1
+hp_tokens "HP13d --locate-pr with --repo-id sends no environment token to that host" ghe.example.com
 hp_run "${HP_GHE[@]}" "${GH_HOST_FAKE_TOKENS[@]}" bash "$LIB" --review-summary --provider github --repo-id acme/widget 42
 hp_reached "HP14 --review-summary with --repo-id reaches the GitHub Enterprise host of the remote" "$SUMMARY_JSON" ghe.example.com 1
 hp_tokens "HP14b --review-summary with --repo-id sends no environment token to that host" ghe.example.com

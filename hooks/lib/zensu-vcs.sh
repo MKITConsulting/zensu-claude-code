@@ -771,10 +771,11 @@ _zensu_vcs_pr_state() {
 }
 
 _zensu_vcs_locate_pr() {
-  local provider="" num=""
+  local provider="" num="" repoid="" seen_repoid=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --provider) provider="${2:-}"; shift ;;
+      --repo-id) [ "$seen_repoid" -eq 0 ] && [ $# -ge 2 ] || return 1; repoid="$2"; seen_repoid=1; shift ;;
       --*) ;;
       *) [ -z "$num" ] && num="$1" ;;
     esac
@@ -784,12 +785,16 @@ _zensu_vcs_locate_pr() {
   local argv host
   case "$provider" in
     github)
+      [ "$seen_repoid" -eq 0 ] || _zensu_vcs_is_gh_repoid "$repoid" || return 1
       host="$(_zensu_vcs_gh_host)" || return 1
       _zensu_vcs_gh_cmd "$host"
-      if [ -n "$num" ]; then argv=("${_zensu_vcs_gh_ctx_argv[@]}" pr view --json number,url,state,headRefName,baseRefName -- "$num")
+      if [ -n "$repoid" ] && _zensu_vcs_is_num "$num"; then argv=("${_zensu_vcs_gh_argv[@]}" pr view -R "$host/$repoid" --json number,url,state,headRefName,baseRefName -- "$num")
+      elif [ -n "$num" ]; then argv=("${_zensu_vcs_gh_ctx_argv[@]}" pr view --json number,url,state,headRefName,baseRefName -- "$num")
       else argv=("${_zensu_vcs_gh_ctx_argv[@]}" pr view --json number,url,state,headRefName,baseRefName); fi ;;
     gitlab)
-      if [ -n "$num" ]; then argv=(glab mr view --output json -- "$num")
+      [ "$seen_repoid" -eq 0 ] || _zensu_vcs_is_gl_repoid "$repoid" || return 1
+      if [ -n "$repoid" ] && _zensu_vcs_is_num "$num"; then argv=(glab api "projects/$repoid/merge_requests/$num")
+      elif [ -n "$num" ]; then argv=(glab mr view --output json -- "$num")
       else argv=(glab mr view --output json); fi ;;
     *) return 1 ;;
   esac
