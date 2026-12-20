@@ -17,9 +17,9 @@ Zensu's context on a prompt stays in the transcript until the next compaction, s
 every prompt is paid again on every turn. The contracts are therefore sent in full once per
 **context generation**, the stretch between two `SessionStart` events, and every later prompt of
 that generation carries a short line; the saving is every later prompt.
-`tests/structure/test-user-prompt-budget.sh` holds the figures. It measures 14,117 characters for
-the first typed prompt of a generation and 8,284 for every later one, 4,820 and 3,030 for a
-task notification, a `!` input or a subagent hand-back, and 5,184 and 3,394 for a CI-monitor
+`tests/structure/test-user-prompt-budget.sh` holds the figures. It measures 14,221 characters for
+the first typed prompt of a generation and 8,386 for every later one, 4,924 and 3,132 for a
+task notification, a `!` input or a subagent hand-back, and 5,288 and 3,496 for a CI-monitor
 event.
 
 **Every short line is written to work ALONE.** The full text is not guaranteed to be in context
@@ -62,8 +62,8 @@ is not needed on that turn; the needles in `R13f`, `R13g`, `C24`, `Z101`, `Z103`
 
   **The reminder's budgets.** The decided line's cap in `U10` and `R13f` is 1,575, the ask short
   line's 3,640 (the budget suite's repeat row and `R13g`), the reminder's first-prompt row 6,630,
-  and the typed totals 14,130 for the first prompt and 8,295 for a repeat. The suite measures
-  6,621 for the vanilla full text, 3,626 for the vanilla short line and 14,117 and 8,284 for the
+  and the typed totals 14,234 for the first prompt and 8,397 for a repeat. The suite measures
+  6,621 for the vanilla full text, 3,626 for the vanilla short line and 14,221 and 8,386 for the
   two typed totals. Every sentence in these shapes is an obligation its shape must carry alone,
   so no trim in the same text offsets a new one. The strict shapes carry `TDD_STRICT_ASK` too and
   stay under the same caps. Every ask shape asks for the recommended option first with
@@ -101,8 +101,8 @@ is not needed on that turn; the needles in `R13f`, `R13g`, `C24`, `Z101`, `Z103`
   routine, and a style the user chose setting a warning's sentence form, never its length or
   detail), the archive signal with every condition that holds a session open, and the field. The
   armed variant also places the anchor above the final step list when
-  the one-next-step rule is lifted. The none body is 2,556 characters; `Z105` holds the armed body,
-  measured with the longest anchor the module can produce, under 2,984. The archive signal adds
+  the one-next-step rule is lifted. The none body is 2,658 characters; `Z105` holds the armed body,
+  measured with the longest anchor the module can produce, under 3,051. The archive signal adds
   571 characters to every repeat total of the budget suite. The short body's copy of the
   safety-warning sentence adds 93 characters to every repeat total of the budget suite. The
   trust-only-the-markers clause lives in the armed variant only, exactly as in the full text, because

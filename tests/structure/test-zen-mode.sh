@@ -1376,7 +1376,7 @@ zen_is_plain_number() {
 # Second, the off-verb stopped being named by a bare relative path.
 # That half made the directive SHORTER; the delimiters and the sentence naming
 # them are what cost the bytes.
-ZEN_DIRECTIVE_CEILING=5779
+ZEN_DIRECTIVE_CEILING=5830
 ZEN_DIRECTIVE_HEADROOM=95
 if ! command -v node >/dev/null 2>&1; then
   check "Z30 directive length bound did not run — node is not on PATH" FAIL
@@ -1421,7 +1421,7 @@ else
   fi
 fi
 
-ZEN_NONE_CEILING=4449
+ZEN_NONE_CEILING=4500
 ZEN_NONE_HEADROOM=95
 if command -v node >/dev/null 2>&1; then
   P30B="$(mktemp -d -t zenmode-z30b-XXXXXX)"; S30B="z30b-$$"
@@ -4784,13 +4784,13 @@ ZEN_PER_TURN_NEEDLES=(
   "run the /zensu:zen-mode skill's --off verb"
 )
 for Z101_NEEDLE in "${ZEN_PER_TURN_NEEDLES[@]}" \
-  "Shape this response in the user's own language: the result in the first sentence, about 8 lines above a closing session block, at most ONE question (a question set that a Zensu skill or hook fixes by contract counts as one), routine decisions settled and reported, that labelled block above any chain-progress line and the next step or final step list (one line on what the user started this session for, at most five short bullets of what earlier turns did, oldest first, the oldest merged when there are more, flagging any failed or unverified one, none without earlier work, then one recap line on this turn, and none at all when it only answered, not even one saying so), exactly ONE next step at the end"; do
+  "Shape this response in the user's own language: the result in the first sentence, about 8 lines above a closing session block, at most ONE question (a question set that a Zensu skill or hook fixes by contract counts as one), routine decisions settled and reported, that labelled block above any chain-progress line and the next step or final step list (always one line on what the user started this session for, at most five short bullets of what earlier turns did, oldest first, the oldest merged when there are more, flagging any failed or unverified one, and no bullet at all without earlier work, not even one saying there is none, then one recap line on this turn, but no recap line at all when it only answered, not even one saying so), exactly ONE next step at the end"; do
   printf '%s' "$Z101_SHORT" | grep -qF -- "$Z101_NEEDLE" || Z101_BAD="$Z101_BAD [missing: $Z101_NEEDLE]"
 done
 [ "$(fire "$P101" "$S101" "third prompt" | anchor_of)" = "none" ] || Z101_BAD="$Z101_BAD [field not none]"
 printf '%s' "$Z101_SHORT" | grep -qF '{{ZENSU_CHAIN_ANCHOR}}' && Z101_BAD="$Z101_BAD [raw placeholder]"
-[ "${#Z101_SHORT}" -le 2596 ] && [ "${#Z101_SHORT}" -lt "${#Z101_FULL}" ] \
-  || Z101_BAD="$Z101_BAD [short ${#Z101_SHORT} vs full ${#Z101_FULL}, ceiling 2596]"
+[ "${#Z101_SHORT}" -le 2663 ] && [ "${#Z101_SHORT}" -lt "${#Z101_FULL}" ] \
+  || Z101_BAD="$Z101_BAD [short ${#Z101_SHORT} vs full ${#Z101_FULL}, ceiling 2663]"
 if [ -z "$Z101_BAD" ]; then
   check "Z101 the first ACTIVE prompt of a context generation carries the full contract and later ones a short body with every per-turn rule, the substance list, the ranking rule and its counterweight, the whole safety exception and the none field (${#Z101_FULL} then ${#Z101_SHORT} characters)" PASS
 else
@@ -4853,7 +4853,7 @@ Z104="$(HOOK="$HOOK" node -e '
   && check "Z104 the hook holds the full ACTIVE contract first and the short body second, and the short body carries the none-swap span exactly once" PASS \
   || check "Z104 ACTIVE heredoc layout is '${Z104:-unreadable}', want 2:full-first:1:1" FAIL
 
-ZEN_SHORT_ARMED_CEILING=2984
+ZEN_SHORT_ARMED_CEILING=3051
 ZEN_SHORT_ARMED_HEADROOM=95
 Z105_LEN="$(PLUGIN_DIR="$PLUGIN_DIR" HOOK="$HOOK" node -e '
   const fs = require("fs");
@@ -4899,13 +4899,13 @@ z106_scan() {
     printf '%s' "$Z106_TEXT" | grep -qF -- "$Z106_NEED" || Z106_BAD="$Z106_BAD [$Z106_LABEL missing: $Z106_NEED]"
   done
 }
-z106_scan "full none" "$Z101_FULL" "(1) Give the result in the first sentence" "(2) Close with a short session block" "or the final step list when the one-next-step rule is suspended" "(3) Above that block, stay near 8 lines"
-z106_scan "full armed" "$Z103_ARMED_FULL" "(1) Give the result in the first sentence" "(2) Close with a short session block" "or the final step list when the one-next-step rule is suspended" "(3) Above that block, stay near 8 lines"
+z106_scan "full none" "$Z101_FULL" "(1) Give the result in the first sentence" "(2) Close with a short session block" "or the final step list when the one-next-step rule is suspended" "(3) Above that block, stay near 8 lines" "and no bullet at all while there is no earlier work, not even one saying there is none" "when the turn only answered, write no recap line at all, not even one saying so"
+z106_scan "full armed" "$Z103_ARMED_FULL" "(1) Give the result in the first sentence" "(2) Close with a short session block" "or the final step list when the one-next-step rule is suspended" "(3) Above that block, stay near 8 lines" "and no bullet at all while there is no earlier work, not even one saying there is none" "when the turn only answered, write no recap line at all, not even one saying so"
 z106_scan "short none" "$Z101_SHORT" "the result in the first sentence, about 8 lines above a closing session block"
 z106_scan "short armed" "$Z103_ARMED_SHORT" "the result in the first sentence, about 8 lines above a closing session block"
-z106_scan "SKILL.md" "$(cat "$SKILL")" "**Result first.**" "**Close with a session block.**"
+z106_scan "SKILL.md" "$(tr '\n' ' ' < "$SKILL" | tr -s ' ')" "**Result first.**" "**Close with a session block.**" "and no bullet at all while there is no earlier work, not even one that says there is none" "when the turn only answered, no recap line at all, not even one that says so"
 if [ -z "$Z106_BAD" ]; then
-  check "Z106 all four directive variants and the skill ask for the result first and a closing session block, and none still asks for the retired opening recap" PASS
+  check "Z106 all four directive variants and the skill ask for the result first and a closing session block, the full variants and the skill forbid a placeholder bullet and an answer-only recap line, and none still asks for the retired opening recap" PASS
 else
   check "Z106 result-first or session-block rule broken:$Z106_BAD" FAIL
 fi

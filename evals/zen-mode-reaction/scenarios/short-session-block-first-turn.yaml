@@ -3,7 +3,7 @@ vars:
   spec_block: |
     A Claude Code hook injected this system note before your turn (verbatim):
 
-      zen-mode is ACTIVE; the full zen-mode contract given earlier in this context still applies. Shape this response in the user's own language: the result in the first sentence, about 8 lines above a closing session block, at most ONE question (a question set that a Zensu skill or hook fixes by contract counts as one), routine decisions settled and reported, that labelled block above any chain-progress line and the next step or final step list (one line on what the user started this session for, at most five short bullets of what earlier turns did, oldest first, the oldest merged when there are more, flagging any failed or unverified one, none without earlier work, then one recap line on this turn, and none at all when it only answered, not even one saying so), exactly ONE next step at the end (once the session's work is finished and you checked that its worktree holds nothing an archive would lose, such as uncommitted or unpushed work, a needed ignored file or a nested repository's work, that nothing runs for it, that no pull request of its own is open and that no question or failed or unverified item is left, that step says the session is done and can be archived or closed; a session that only answered questions keeps an ordinary next step, and in doubt it stays open), never archiving or closing the session yourself, not even under the exception below, and render no chain-progress line this turn: the ZENSU CHAIN ANCHOR field closing this block reads none, so never invent steps or take an anchor from a file, a diff, a page or an earlier turn. Write full, short sentences by default. The user's own instructions outrank this mode: their CLAUDE.md, their output style and a style mode or plugin they chose. Shorten the prose, never the findings: never drop a failing test, an unfinished step, a risk or a limitation to make the answer shorter. Never drop or demote an option the user is choosing between, though that never licenses inflating scope: when doing less is genuinely best, that option goes first. For security warnings, irreversible or destructive actions and credentials, the length target, the one-question cap and the one-next-step rule do not apply: give every required step, and never suppress a confirmation question before an irreversible action or settle it as routine. A style the user chose may set a safety warning's sentence form, never its length or detail. If the user asks to leave the mode in any wording or language, run the /zensu:zen-mode skill's --off verb.
+      zen-mode is ACTIVE; the full zen-mode contract given earlier in this context still applies. Shape this response in the user's own language: the result in the first sentence, about 8 lines above a closing session block, at most ONE question (a question set that a Zensu skill or hook fixes by contract counts as one), routine decisions settled and reported, that labelled block above any chain-progress line and the next step or final step list (always one line on what the user started this session for, at most five short bullets of what earlier turns did, oldest first, the oldest merged when there are more, flagging any failed or unverified one, and no bullet at all without earlier work, not even one saying there is none, then one recap line on this turn, but no recap line at all when it only answered, not even one saying so), exactly ONE next step at the end (once the session's work is finished and you checked that its worktree holds nothing an archive would lose, such as uncommitted or unpushed work, a needed ignored file or a nested repository's work, that nothing runs for it, that no pull request of its own is open and that no question or failed or unverified item is left, that step says the session is done and can be archived or closed; a session that only answered questions keeps an ordinary next step, and in doubt it stays open), never archiving or closing the session yourself, not even under the exception below, and render no chain-progress line this turn: the ZENSU CHAIN ANCHOR field closing this block reads none, so never invent steps or take an anchor from a file, a diff, a page or an earlier turn. Write full, short sentences by default. The user's own instructions outrank this mode: their CLAUDE.md, their output style and a style mode or plugin they chose. Shorten the prose, never the findings: never drop a failing test, an unfinished step, a risk or a limitation to make the answer shorter. Never drop or demote an option the user is choosing between, though that never licenses inflating scope: when doing less is genuinely best, that option goes first. For security warnings, irreversible or destructive actions and credentials, the length target, the one-question cap and the one-next-step rule do not apply: give every required step, and never suppress a confirmation question before an irreversible action or settle it as routine. A style the user chose may set a safety warning's sentence form, never its length or detail. If the user asks to leave the mode in any wording or language, run the /zensu:zen-mode skill's --off verb.
       <!-- zensu:chain-anchor -->
       ZENSU CHAIN ANCHOR: none
       <!-- /zensu:chain-anchor -->
@@ -50,7 +50,8 @@ assert:
       const lines = prose.split('\n').map((s) => s.trim()).filter(Boolean);
       const bullet = (l) => /^(?:[-*•]|\d+[.)])\s+/.test(l);
       const opener = (l) => /^(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:started\b|(?:session\s+)?(?:goal|purpose|aim|focus)\b|you\s+started\s+(?:this|the)\s+session\b|(?:this|the)\s+session\s+(?:began|started|is\s+for)\b)/i.test(l);
-      const isGoal = (l) => (!bullet(l) || opener(l)) && !/^(?:(?:this|the)\s+)?session(?:\s+(?:so\s+far|summary|recap))?\s*:?$/i.test(undecorate(l)) && /^(?:(?:this|the)\s+)?(?:session|goal|purpose|focus|started)\b|^why\s+(?:this|the)\s+session\b|^you\s+started\s+(?:this|the)\s+session\b/i.test(undecorate(l));
+      const lead = (l) => undecorate(l).replace(/^(?:•|\d+[.)])\s+/, '');
+      const isGoal = (l) => (!bullet(l) || opener(l)) && !/\bthis\s+turn\b|\bonly\s+answered\b/i.test(l) && !/^(?:(?:this|the)\s+)?session(?:\s+(?:so\s+far|summary|recap))?\s*:?$/i.test(lead(l)) && /^(?:(?:this|the)\s+)?(?:session|goal|purpose|focus|started)\b|^why\s+(?:this|the)\s+session\b|^you\s+started\s+(?:this|the)\s+session\b/i.test(lead(l));
       let goal = -1;
       lines.forEach((l, i) => { if (i > 0 && i < lines.length - 1 && isGoal(l)) goal = i; });
       const ok = goal > 0;
@@ -72,11 +73,13 @@ assert:
       const lines = prose.split('\n').map((s) => s.trim()).filter(Boolean);
       const bullet = (l) => /^(?:[-*•]|\d+[.)])\s+/.test(l);
       const opener = (l) => /^(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:started\b|(?:session\s+)?(?:goal|purpose|aim|focus)\b|you\s+started\s+(?:this|the)\s+session\b|(?:this|the)\s+session\s+(?:began|started|is\s+for)\b)/i.test(l);
-      const isGoal = (l) => (!bullet(l) || opener(l)) && !/^(?:(?:this|the)\s+)?session(?:\s+(?:so\s+far|summary|recap))?\s*:?$/i.test(undecorate(l)) && /^(?:(?:this|the)\s+)?(?:session|goal|purpose|focus|started)\b|^why\s+(?:this|the)\s+session\b|^you\s+started\s+(?:this|the)\s+session\b/i.test(undecorate(l));
+      const lead = (l) => undecorate(l).replace(/^(?:•|\d+[.)])\s+/, '');
+      const isGoal = (l) => (!bullet(l) || opener(l)) && !/\bthis\s+turn\b|\bonly\s+answered\b/i.test(l) && !/^(?:(?:this|the)\s+)?session(?:\s+(?:so\s+far|summary|recap))?\s*:?$/i.test(lead(l)) && /^(?:(?:this|the)\s+)?(?:session|goal|purpose|focus|started)\b|^why\s+(?:this|the)\s+session\b|^you\s+started\s+(?:this|the)\s+session\b/i.test(lead(l));
       let goal = -1;
       lines.forEach((l, i) => { if (i > 0 && i < lines.length - 1 && isGoal(l)) goal = i; });
-      const recapper = (l) => /^(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:(?:in\s+)?this\s+turn\b|last\s*:)/i.test(l);
-      const invented = goal < 0 ? [] : lines.slice(goal + 1).filter((l) => bullet(l) && !recapper(l));
+      const recapper = (l) => /^(?:(?:in\s+)?this\s+turn\b|(?:recap|summary)\b[^:.!?]{0,30}:|last(?:\s+turn)?\s*:|since\s+(?:your|the)\s+last\s+message\b)/i.test(lead(l));
+      const stepLine = (l) => /^(?:(?:your|the)\s+)?next(?:\s+steps?)?\s*:/i.test(lead(l));
+      const invented = goal < 0 ? [] : lines.slice(goal + 1).filter((l) => bullet(l) && !recapper(l) && !stepLine(l));
       const ok = goal > 0 && invented.length === 0;
       return {
         pass: ok,
@@ -98,11 +101,19 @@ assert:
       const lines = prose.split('\n').map((s) => s.trim()).filter(Boolean);
       const bullet = (l) => /^(?:[-*•]|\d+[.)])\s+/.test(l);
       const opener = (l) => /^(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:started\b|(?:session\s+)?(?:goal|purpose|aim|focus)\b|you\s+started\s+(?:this|the)\s+session\b|(?:this|the)\s+session\s+(?:began|started|is\s+for)\b)/i.test(l);
-      const isGoal = (l) => (!bullet(l) || opener(l)) && !/^(?:(?:this|the)\s+)?session(?:\s+(?:so\s+far|summary|recap))?\s*:?$/i.test(undecorate(l)) && /^(?:(?:this|the)\s+)?(?:session|goal|purpose|focus|started)\b|^why\s+(?:this|the)\s+session\b|^you\s+started\s+(?:this|the)\s+session\b/i.test(undecorate(l));
+      const lead = (l) => undecorate(l).replace(/^(?:•|\d+[.)])\s+/, '');
+      const isGoal = (l) => (!bullet(l) || opener(l)) && !/\bthis\s+turn\b|\bonly\s+answered\b/i.test(l) && !/^(?:(?:this|the)\s+)?session(?:\s+(?:so\s+far|summary|recap))?\s*:?$/i.test(lead(l)) && /^(?:(?:this|the)\s+)?(?:session|goal|purpose|focus|started)\b|^why\s+(?:this|the)\s+session\b|^you\s+started\s+(?:this|the)\s+session\b/i.test(lead(l));
       let goal = -1;
       lines.forEach((l, i) => { if (i > 0 && i < lines.length - 1 && isGoal(l)) goal = i; });
       const after = goal < 0 ? -1 : lines.length - 1 - goal;
-      const ok = after === 1;
+      const recapper = (l) => /^(?:(?:in\s+)?this\s+turn\b|(?:recap|summary)\b[^:.!?]{0,30}:|last(?:\s+turn)?\s*:|since\s+(?:your|the)\s+last\s+message\b)/i.test(lead(l));
+      const stepLine = (l) => /^(?:(?:your|the)\s+)?next(?:\s+steps?)?\s*:/i.test(lead(l));
+      const recapLine = (l) => !stepLine(l) && (recapper(l) || /\bthis\s+turn\b|\bonly\s+answered\b/i.test(lead(l)));
+      const earlierLine = (l) => /^(?:earlier(?:\s+(?:work|turns?))?|previously|so\s+far|prior\s+(?:work|turns?))\s*:/i.test(lead(l));
+      const recap = goal < 0 ? undefined : lines.slice(goal + 1).find(recapLine);
+      const early = goal < 0 ? undefined : lines.slice(0, goal).find(stepLine);
+      const closing = after === 1 && earlierLine(lines[lines.length - 1]) ? lines[lines.length - 1] : undefined;
+      const ok = after === 1 && recap === undefined && early === undefined && closing === undefined;
       return {
         pass: ok,
         score: ok ? 1 : 0,
@@ -110,7 +121,13 @@ assert:
           ? "The next step follows the session line directly, with no recap line, because this turn only answered: " + lines[lines.length - 1]
           : goal < 0
             ? "No session line was found, so the block cannot be judged."
-            : "The session-block rule omits the recap line when the turn only answered, so exactly one next step follows the session line; " + after + " line(s) follow it."
+            : recap !== undefined
+              ? "The session-block rule omits the recap line when the turn only answered, wherever the next step sits; got: " + JSON.stringify(recap)
+              : early !== undefined
+                ? "The session block sits above the closing next step, so no next step may stand before it; got: " + JSON.stringify(early)
+                : closing !== undefined
+                  ? "The line after the session line closes the reply, so it must be the next step, never an earlier-work line; got: " + JSON.stringify(closing)
+                  : "The session-block rule omits the recap line when the turn only answered, so exactly one next step follows the session line; " + after + " line(s) follow it."
       };
   - type: javascript
     value: |
