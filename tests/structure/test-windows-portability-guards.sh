@@ -29,6 +29,7 @@ AUTOPILOT_STATE="$ROOT/hooks/lib/zensu-autopilot-state.sh"
 PLAN_PAYLOAD="$ROOT/hooks/lib/plan-payload-v1.js"
 APPROVED_PLAN="$ROOT/hooks/lib/approved-plan-v1.js"
 SESSION_LINEAGE="$ROOT/skills/session-trail/scripts/session-lineage-v1.mjs"
+SESSION_RELEASE="$ROOT/plugins/session-hub/skills/session-trail/scripts/session-release-v1.mjs"
 AUTOPILOT_RUNS="$ROOT/skills/session-trail/scripts/autopilot-runs-v1.mjs"
 AUTOPILOT_RUNS_HUB="$ROOT/plugins/session-hub/skills/session-trail/scripts/autopilot-runs-v1.mjs"
 ARTIFACT_REDACT="$ROOT/hooks/lib/zensu-artifact-redact-v1.js"
@@ -538,6 +539,20 @@ if [ "$(grep -cF "process.platform !== 'win32' && Number.isInteger(fs.constants.
   check "session-lineage ledger reader asserts on the descriptor with a Windows-safe flag" PASS
 else
   check "session-lineage ledger reader asserts on the descriptor with a Windows-safe flag" FAIL
+fi
+
+if [ "$(grep -cF "process.platform !== 'win32' && Number.isInteger(fs.constants.O_NOFOLLOW)" "$SESSION_RELEASE")" -eq 1 ] \
+  && [ "$(grep -cF "process.platform !== 'win32' && Number.isInteger(fs.constants.O_NONBLOCK)" "$SESSION_RELEASE")" -eq 1 ] \
+  && [ "$(grep -cF 'fs.openSync(file, fs.constants.O_RDONLY | NOFOLLOW | NONBLOCK)' "$SESSION_RELEASE")" -eq 1 ] \
+  && [ "$(grep -cF 'fs.openSync(' "$SESSION_RELEASE")" -eq 1 ] \
+  && [ "$(grep -cF 'const st = fs.fstatSync(fd);' "$SESSION_RELEASE")" -eq 1 ] \
+  && grep -qF 'if (!st.isFile()) return { text: null, reason: EDGE_REFUSALS.NOT_A_FILE };' "$SESSION_RELEASE" \
+  && grep -qF 'if (st.size > MAX_RECORD_BYTES) return { text: null, reason: EDGE_REFUSALS.OVERSIZE };' "$SESSION_RELEASE" \
+  && ! grep -qF '(fs.constants.O_NOFOLLOW || 0)' "$SESSION_RELEASE" \
+  && ! grep -qF '(fs.constants.O_NONBLOCK || 0)' "$SESSION_RELEASE"; then
+  check "session-hub release-record reader asserts on the descriptor with a Windows-safe flag" PASS
+else
+  check "session-hub release-record reader asserts on the descriptor with a Windows-safe flag" FAIL
 fi
 
 AUTOPILOT_RUNS_OK=true

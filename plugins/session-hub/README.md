@@ -69,6 +69,7 @@ nothing anywhere.
 |---|---|---|
 | `session-hub/v1/receipts/<token>.json` | The receipt hook | One receipt per takeover command: the schema version, the kind, the 32-character token from the command, the hook event, the plugin version and the time. Only your user can read it. Receipts older than seven days are removed when the next one lands |
 | `session-lineage/v1/edges/*.json` | `takeover`, `adopt` and `lineage --backfill --apply` of `/session-hub:session-trail` | The lineage ledger: one record per recorded handover. It is shared by every window on the machine and append-only; `lineage --forget <session>` is the only way a record leaves |
+| `session-lineage/v1/releases/*.json` | `release --apply` of `/session-hub:session-trail` | One record per release that closed a confirmed takeover: both session ids, the verdict, the layout of the old worktree with its counts of uncommitted changes, unpushed commits and ignored paths, the plugin version and the time, but no path, title, branch or account. The Session Hub reads it to show that a moved session was released; `/session-hub:session-trail lineage --forget <session>` removes it with the handover records |
 | `session-hub/v1/usage/<session id>.json` | The usage feed | The rate-limit readings of one session, described below |
 
 ### The receipt
@@ -219,7 +220,11 @@ The receipts, the usage files and the lineage ledger stay under
 `<config root>/zensu/`. Delete `<config root>/zensu/session-hub/` to remove the
 receipts and the usage files. The lineage ledger under
 `<config root>/zensu/session-lineage/` is shared with the Zensu plugin's
-`/zensu:session-trail`; delete it only when neither plugin needs the history.
+`/zensu:session-trail`; delete it only when neither plugin needs the history. The
+release records in its `v1/releases/` folder belong to this plugin alone, and
+`/zensu:session-trail lineage --forget` leaves them: delete that folder together
+with `session-hub/`. The Session Hub then no longer shows which moved sessions
+were released.
 
 ## Release path
 

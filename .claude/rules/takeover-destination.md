@@ -72,16 +72,19 @@ four things hold together:
   plan confirmation carries each blocker that needs the user's decision: steps 0 and 1 of
   `references/takeover.md`, flow 5 steps 3 and 4 of `references/handoff.md`, and the `release`
   row of `references/commands.md`. A dry run writes nothing: `cmdRelease` reaches
-  `retireAnchors` only under `--apply`, and `WR1`, `WR3` and `FK3` in the verdict suite pin
-  that. An unblocked dry run still answers with text written for the end of a takeover: `READY`
-  prints the `ARCHIVE` lines with or without `--apply` (`WR5`, `WR11`), `RELEASABLE` ends in a
-  hint to run `--apply`, held for each session it names (the hold bullet below), and a busy
-  source names `--force` as the answer to a takeover the user confirmed. So every carrier says that before the yes its `ARCHIVE` line is not relayed and
-  its hints are not followed. The dry run measures the old tree in place, so what it names
-  about that tree binds the create route: after a move nothing is left at the recorded path
-  and `release` is ready at once (`WR12`), and the confirmation names a nested repository or
-  another live session there as a cost of the move. `release` refuses `--receipt`, so step 0
-  names the verbs that ignore it. A blocker the dry run did not name, or one that takes time,
+  `retireAnchors` only under `--apply`, which `WR1`, `WR3` and `FK3` in the verdict suite pin,
+  and the companion's `releaseRecord` writes its release record only then, which `RR1` and `RR3`
+  pin (`.claude/rules/session-lineage-ledger.md`). An unblocked dry run still answers with text
+  written for the end of a takeover: `READY` prints the `ARCHIVE` lines with or without `--apply`
+  (`WR5`, `WR11`), `RELEASABLE` ends in a hint to run `--apply`, held for each session it names
+  (the hold bullet below), the companion's closing `RECORD` line says that nothing was recorded
+  and after `READY` names the `--apply` run that records it, and a busy source names `--force` as
+  the answer to a takeover the user confirmed. So every carrier says that before the yes its
+  `ARCHIVE` line is not relayed and its hints are not followed. The dry run measures the old tree
+  in place, so what it names about that tree binds the create route: after a move nothing is left
+  at the recorded path and `release` is ready at once (`WR12`), and the confirmation names a
+  nested repository or another live session there as a cost of the move. `release` refuses
+  `--receipt`, so step 0 names the verbs that ignore it. A blocker the dry run did not name, or one that takes time,
   costs no question either: the session names it, goes on with the work and runs the release
   again once it is settled.
 - **The archive is reported at once**, in a line of its own before the remaining work and again
@@ -181,8 +184,9 @@ session whose process ends between the dry run and the `--apply` is named only a
 the `also ended` line and the `ARCHIVE` line; a session learns of another's carry-over only
 from that session's own report or from the user, and the continuation of a linked session
 gets no report from the sessions beside it; the report reaches a user who reads the session,
-and the Zensu Session Hub shows no release state; and the wait for linked sessions rests on
-one tool description.
+and the Zensu Session Hub can show a release only from the record the companion's
+`release --apply` writes beside a confirmed takeover, never one that PLM's copy ran; and the
+wait for linked sessions rests on one tool description.
 
 **ONE ALTERNATIVE exists and it is NOT an arm.** `MOVE_ALTERNATIVE` offers `git worktree move`
 on the PRESENT leg, and the

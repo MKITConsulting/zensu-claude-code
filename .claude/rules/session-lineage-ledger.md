@@ -2,7 +2,9 @@
 paths:
   - "skills/session-trail/scripts/session-lineage-v1.mjs"
   - "plugins/session-hub/skills/session-trail/scripts/session-lineage-v1.mjs"
+  - "plugins/session-hub/skills/session-trail/scripts/session-release-v1.mjs"
   - "tests/structure/session-lineage-v1.test.js"
+  - "tests/structure/session-release-v1.test.js"
   - "tests/structure/test-session-trail-lineage.sh"
 ---
 
@@ -28,7 +30,8 @@ its layout, its refusal table and the chain walk. It is the reason the skill has
 write channel of its own at all.
 `release --apply` is the one verb that changes state outside the ledger, and it does so
 through `retireAnchors` in `hooks/lib/worktree-keep-v1.js`, never by a write in
-`trail.mjs`; §"Worktree Keep" owns that path.
+`trail.mjs`; §"Worktree Keep" owns that path. In the companion the same verb also writes one
+release record inside this store, described under "Release records" below.
 
 **The store is a DIRECTORY of one record per edge, never a shared append-only file.**
 Six windows write it concurrently and atomic append behaves differently on Windows
@@ -153,8 +156,9 @@ tested first and never lstat'ed, matching `ensureLedgerDir`, which breaks before
 it into its checked set. Judging it instead would make the two halves disagree about one tree:
 a symlinked `~/.claude` is the ordinary shape under a dotfile manager, so the write path
 would keep landing records while every read answers `ESYMLINK` and the only retraction
-channel refuses forever. **All four readers of this store take the ceiling** — `readEdges`,
-`removeEdgeFiles`, `readLabels` and `schemaLedgerCensus`, behind `otherSchemaLedgers` — because each one's WRITER
+channel refuses forever. **Every reader of this store takes the ceiling** — `readEdges`,
+`removeEdgeFiles`, `readLabels`, `schemaLedgerCensus`, behind `otherSchemaLedgers`, and the
+companion's `readReleases` — because each one's WRITER
 already refuses that tree, and a reader that did not would make read and write disagree. **Every
 INTERNAL caller must thread it too**: an `updateLabels` that passes the ceiling to
 `writeLabels` and omits it from its own `readLabels` makes the two halves of one
@@ -283,6 +287,83 @@ catches. All three renderers bound the value themselves — `flatPath` in
 `show`, `briefPath` in both briefs — so an early bound is redundant as well as wrong.
 The general rule: bind AFTER the last comparison that uses the raw spelling, never
 before it.
+
+**Release records: a second kind of record in the same store, the companion's alone
+(`plugins/session-hub/skills/session-trail/scripts/session-release-v1.mjs`).** One
+`release --apply` that ends `released` or `ready` beside a confirmed edge writes one record to
+`<config root>/zensu/session-lineage/v1/releases/`, so the Zensu Session Hub can show at a moved
+session that its continuation released it. PLM's frozen copy writes, reads and removes none.
+
+- **A directory of its own, never a new kind inside `edges/`.** A release record names no `to`,
+  so every reader of `edges/`, an installed one included, would refuse it as malformed, and one
+  refused record blocks `lineage --backfill --apply` and holds every linked-session start as
+  `ledger-unread`. The module builds on the exports of
+  `session-lineage-v1.mjs`, whose bytes stay equal in both copies: `writeEdge` and
+  `removeEdgeFiles` write and delete under `CONFIG_ROOT` as the ceiling, and
+  `ledgerPathUnlinked`, `isIsoInstant`, `boundText` and `EDGE_REFUSALS` judge a read. It carries
+  its own bounded reader, because `readBoundedFile` is not exported there.
+- **The record is closed.** `buildRelease` holds `schemaVersion` 1, `kind` `release`,
+  `from.sessionId` (the released session), `by.sessionId` (the releasing one), `verdict`,
+  `worktree` with its `layout` and the counts `dirty`, `unpushed` and `ignored`, `recordedAt` and
+  `recordedBy` (`<plugin>@<version>`, `null` when the manifest cannot be read), and no path,
+  title, branch or account. A count is a whole number up to `RELEASE_COUNT_MAX` or `null`;
+  `cmdRelease` holds the ignored paths as a list, and the record takes its length alone.
+  `classifyRelease` refuses ids that are not two different UUIDs, and `releaseRecord` judges its
+  own record with it before the write, so nothing lands that the reader would refuse. An id counts
+  in either case and is kept as spelled, because the Session Hub compares the ids of an edge and
+  of a release record without regard to case, so refusing an upper-case id would drop a record its
+  reader honors. None of the 3,372 transcripts measured on 2026-12-22 had one; a caller can pass
+  one with `--session-id`.
+- **`releaseRecord` in `trail.mjs` decides, and it gates on `opts.apply` and the verdict, never on
+  `applied`.** A `READY` release has nothing to lift, so `applied` stays `false` there although
+  that run must record. The record also needs a `confirmed` edge from the released session to this
+  one (`CLAUDE_CODE_SESSION_ID`) in the ledger. A dry run reads no ledger, because the plan pass
+  of a takeover runs before that edge exists; its `RECORD` line names the `--apply` run instead.
+  `recordedAt` and the file name take one clock reading once the release has ended.
+- **The record never decides anything.** Every fault becomes a reason on the `RECORD` line and in
+  `record` under `--json` (`blocked`, `disabled`, `no-self-session-id`, `dry-run`,
+  `ledger-unreadable`, `no-confirmed-handover`, `unrecordable`, `write-failed`), and the verdict
+  and the exit code stay what they were.
+- **The companion's store has three writers**, `ledgerWrite`, `labelsSet` and `releaseWrite`, and
+  each one checks `lineageRecordingDisabled` in the function that writes. A fourth writer needs
+  that check too. `releaseRecord` asks as well before it reads the ledger, so its `RECORD` line
+  names the switch and not a missing handover.
+- **`lineage --forget` covers both kinds.** A session is matched on either side of either kind.
+  The ambiguity check counts the ids of both and takes a release id for one it already counted
+  when only the case differs, so a release record never turns one session into two. Two edges that
+  spell one session in two cases still count as two and are refused, as in PLM's copy. A
+  directory of either kind that cannot be read refuses the whole command (`ledger-unreadable`,
+  `releases-unreadable`), so no handover record goes while the release records are unread. A single
+  release record that was refused, lies past the read cap or could not be removed stays although
+  the handover records go, and the output says so. The `matched`, `removed`, `files` and `failed`
+  keys keep describing edges; `releases` carries the same four for release records, with the
+  refused ones by file and reason.
+- **It is advisory like the ledger.** Any process of the user can write one, so a consumer honors a
+  release record only beside the confirmed edge with the same two sessions.
+
+Sites that move with it: the `release` entry of the companion's `handover-contract.json`, pinned
+byte for byte by `R12` in `test-session-hub-receipt.sh` and held to `releasePaths` and
+`RELEASE_SCHEMA_VERSION` by the unit file; the skill texts `T43` pins; the `default` text of
+`PLAN_CARD_RECORD`, which `PC2` pins; the release-record reader in
+`test-windows-portability-guards.sh`; `H1` and `H16` in `test-session-hub-plugin.sh`; the three
+sandboxes that stage the companion's `trail.mjs` with its modules, `mutant_path` and `OM_SB` in
+`test-session-trail-verdict.sh` and `TDZ_TREE` in `test-session-trail-lineage.sh`; and three texts no
+check reads: the `ZENSU_SESSION_LINEAGE` row of `docs/configuration.md`, which names every writer
+the switch covers, the dry-run bullet and the known gaps of `.claude/rules/takeover-destination.md`,
+and the removal section of the companion README. `RR1` to `RR6` in the
+verdict suite drive the write, every reason and the removal, with a copy that records only a
+`RELEASED` verdict and one without the confirmed test as controls; `L71` to `L71f` in the lineage
+suite drive `lineage --forget`, with a copy that compares the ids as spelled as the control of the
+two spellings and one whose read cap is 2.
+
+Accepted gaps of the release record: a takeover through PLM's copy, one with `--no-record` and one
+whose continuing session got another Claude Code session id before the release leave no record; every
+applied run adds one, so a repeated `--apply` leaves two for the same pair; one written under
+another config root (`--config-dir`, `CLAUDE_CONFIG_DIR`) lies where the Session Hub, which reads
+`~/.claude` alone, does not look; PLM's
+`lineage --forget` removes the edges of a session and leaves its release records; and
+`lineage --diagnose` does not look at `releases/`, so only `lineage --forget` names a release record
+it could not read.
 
 **Deferrals this ledger carries, each accepted rather than overlooked:**
 
