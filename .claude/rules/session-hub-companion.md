@@ -46,8 +46,10 @@ on any byte that differs: the root `LICENSE`, `hooks/lib/claude-path-v1.js`,
 `skills/session-trail/scripts/session-lineage-v1.mjs` and
 `skills/session-trail/scripts/autopilot-runs-v1.mjs`. The license is copied because an install
 copies only the subdirectory. A change to one of those PLM files copies the file into the
-companion in the same commit. `trail.mjs`, `linked-sessions-v1.mjs`, `SKILL.md`, the
-references, `handover-contract.json` and the receipt module are the companion's own; H13 holds
+companion in the same commit. `trail.mjs`, `linked-sessions-v1.mjs`, `session-release-v1.mjs`,
+`SKILL.md`, the references, `handover-contract.json` and the receipt module are the companion's own.
+`session-release-v1.mjs`, the release records of `.claude/rules/session-lineage-ledger.md`, has no
+counterpart in PLM and builds on the exports of the shared `session-lineage-v1.mjs`; H13 holds
 `linked-sessions-v1.mjs` equal to PLM's once its command and plugin names are mapped back. The
 copy dropped the write-anchor feature, the GATE probe and the Session Control core (H6),
 computes the keep key itself with core's domain-separated hash (H7 compares it with
@@ -61,7 +63,8 @@ back, except the reviewed allowlist inside the check, each entry with its reason
 write-anchor removal (`parseArgs`, `COMMAND_FLAGS`, `refuseForeignFlags`, `cmdShow`,
 `cmdTakeover`, `cmdHandoff`, of which `parseArgs`, `COMMAND_FLAGS`, `refuseForeignFlags` and `cmdTakeover`
 also carry the companion's plan pass, `takeover --plan`, `.claude/rules/session-trail-plan-card.md`), the GATE-probe removal (`canonicalPair`, `whereAdviceLines`), the
-core removal (`worktreeKeepModules`, `cmdRelease`), `hostPath`, which throws so an importer can
+core removal (`worktreeKeepModules`, `cmdRelease`), the release record (`cmdRelease`, which writes
+and prints it, and `lineageForget`, which lists and removes it), `hostPath`, which throws so an importer can
 catch a missing `claude-path-v1.js`, and `main`, which resolves the roots inside its dispatch
 guard so that throw is reported like a handler's. An allowlisted name both copies hold equal
 fails as stale, and a planted one-character drift fails. Imports, the claude-path loader, the
@@ -74,8 +77,9 @@ both copies, or its entry joins the allowlist with the reason.
 removes them. They take fixes only, and a fix lands in both copies. That removal is P4 of the
 cross-repository plan, and decision D11 sets its earliest date: four weeks after the Session Hub
 release of phase P2, the one that reads handover contract 2. PLM's `handover-contract.json` stays contract 1 byte for
-byte; the companion's is contract 2 with the prefix `/session-hub:session-trail takeover ` (R12
-in `test-session-hub-receipt.sh`). PLM's receipt module runs behind a shell hook that exits 0 on
+byte; the companion's is contract 2 with the prefix `/session-hub:session-trail takeover ` and
+carries one entry PLM's lacks, `release`, which names the directory and the schema of its release
+records and leaves the takeover contract at 2 (R12 in `test-session-hub-receipt.sh`). PLM's receipt module runs behind a shell hook that exits 0 on
 every path; the companion's exec-form entry is total on its own: a lineage module that fails to
 load, a throwing home lookup or clock and any other throw end with exit 0, no output and no
 receipt, which three child-process cases in `session-hub-receipt-v1.test.js` prove. The

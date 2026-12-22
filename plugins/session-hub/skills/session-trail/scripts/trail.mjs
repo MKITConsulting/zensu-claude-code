@@ -15,6 +15,7 @@ import {
 } from './session-lineage-v1.mjs';
 import { recordText, runIdOf, familyWalk, decideLinked, continuationsStartedBy, presetMap, presetsAcrossStores, linkedEnvironments, presetsFileNote, presetsProfilesNote, storeFolderRemedy, storeFolderNote, unreadReportsOf, isoOf, chipProposal, linkedStartNames, CHIP_WHY, LINKED_START_CAP, LINKED_KIND_LABELS, LINKED_WHY, LINKED_CWD_WHY, REPORT_TEXT_MAX } from './linked-sessions-v1.mjs';
 import { readAutopilotRuns, autopilotRunLines, autopilotShowLine, autopilotReleaseBlockers } from './autopilot-runs-v1.mjs';
+import { releasePaths, buildRelease, classifyRelease, readReleases, MAX_RELEASE_RECORDS } from './session-release-v1.mjs';
 
 // Shared, never re-spelled. CLAUDE.md records `msysDrivePrefix` in
 // hooks/lib/claude-path-v1.js as the ONE MSYS drive rule in this repo, and a
@@ -1212,13 +1213,19 @@ function ledgerWrite(edge) {
   return writeEdge(LEDGER_DIR, edge, Date.now(), CONFIG_ROOT);
 }
 
-// The store has TWO writers, and the switch has to cover both or its promise is false:
-// `labels.json` sits in the same directory as the edges and names accounts and windows.
+// The store has THREE writers, and the switch has to cover all of them or its promise is
+// false: `labels.json` sits in the same directory as the edges and names accounts and
+// windows, and `releaseWrite` lands a record that names both sessions.
 // `label --remove` is deliberately NOT gated — it REMOVES recorded information, and a
 // privacy control that blocked a deletion would work against the person who set it.
 function labelsSet(mutate) {
   if (lineageRecordingDisabled()) throw new Error(LINEAGE_DISABLED);
   return updateLabels(LABELS_FILE, mutate, CONFIG_ROOT);
+}
+
+function releaseWrite(release, at) {
+  if (lineageRecordingDisabled()) throw new Error(LINEAGE_DISABLED);
+  return writeEdge(releasePaths(CONFIG_ROOT).releases, release, at, CONFIG_ROOT);
 }
 
 // A refused record is COUNTED, never dropped silently, and a directory that could
@@ -4866,7 +4873,7 @@ const PLAN_CARD_LIST_CHIPS = 20;
 const PLAN_CARD_DECISION_RANK = Object.freeze({ start: 0, 'if-named': 1, later: 2, stays: 3 });
 
 const PLAN_CARD_RECORD = Object.freeze({
-  default: 'the yes runs takeover with `--force`, which writes one machine-wide lineage record that names both sessions, both accounts and both worktrees by absolute path, readable by windows signed in to other accounts. To decline it, keep `--no-record` on that run, record the handover with `adopt` from a worktree you are willing to name, or set `ZENSU_SESSION_LINEAGE=off`.',
+  default: 'the yes runs takeover with `--force`, which writes one machine-wide lineage record that names both sessions, both accounts and both worktrees by absolute path, readable by windows signed in to other accounts. To decline it, keep `--no-record` on that run, record the handover with `adopt` from a worktree you are willing to name, or set `ZENSU_SESSION_LINEAGE=off`. The release that closes the takeover adds a second record with both session ids, its verdict and three counts, and only beside a confirmed first one.',
   'no-self': 'this command ran without `CLAUDE_CODE_SESSION_ID`, so the session that continues cannot be named, and a `--force` run in the same environment writes no lineage record. Say so in one line.',
   'self-target': 'the selected session is the one that runs this command, so the `--force` run writes no lineage record. Say so in one line.',
   disabled: 'this command ran with `ZENSU_SESSION_LINEAGE=off`, so a `--force` run in the same environment writes no lineage record and says so. Say in one line that the handover leaves no record.',
@@ -6179,6 +6186,51 @@ function releasableHint(pad, alsoEnd, force) {
     : `${pad}Run release again with ${apply}. It then tells you that the old session can be archived or removed.`;
 }
 
+function recordingPlugin() {
+  try {
+    const { name, version } = requireFromHere('../../../.claude-plugin/plugin.json');
+    return typeof name === 'string' && typeof version === 'string' ? `${name}@${version}` : null;
+  } catch { return null; }
+}
+
+function releaseRecord(opts, r, selfId, verdict, layout, state) {
+  const not = (reason, why) => ({ recorded: false, file: null, reason, message: `not recorded: ${why}` });
+  if (verdict === 'blocked') return not('blocked', 'the release is blocked.');
+  if (lineageRecordingDisabled()) return not('disabled', `${LINEAGE_DISABLED}.`);
+  if (selfId === null) return not('no-self-session-id', 'this process has no CLAUDE_CODE_SESSION_ID, so the session that releases cannot be named.');
+  if (!opts.apply) {
+    return not('dry-run', verdict === 'ready'
+      ? `this was a dry run. Run release again with ${opts.force ? '--apply --force' : '--apply'}, after READY too: only that run can record the release.`
+      : 'this was a dry run, and only a run with --apply can record the release.');
+  }
+  try {
+    const led = ledgerRead();
+    if (led.directoryError) return not('ledger-unreadable', `the lineage ledger could not be read (${led.directoryError}), so a confirmed takeover of the old session by this session could not be found.`);
+    const confirmed = led.edges.some((e) => e.confidence === 'confirmed' && e.from.sessionId === r.sessionId && e.to.sessionId === selfId);
+    if (!confirmed) {
+      const partial = led.refused > 0 || led.truncated ? ' The ledger was not read completely, so one may exist.' : '';
+      return not('no-confirmed-handover', `the lineage ledger holds no confirmed takeover of the old session by this session.${partial}`);
+    }
+    const at = Date.now();
+    const judged = classifyRelease(buildRelease({
+      from: r.sessionId,
+      by: selfId,
+      verdict,
+      layout,
+      dirty: state.dirty,
+      unpushed: state.unpushed,
+      ignored: Array.isArray(state.ignored) ? state.ignored.length : null,
+      at: new Date(at).toISOString(),
+      recordedBy: recordingPlugin(),
+    }));
+    if (!judged.ok) return not('unrecordable', 'one of the two session ids is no Claude Code session id, so no reader would accept the record.');
+    const file = path.basename(releaseWrite(judged.release, at));
+    return { recorded: true, file, reason: null, message: `recorded in ${file}` };
+  } catch (e) {
+    return not('write-failed', `the release record could not be written (${flatPath(e && e.message ? e.message : 'unknown')}).`);
+  }
+}
+
 function cmdRelease(opts) {
   const r = hydrate(resolve(opts, opts._[1], 'a session never releases itself'));
   const selfId = selfSessionId();
@@ -6381,9 +6433,11 @@ function cmdRelease(opts) {
       lines = blockedText(ended.length);
     }
   }
+  const record = releaseRecord(opts, r, selfId, verdict, subject.layout, state);
   const payload = {
     verdict,
     applied,
+    record,
     blockers: blocked,
     message: verdict === 'released' || verdict === 'ready' ? archiveLines.join(' ') : null,
     source: {
@@ -6408,7 +6462,7 @@ function cmdRelease(opts) {
     selfSkipped: SELF_SKIPPED_ID,
   };
   if (opts.json) print(JSON.stringify({ ...payload, skipped: SKIPPED }, null, 2));
-  else for (const line of lines) print(line);
+  else for (const line of [...lines, `${'RECORD'.padEnd(11)}${record.message}`]) print(line);
   if (failed) {
     const what = ended.length > 0
       ? `the keep protection stayed for ${sessionTag(r.sessionId)} after ${endedNoun(ended.length)} ended`
@@ -6677,6 +6731,12 @@ function renderMigration(ownCount) {
   return true;
 }
 
+function releasesRead() {
+  const read = readReleases(releasePaths(CONFIG_ROOT).releases, CONFIG_ROOT);
+  SKIPPED += read.refused.length + (read.directoryError ? 1 : 0);
+  return read;
+}
+
 // The only verb in this file that DESTROYS a record, and the reason it exists: the
 // store is append-only and machine-wide, so until now a mistaken takeover — or a
 // guess `--backfill` minted — was permanent for every window on the machine, and
@@ -6693,17 +6753,26 @@ function lineageForget(opts) {
   // nothing renders them, undeletable.
   const led = ledgerRead();
   const edges = led.edges;
-  if (led.directoryError) {
+  const rel = releasesRead();
+  const releasesDir = releasePaths(CONFIG_ROOT).releases;
+  const refusedReleases = rel.refused.slice(0, LEDGER_REFUSED_SHOWN);
+  const releasesState = (matched, removed, files, failed) => ({
+    matched, removed, files, failed,
+    refusedRecords: rel.refused.length, refusedFiles: refusedReleases, truncated: rel.truncated, error: rel.directoryError,
+  });
+  if (led.directoryError || rel.directoryError) {
     if (opts.json) {
       return print(JSON.stringify({
-        mode: 'forget', query: opts.forget, dryRun: !opts.apply, applied: false, refusal: 'ledger-unreadable',
-        matched: 0, removed: 0, files: [], failed: [], refusedRecords: led.refused,
+        mode: 'forget', query: opts.forget, dryRun: !opts.apply, applied: false, refusal: led.directoryError ? 'ledger-unreadable' : 'releases-unreadable',
+        matched: 0, removed: 0, files: [], failed: [], releases: releasesState(0, 0, [], []), refusedRecords: led.refused,
         ledgerTruncated: led.truncated, ledgerError: led.directoryError, schemaNewer: led.schemaNewer, skipped: SKIPPED,
       }, null, 2));
     }
-    print(`FORGET REFUSED — the ledger could not be read (${led.directoryError}).`);
+    if (led.directoryError) print(`FORGET REFUSED — the ledger could not be read (${led.directoryError}).`);
+    if (rel.directoryError) print(`FORGET REFUSED — the release records could not be read (${rel.directoryError}).`);
     print('Nothing was removed, and this is NOT evidence that no record names that session.');
-    print(`Fix the ledger (${LEDGER_DIR}) and re-run; \`lineage --diagnose\` names what failed.`);
+    if (led.directoryError) print(`Fix the ledger (${LEDGER_DIR}) and re-run; \`lineage --diagnose\` names what failed.`);
+    if (rel.directoryError) print(`Fix the release records (${releasesDir}) and re-run.`);
     return;
   }
   const startsWant = (id) => String(id || '').toLowerCase().startsWith(want);
@@ -6712,6 +6781,13 @@ function lineageForget(opts) {
   for (const e of hits) {
     if (startsWant(e.from.sessionId)) distinctSet.add(e.from.sessionId);
     if (startsWant(e.to.sessionId)) distinctSet.add(e.to.sessionId);
+  }
+  const releaseHits = rel.releases.filter((x) => startsWant(x.from.sessionId) || startsWant(x.by.sessionId));
+  const spelled = new Set([...distinctSet].map((id) => id.toLowerCase()));
+  for (const id of releaseHits.flatMap((x) => [x.from.sessionId, x.by.sessionId])) {
+    if (!startsWant(id) || spelled.has(id.toLowerCase())) continue;
+    spelled.add(id.toLowerCase());
+    distinctSet.add(id);
   }
   const distinct = [...distinctSet];
   // Refused, never resolved. `--where` picks the first candidate and prints an
@@ -6726,6 +6802,7 @@ function lineageForget(opts) {
   }
   const target = distinct[0] || null;
   const files = hits.map((e) => e.file).filter((f) => typeof f === 'string' && f);
+  const releaseFiles = releaseHits.map((x) => x.file);
   // Disclosed rather than blocking, unlike `--backfill`'s. A refused record is one
   // this command cannot see and therefore cannot remove, so the removal stays
   // correct for everything it did see — it is the COUNT that would otherwise read
@@ -6736,38 +6813,49 @@ function lineageForget(opts) {
   const notes = [];
   if (led.refused > 0) notes.push(`${led.refused} record(s) could not be read and were not examined — one of them may also name this session.`);
   { const t = truncatedNote(led); if (t) notes.push(`${t}, so records naming this session may remain beyond it.`); }
+  if (rel.refused.length > 0) {
+    const shown = refusedReleases.map((x) => `${boundText(x.file)} (${x.reason})`).join(', ');
+    const more = rel.refused.length > refusedReleases.length ? ` and ${rel.refused.length - refusedReleases.length} more` : '';
+    notes.push(`${rel.refused.length} release record(s) in ${releasesDir} could not be read and were not examined — one of them may also name this session: ${shown}${more}.`);
+  }
+  if (rel.truncated) notes.push(`only the most recent ${MAX_RELEASE_RECORDS} release record(s) were read, so older ones naming this session may remain.`);
   const refusedNote = notes.length ? notes.join(' ') : null;
   if (!opts.apply) {
     if (opts.json) {
       return print(JSON.stringify({
         mode: 'forget', query: opts.forget, dryRun: true, applied: false, refusal: null,
         session: target, matched: files.length, removed: 0, files, failed: [],
+        releases: releasesState(releaseFiles.length, 0, releaseFiles, []),
         refusedRecords: led.refused, ledgerTruncated: led.truncated, ledgerError: led.directoryError, schemaNewer: led.schemaNewer, skipped: SKIPPED,
       }, null, 2));
     }
     // Nothing matched is its own answer, not a zero-count dry run: pointing the
     // operator at --apply there names a destructive command that would do nothing,
     // and the offer is the one line of this output that carries a consequence.
-    if (!files.length) {
+    if (!files.length && !releaseFiles.length) {
       print(`No record names ${target || opts.forget}.`);
       if (refusedNote) print(`! ${refusedNote}`);
       return;
     }
-    print(`FORGET (dry run) — ${files.length} record(s) name ${target || opts.forget}`);
+    if (files.length) print(`FORGET (dry run) — ${files.length} record(s) name ${target}`);
     // Bounded like every persisted field, and for the identical reason: the name
     // comes off a directory every session on this machine can write, and these
     // lines are what an operator reads before authorising a deletion.
     for (const f of files) print(`  ${boundText(f)}`);
+    if (releaseFiles.length) print(`FORGET (dry run) — ${releaseFiles.length} release record(s) name ${target}`);
+    for (const f of releaseFiles) print(`  releases/${boundText(f)}`);
     if (refusedNote) print(`\n! ${refusedNote}`);
     print('\nNothing was removed. Re-run with --apply to remove them — the ledger is');
     print('machine-wide, so this takes them from every window and cannot be undone.');
     return;
   }
   const { removed, failed } = removeEdgeFiles(LEDGER_DIR, files, CONFIG_ROOT);
+  const gone = removeEdgeFiles(releasesDir, releaseFiles, CONFIG_ROOT);
   if (opts.json) {
     return print(JSON.stringify({
       mode: 'forget', query: opts.forget, dryRun: false, applied: true, refusal: null,
       session: target, matched: files.length, removed: removed.length, files: removed, failed,
+      releases: releasesState(releaseFiles.length, gone.removed.length, gone.removed, gone.failed),
       refusedRecords: led.refused, ledgerTruncated: led.truncated, ledgerError: led.directoryError, schemaNewer: led.schemaNewer, skipped: SKIPPED,
     }, null, 2));
   }
@@ -6777,6 +6865,9 @@ function lineageForget(opts) {
   // operator a record survived, not WHICH one, and the survivor keeps asserting a
   // handover they just asked to retract.
   for (const f of failed) print(`  ! kept ${boundText(f.file)} (${f.reason})`);
+  if (releaseFiles.length) print(`FORGET APPLIED — ${gone.removed.length} of ${releaseFiles.length} release record(s) removed from ${releasesDir}`);
+  for (const f of gone.removed) print(`  removed releases/${boundText(f)}`);
+  for (const f of gone.failed) print(`  ! kept releases/${boundText(f.file)} (${f.reason})`);
   if (refusedNote) print(`! ${refusedNote}`);
 }
 

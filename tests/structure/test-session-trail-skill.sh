@@ -2991,6 +2991,72 @@ for spec in \
 done
 rm -rf "$T41_SANDBOX"
 
+release_record_sites() {
+  local tk="$1" cm="$2" ds="$3" sk="$4" tr="$5" bad="" n step0 second decline para row forget channel governs table
+  step0="$(grep -F '**Know what the takeover will persist before you run it.**' "$tk" | head -1)"
+  second="$(grep -F '**The release of step 4 adds a second record.**' "$tk" | head -1)"
+  decline="$(grep -F 'Three ways to decline the record after that confirmation' "$tk" | head -1)"
+  para="$(grep -F '**Whichever route you took, release the old session before its remaining work' "$tk" | head -1)"
+  row="$(grep -F '| `release <selector>` |' "$cm" | head -1)"
+  forget="$(grep -F '| `lineage --forget <session> [--apply]` |' "$cm" | head -1)"
+  channel="$(grep -F "**The script's ONLY write channel of its own is the lineage ledger" "$cm" | head -1)"
+  governs="$(grep -F "**\`release --apply\` changes state in another session's worktree" "$ds" | head -1)"
+  table="$(grep -F '| `<config root>/zensu/session-lineage/v1/releases/*.json` |' "$sk" | head -1)"
+  has() { case "$2" in (*"$3"*) ;; (*) bad="$bad [$1:$3]" ;; esac; }
+  has step0 "$step0" 'The same holds for its `RECORD` line, which says that the dry run recorded nothing and names the run that can record the release'
+  for n in 'under `<config root>/zensu/session-lineage/v1/releases/`' \
+    'It holds both session ids, the verdict, the layout of the old worktree with the counts of its uncommitted changes, unpushed commits and ignored paths' \
+    'it names no path, title, branch or account' \
+    'It lands only while the ledger holds the `confirmed` edge from the old session to this one, so declining the handover record declines it as well'; do
+    has second "$second" "$n"
+  done
+  has decline "$decline" 'durably refuses every writer of the store — the handover record, the release record and `label`'
+  has step4 "$para" '**Run `--apply` after a `READY` answer too.** Nothing is left to lift then, but only that run writes the release record of step 0, so a takeover that stops at a `READY` dry run leaves no sign in the Zensu Session Hub that the old session was released'
+  has step4 "$para" 'The release stands either way, so tell the user the reason in one line and go on'
+  has row "$row" 'A dry run records nothing, so run `--apply` after a `READY` answer too: nothing is left to lift then, but only that run writes the record from which the Zensu Session Hub shows that the old session was released'
+  has row "$row" 'The record never changes the verdict or the exit code'
+  has forget "$forget" 'The release records that name that session are listed and removed with them, as `releases/<file>` in the text and under `releases` in `--json`'
+  has channel "$channel" 'writes edge records, release records and `labels.json` there, and nothing else'
+  has channel "$channel" 'which unlinks edge records and release records inside the ledger directory and nothing else'
+  has disclosure "$governs" '`ZENSU_SESSION_LINEAGE=off` does not govern any of that; it refuses only the release record'
+  has disclosure "$governs" 'but no path, title, branch or account'
+  has table "$table" 'one per `release --apply` that ended `RELEASED` or `READY` beside a confirmed edge'
+  grep -vE '^[[:space:]]*//' "$tr" | grep -qF -- 'after READY too: only that run can record the release.`' || bad="$bad script-ready-dry-run"
+  printf '%s' "$bad"
+}
+T43_BAD="$(release_record_sites "$REF_TAKEOVER" "$REF_COMMANDS" "$REF_DISCLOSURE" "$SKILL_MD" "$TRAIL_MJS")"
+[ -z "$T43_BAD" ] \
+  && check "T43 steps 0 and 4 of the takeover reference, the release, forget and write-channel passages of the command reference, the disclosure reference, the data-source table and the script's READY dry run name the release record, what it holds, how to decline it, and the --apply run that a READY answer needs as well, with the reason" PASS \
+  || check "T43 release record in the skill texts:$T43_BAD" FAIL
+T43_SANDBOX="$(mktemp -d -t session-trail-t43-XXXXXX)"
+for spec in \
+  "step4|[step4:|a step 4 that lets the takeover end on a READY dry run" \
+  "row|[row:A dry run records nothing|a release row that does not ask for --apply after READY" \
+  "script|script-ready-dry-run|a script whose READY dry run names no run that records"; do
+  mode="${spec%%|*}"; rest="${spec#*|}"; want="${rest%%|*}"; what="${rest#*|}"
+  T43_ERR="$(node -e '
+    const fs = require("fs");
+    const [takeover, commands, trail, mode, dir] = process.argv.slice(1);
+    const texts = { takeover: fs.readFileSync(takeover, "utf8"), commands: fs.readFileSync(commands, "utf8"), trail: fs.readFileSync(trail, "utf8") };
+    const cut = (name, from) => { if (texts[name].split(from).length !== 2) throw new Error("anchor missing: " + from); texts[name] = texts[name].replace(from, ""); };
+    if (mode === "step4") cut("takeover", "**Run `--apply` after a `READY` answer too.** ");
+    if (mode === "row") cut("commands", ", so run `--apply` after a `READY` answer too");
+    if (mode === "script") cut("trail", ", after READY too: only that run can record the release");
+    fs.writeFileSync(dir + "/takeover.md", texts.takeover);
+    fs.writeFileSync(dir + "/commands.md", texts.commands);
+    fs.writeFileSync(dir + "/trail.mjs", texts.trail);
+  ' "$REF_TAKEOVER" "$REF_COMMANDS" "$TRAIL_MJS" "$mode" "$T43_SANDBOX" 2>&1)"
+  if [ -n "$T43_ERR" ]; then
+    check "T43-control $what could not be built ($T43_ERR)" FAIL
+    continue
+  fi
+  case "$(release_record_sites "$T43_SANDBOX/takeover.md" "$T43_SANDBOX/commands.md" "$REF_DISCLOSURE" "$SKILL_MD" "$T43_SANDBOX/trail.mjs")" in
+    (*"$want"*) check "T43-control $what fails the release-record check" PASS ;;
+    (*) check "T43-control $what passes the release-record check" FAIL ;;
+  esac
+done
+rm -rf "$T43_SANDBOX"
+
 plan_pass_sites() {
   local sk="$1" tk="$2" cm="$3" ds="$4" tr="$5" bad="" n line max runmax code body second card
   local at_flags at_step1 at_one at_bound at_verdict at_plan at_edge

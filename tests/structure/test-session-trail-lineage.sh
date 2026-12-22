@@ -58,6 +58,7 @@ if [ -n "$UNIT_WIN_SKIP_WANT" ] && [ "$UNIT_SKIP_DECLS" = "$UNIT_WIN_SKIP_WANT" 
 else
   check "L-unit-decls win32 skip declarations drifted (source has $UNIT_SKIP_DECLS, the registry allows ${UNIT_WIN_SKIP_WANT:-<unreadable>})" FAIL
 fi
+unit_check "RR-unit the release-record unit file passes" "$PLUGIN_DIR/tests/structure/session-release-v1.test.js"
 
 FAKE="$(mktemp -d -t zensu-session-trail-lineage-XXXXXX)" || FAKE=""
 if [ -z "$FAKE" ]; then
@@ -1424,6 +1425,147 @@ OUT="$(trail "$STORE" "$SID_C" "$LIVE_PID" lineage --forget "$SID_A" --all)"
 case "$OUT" in *"--apply"*) check "L45b-control a dry run that matched something still offers the re-run" PASS ;; *) check "L45b-control a dry run that matched something still offers the re-run" FAIL ;; esac
 reset_ledger
 
+RELEASES_DIR="$CFG/zensu/session-lineage/v1/releases"
+release_fix() {
+  mkdir -p "$RELEASES_DIR"
+  printf '{"schemaVersion":1,"kind":"release","from":{"sessionId":"%s"},"by":{"sessionId":"%s"},"verdict":"released","worktree":{"layout":"linked","dirty":0,"unpushed":0,"ignored":0},"recordedAt":"2026-10-18T12:30:00.000Z","recordedBy":"session-hub@1.5.0"}' "$2" "$3" > "$RELEASES_DIR/$1"
+}
+release_names() { ls -A "$RELEASES_DIR" 2>/dev/null | LC_ALL=C sort | tr '\n' ' '; }
+
+release_fix 1-0000000000000001.json "$SID_A" "$SID_C"
+release_fix 2-0000000000000002.json "$SID_B" "$SID_A"
+release_fix 3-0000000000000003.json "$SID_D" "$SID_E"
+OUT="$(trail "$STORE" "$SID_C" "$LIVE_PID" lineage --forget "$SID_A" --json --all)"
+L71_GOT="$(jq_field "$OUT" matched):$(jq_field "$OUT" session):$(jq_field "$OUT" releases)"
+[ "$L71_GOT" = "0:$SID_A:{\"matched\":2,\"removed\":0,\"files\":[\"1-0000000000000001.json\",\"2-0000000000000002.json\"],\"failed\":[],\"refusedRecords\":0,\"refusedFiles\":[],\"truncated\":false,\"error\":null}" ] \
+  && check "L71 a dry run finds the release records that name the session on either side when no handover record does, and leaves out the one of other sessions" PASS \
+  || check "L71 the release records of a session without a handover record (got $L71_GOT)" FAIL
+trail "$STORE" "$SID_C" "$LIVE_PID" takeover "$SID_A" --no-git --all >/dev/null
+L71_BAD=""
+TXT="$(trail "$STORE" "$SID_C" "$LIVE_PID" lineage --forget "$SID_A" --all)"
+for needle in "FORGET (dry run) — 1 record(s) name $SID_A" "FORGET (dry run) — 2 release record(s) name $SID_A" '  releases/1-0000000000000001.json' '  releases/2-0000000000000002.json' 'cannot be undone'; do
+  case "$TXT" in *"$needle"*) ;; *) L71_BAD="$L71_BAD dry-lacks[$needle]" ;; esac
+done
+case "$TXT" in *3-0000000000000003*) L71_BAD="$L71_BAD dry-names-another-session" ;; esac
+[ "$(release_names)" = "1-0000000000000001.json 2-0000000000000002.json 3-0000000000000003.json " ] || L71_BAD="$L71_BAD dry-run-removed=$(release_names)"
+printf 'not json' > "$RELEASES_DIR/4-0000000000000004.json"
+TXT="$(trail "$STORE" "$SID_C" "$LIVE_PID" lineage --forget "$SID_A" --apply --all)"
+for needle in 'FORGET APPLIED — 1 of 1 record(s) removed from ' 'FORGET APPLIED — 2 of 2 release record(s) removed from ' '  removed releases/1-0000000000000001.json' '  removed releases/2-0000000000000002.json' '! 1 release record(s) in ' 'could not be read and were not examined — one of them may also name this session: 4-0000000000000004.json (corrupt).'; do
+  case "$TXT" in *"$needle"*) ;; *) L71_BAD="$L71_BAD apply-lacks[$needle]" ;; esac
+done
+[ "$(release_names)" = "3-0000000000000003.json 4-0000000000000004.json " ] || L71_BAD="$L71_BAD left=$(release_names)"
+[ "$(edge_count)" = "0" ] || L71_BAD="$L71_BAD edges=$(edge_count)"
+[ -z "$L71_BAD" ] && check "L71a the text lists handover and release records apart, --apply removes both kinds, names each file, keeps the record of other sessions and discloses the release record it could not read by file and reason" PASS || check "L71a forgetting both kinds of record:$L71_BAD" FAIL
+reset_ledger
+
+release_fix 1-0000000000000001.json "$SID_F" "$SID_C"
+release_fix 2-0000000000000002.json "$SID_G" "$SID_C"
+OUT="$(trail "$STORE" "$SID_C" "$LIVE_PID" lineage --forget "${SID_F%%-*}" --apply --all)"; L71_RC=$?
+case "$L71_RC:$OUT" in "2:"*"ambiguous --forget"*"$SID_F"*"$SID_G"*) L71_GOT=refused ;; *) L71_GOT="$L71_RC:$OUT" ;; esac
+[ "$L71_GOT" = "refused" ] && [ "$(release_names)" = "1-0000000000000001.json 2-0000000000000002.json " ] \
+  && check "L71b a prefix that two released sessions share is refused with both names, exits 2 and removes nothing" PASS \
+  || check "L71b an ambiguous prefix over release records (left $(release_names), got $L71_GOT)" FAIL
+reset_ledger
+
+trail "$STORE" "$SID_C" "$LIVE_PID" takeover "$SID_A" --no-git --all >/dev/null
+printf 'x' > "$RELEASES_DIR"
+L71_BAD=""
+OUT="$(trail "$STORE" "$SID_C" "$LIVE_PID" lineage --forget "$SID_A" --apply --json --all)"
+L71_GOT="$(jq_field "$OUT" refusal):$(jq_field "$OUT" applied):$(jq_field "$OUT" removed):$(jq_field "$OUT" ledgerError):$(jq_field "$OUT" releases.error):$(jq_field "$OUT" skipped)"
+[ "$L71_GOT" = "releases-unreadable:false:0:null:ENOTDIR:1" ] || L71_BAD="$L71_BAD json=$L71_GOT"
+TXT="$(trail "$STORE" "$SID_C" "$LIVE_PID" lineage --forget "$SID_A" --apply --all)"
+for needle in 'FORGET REFUSED — the release records could not be read (ENOTDIR).' 'NOT evidence that no record names that session' 'Fix the release records ('; do
+  case "$TXT" in *"$needle"*) ;; *) L71_BAD="$L71_BAD text-lacks[$needle]" ;; esac
+done
+case "$TXT" in *'the ledger could not be read'*) L71_BAD="$L71_BAD blames-the-ledger" ;; esac
+[ "$(edge_count)" = "1" ] || L71_BAD="$L71_BAD edges=$(edge_count)"
+[ -z "$L71_BAD" ] && check "L71c a releases directory that cannot be read refuses the whole removal under its own cause, so no handover record goes while a release record may stay" PASS || check "L71c unreadable releases directory:$L71_BAD" FAIL
+reset_ledger
+
+SID_UP="ABCDEF12-0000-0000-0000-00000000000A"
+SID_UP_LOW="abcdef12-0000-0000-0000-00000000000a"
+RELEASE_MJS="$PLUGIN_DIR/plugins/session-hub/skills/session-trail/scripts/session-release-v1.mjs"
+cp -R "$PLUGIN_DIR/plugins/session-hub" "$FAKE/companion"
+COPY_SCRIPTS="$FAKE/companion/skills/session-trail/scripts"
+upper_fix() {
+  mkdir -p "$CFG/zensu/session-lineage/v1/edges"
+  printf '{"schemaVersion":1,"from":{"sessionId":"%s"},"to":{"sessionId":"%s"},"repo":{"name":"r","root":"/r"},"reason":"manual","confidence":"confirmed","inferred":false,"recordedAt":"2026-10-18T12:29:00.000Z","recordedBy":"takeover"}' "$SID_UP" "$SID_C" > "$CFG/zensu/session-lineage/v1/edges/1-000000000000000a.json"
+  release_fix 2-000000000000000b.json "$SID_UP" "$SID_C"
+  release_fix 3-000000000000000c.json "$SID_UP_LOW" "$SID_C"
+}
+upper_fix
+L71_BAD=""
+OUT="$(trail "$STORE" "$SID_C" "$LIVE_PID" lineage --forget "$SID_UP_LOW" --json --all)"
+L71_GOT="$(jq_field "$OUT" refusal):$(jq_field "$OUT" session):$(jq_field "$OUT" matched):$(jq_field "$OUT" releases.matched)"
+[ "$L71_GOT" = "null:$SID_UP:1:2" ] || L71_BAD="$L71_BAD dry=$L71_GOT"
+TXT="$(trail "$STORE" "$SID_C" "$LIVE_PID" lineage --forget "$SID_UP" --apply --all)"; L71_RC=$?
+[ "$L71_RC" = "0" ] || L71_BAD="$L71_BAD exit=$L71_RC"
+for needle in 'FORGET APPLIED — 1 of 1 record(s) removed from ' 'FORGET APPLIED — 2 of 2 release record(s) removed from '; do
+  case "$TXT" in *"$needle"*) ;; *) L71_BAD="$L71_BAD apply-lacks[$needle]" ;; esac
+done
+[ -z "$(release_names)" ] || L71_BAD="$L71_BAD left=$(release_names)"
+[ "$(edge_count)" = "0" ] || L71_BAD="$L71_BAD edges=$(edge_count)"
+upper_fix
+rm -f "$CFG/zensu/session-lineage/v1/edges/1-000000000000000a.json"
+OUT="$(trail "$STORE" "$SID_C" "$LIVE_PID" lineage --forget "$SID_UP_LOW" --json --all)"
+L71_GOT="$(jq_field "$OUT" refusal):$(jq_field "$OUT" session):$(jq_field "$OUT" matched):$(jq_field "$OUT" releases.matched)"
+[ "$L71_GOT" = "null:$SID_UP:0:2" ] || L71_BAD="$L71_BAD releases-alone=$L71_GOT"
+[ -z "$L71_BAD" ] && check "L71d release records that spell a session in two cases name one session: they are found and removed with its handover record, and found as one session without it" PASS || check "L71d an upper-case session id:$L71_BAD" FAIL
+reset_ledger
+upper_fix
+sed 's/ || spelled\.has(id\.toLowerCase())//' "$TRAIL_MJS" > "$COPY_SCRIPTS/trail.mjs"
+OUT="$(TRAIL_MJS="$COPY_SCRIPTS/trail.mjs"; trail "$STORE" "$SID_C" "$LIVE_PID" lineage --forget "$SID_UP" --apply --all)"; L71_RC=$?
+case "$L71_RC:$OUT" in "2:"*"ambiguous --forget"*"$SID_UP"*"$SID_UP_LOW"*) L71_GOT=refused ;; *) L71_GOT="$L71_RC:$OUT" ;; esac
+[ "$L71_GOT" = "refused" ] && [ "$(edge_count)" = "1" ] \
+  && check "L71d-control a copy that compares the ids as spelled refuses the same session as ambiguous and removes nothing" PASS \
+  || check "L71d-control the copy that compares the ids as spelled (edges $(edge_count), got $L71_GOT)" FAIL
+reset_ledger
+
+release_fix 1-0000000000000001.json "$SID_A" "$SID_C"
+L71_PLANTED="$(node -e '
+const fs = require("fs"), path = require("path");
+const [dir, ordinary] = process.argv.slice(1);
+try {
+  fs.copyFileSync(path.join(dir, ordinary), path.join(dir, "2-0000000000000002\nFORGET APPLIED — 99 release record(s) removed.json"));
+  process.stdout.write("YES");
+} catch { process.stdout.write("NO"); }
+' "$RELEASES_DIR" 1-0000000000000001.json)"
+if [ "$L71_PLANTED" != YES ]; then
+  skip "L71e a release record that --apply cannot remove (this filesystem refuses the fixture)"
+else
+  L71_BAD=""
+  TXT="$(trail "$STORE" "$SID_C" "$LIVE_PID" lineage --forget "$SID_A" --apply --all)"
+  for needle in 'FORGET APPLIED — 1 of 2 release record(s) removed from ' '  removed releases/1-0000000000000001.json' '  ! kept releases/2-0000000000000002 FORGET APPLIED — 99 release record(s) removed.json (name-refused)'; do
+    case "$TXT" in *"$needle"*) ;; *) L71_BAD="$L71_BAD apply-lacks[$needle]" ;; esac
+  done
+  case "$TXT" in *"
+FORGET APPLIED — 99"*) L71_BAD="$L71_BAD name-forged-a-line" ;; esac
+  OUT="$(trail "$STORE" "$SID_C" "$LIVE_PID" lineage --forget "$SID_A" --apply --json --all)"
+  L71_GOT="$(jq_field "$OUT" releases.matched):$(jq_field "$OUT" releases.removed):$(jq_field "$OUT" releases.failed)"
+  [ "$L71_GOT" = '1:0:[{"file":"2-0000000000000002\nFORGET APPLIED — 99 release record(s) removed.json","reason":"name-refused"}]' ] || L71_BAD="$L71_BAD json=$L71_GOT"
+  [ "$(node -p 'require("node:fs").readdirSync(process.argv[1]).length' "$RELEASES_DIR")" = "1" ] || L71_BAD="$L71_BAD file-gone"
+  [ -z "$L71_BAD" ] && check "L71e a release record that --apply could not remove is counted apart and named with its reason, in the text and under --json, and its file name forges no line" PASS || check "L71e a release record that stayed:$L71_BAD" FAIL
+fi
+reset_ledger
+
+for i in 1 2 3; do release_fix "$i-000000000000000$i.json" "$SID_A" "$SID_C"; done
+cp "$TRAIL_MJS" "$COPY_SCRIPTS/trail.mjs"
+sed 's/^export const MAX_RELEASE_RECORDS = MAX_EDGE_RECORDS;$/export const MAX_RELEASE_RECORDS = 2;/' "$RELEASE_MJS" > "$COPY_SCRIPTS/session-release-v1.mjs"
+L71_BAD=""
+TXT="$(trail "$STORE" "$SID_C" "$LIVE_PID" lineage --forget "$SID_A" --all)"
+case "$TXT" in *"3 release record(s) name $SID_A"*) ;; *) L71_BAD="$L71_BAD full-read-lacks-three" ;; esac
+case "$TXT" in *'only the most recent'*) L71_BAD="$L71_BAD full-read-claims-a-cap" ;; esac
+OUT="$(TRAIL_MJS="$COPY_SCRIPTS/trail.mjs"; trail "$STORE" "$SID_C" "$LIVE_PID" lineage --forget "$SID_A" --json --all)"
+L71_GOT="$(jq_field "$OUT" releases.matched):$(jq_field "$OUT" releases.truncated)"
+[ "$L71_GOT" = "2:true" ] || L71_BAD="$L71_BAD json=$L71_GOT"
+TXT="$(TRAIL_MJS="$COPY_SCRIPTS/trail.mjs"; trail "$STORE" "$SID_C" "$LIVE_PID" lineage --forget "$SID_A" --apply --all)"
+for needle in 'FORGET APPLIED — 2 of 2 release record(s) removed from ' '! only the most recent 2 release record(s) were read, so older ones naming this session may remain.'; do
+  case "$TXT" in *"$needle"*) ;; *) L71_BAD="$L71_BAD capped-lacks[$needle]" ;; esac
+done
+[ "$(release_names)" = "1-0000000000000001.json " ] || L71_BAD="$L71_BAD left=$(release_names)"
+[ -z "$L71_BAD" ] && check "L71f a read that stopped at the record cap says so beside its count, because an older release record of the session stays, and a full read claims no cap" PASS || check "L71f a capped read of the release records:$L71_BAD" FAIL
+reset_ledger
+
 # -- L46 -- a plugin tree missing its shared lib says so, and does not crash ---
 # hostPath is reached from resolveRoots, which ran at MODULE LOAD. fail() calls
 # flush(), flush() calls skippedNote(), and skippedNote() reads two module-scope
@@ -1435,7 +1577,7 @@ reset_ledger
 # between the two reads them.
 TDZ_TREE="$(mktemp -d -t zensu-tdz-XXXXXX)"
 mkdir -p "$TDZ_TREE/skills/session-trail/scripts"
-cp "$PLUGIN_DIR/plugins/session-hub/skills/session-trail/scripts/trail.mjs" "$PLUGIN_DIR/plugins/session-hub/skills/session-trail/scripts/session-lineage-v1.mjs" "$PLUGIN_DIR/plugins/session-hub/skills/session-trail/scripts/linked-sessions-v1.mjs" "$PLUGIN_DIR/plugins/session-hub/skills/session-trail/scripts/autopilot-runs-v1.mjs" "$TDZ_TREE/skills/session-trail/scripts/" 2>/dev/null
+cp "$PLUGIN_DIR/plugins/session-hub/skills/session-trail/scripts/trail.mjs" "$PLUGIN_DIR/plugins/session-hub/skills/session-trail/scripts/session-lineage-v1.mjs" "$PLUGIN_DIR/plugins/session-hub/skills/session-trail/scripts/linked-sessions-v1.mjs" "$PLUGIN_DIR/plugins/session-hub/skills/session-trail/scripts/autopilot-runs-v1.mjs" "$PLUGIN_DIR/plugins/session-hub/skills/session-trail/scripts/session-release-v1.mjs" "$TDZ_TREE/skills/session-trail/scripts/" 2>/dev/null
 TDZ_OUT="$( CLAUDE_CONFIG_DIR="$TDZ_TREE/cfg" HOME="$TDZ_TREE" USERPROFILE="$TDZ_TREE" node "$TDZ_TREE/skills/session-trail/scripts/trail.mjs" lineage --all 2>&1 )"
 case "$TDZ_OUT" in *ReferenceError*) check "L46 a tree without hooks/lib does not crash before its own diagnostic" FAIL ;; *) check "L46 a tree without hooks/lib does not crash before its own diagnostic" PASS ;; esac
 case "$TDZ_OUT" in *"plugin tree is incomplete"*) check "L46a and the authored diagnostic is what the user actually sees" PASS ;; *) check "L46a the authored diagnostic is what the user sees (got ${TDZ_OUT:-<empty>})" FAIL ;; esac

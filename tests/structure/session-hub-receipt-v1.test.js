@@ -103,7 +103,7 @@ test('the module speaks the command and directory its handover contract declares
 });
 
 test('the linked-sessions capability names the lineage ledger a takeover writes and declares the own-data-folder store lookup, beside takeover contract 2', () => {
-  assert.deepEqual(Object.keys(contract), ['schemaVersion', 'takeover', 'receipts', 'linkedSessions']);
+  assert.deepEqual(Object.keys(contract), ['schemaVersion', 'takeover', 'receipts', 'linkedSessions', 'release']);
   assert.equal(contract.takeover.contract, 2);
   assert.deepEqual(contract.linkedSessions, {
     contract: 1,

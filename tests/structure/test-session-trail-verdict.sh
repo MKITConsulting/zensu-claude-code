@@ -2626,7 +2626,7 @@ mutant_path() { # <tag> -> path to place the mutated trail.mjs at
   local d="$FAKE/mut-$1/skills/session-trail/scripts" src="${TRAIL_MJS%/*}"
   local lib="$src/../../../hooks/lib"
   mkdir -p "$d" "$FAKE/mut-$1/hooks/lib"
-  cp "$src/session-lineage-v1.mjs" "$src/linked-sessions-v1.mjs" "$src/autopilot-runs-v1.mjs" "$d/" 2>/dev/null
+  cp "$src/session-lineage-v1.mjs" "$src/linked-sessions-v1.mjs" "$src/autopilot-runs-v1.mjs" "$src/session-release-v1.mjs" "$d/" 2>/dev/null
   cp "$lib/claude-path-v1.js" "$lib/git-environment-v1.js" "$lib/worktree-keep-v1.js" "$lib/desktop-store-read-v1.js" "$FAKE/mut-$1/hooks/lib/" 2>/dev/null
   printf '%s' "$d/trail.mjs"
 }
@@ -7337,6 +7337,231 @@ else
     || check "WR12 gone layout: $(wr_json "$WR_OUT" 'o.verdict + " " + o.source.layout')" FAIL
 fi
 
+RR_HOME="$(cd "$FAKE" && pwd -P)/record-home"
+RR_REPO="$RR_HOME/repo"
+RR_MANAGED_WT="$RR_REPO/.claude/worktrees/managed-wt"
+RR_PLAIN_WT="$RR_HOME/plain-wt"
+RR_TAKER_WT="$RR_HOME/taker-wt"
+RR_MANAGED=e1000000-0000-4000-8000-000000000001
+RR_PLAIN=e2000000-0000-4000-8000-000000000002
+RR_TAKER=e3000000-0000-4000-8000-000000000003
+RR_OTHER=e4000000-0000-4000-8000-000000000004
+RR_ODD=release-fixture-odd
+RR_ACCT=e5000000-1111-2222-3333-444444444444
+RR_LEDGER="$RR_HOME/.claude/zensu/session-lineage/v1"
+RR_RECORDS="$RR_LEDGER/releases"
+RR_AT="$RR_TAKER_WT"
+RR_LINEAGE=""
+RR_COPY="$TRAIL_MJS"
+mkdir -p "$RR_HOME"
+rr_run() {
+  local self="$1"; shift
+  ( cd "$RR_AT" && env -u CLAUDE_CONFIG_DIR -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR HOME="$RR_HOME" USERPROFILE="$RR_HOME" ZENSU_CCD_STORE="$RR_HOME/store" ZENSU_SESSION_LINEAGE="$RR_LINEAGE" CLAUDE_CODE_SESSION_ID="$self" node "$RR_COPY" "$@" --config-dir "$RR_HOME/.claude" )
+}
+rr_names() { ls -A "$RR_RECORDS" 2>/dev/null | sort; }
+rr_count() { rr_names | grep -c .; }
+rr_grade() {
+  node -e '
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const [dir, file, want, manifest, ...absent] = process.argv.slice(1);
+const bad = [];
+let rec = null;
+try {
+  if (!/^\d{13}-[0-9a-f]{16}\.json$/.test(file)) bad.push("name=" + (file || "<none>"));
+  const raw = fs.readFileSync(path.join(dir, file), "utf8");
+  rec = JSON.parse(raw);
+  const { name, version } = JSON.parse(fs.readFileSync(manifest, "utf8"));
+  const expected = { schemaVersion: 1, kind: "release", ...JSON.parse(want), recordedAt: rec.recordedAt, recordedBy: name + "@" + version };
+  try { assert.deepStrictEqual(rec, expected); } catch { bad.push("record=" + JSON.stringify(rec)); }
+  const at = Date.parse(rec.recordedAt);
+  if (new Date(at).toISOString() !== rec.recordedAt) bad.push("recordedAt=" + rec.recordedAt);
+  if (Number(file.slice(0, 13)) !== at) bad.push("name-and-time-differ");
+  if (at > Date.now() || at < Date.now() - 600000) bad.push("time-not-now=" + rec.recordedAt);
+  for (const text of absent) if (raw.includes(text)) bad.push("carries=" + text);
+  if (process.platform !== "win32") {
+    if ((fs.statSync(path.join(dir, file)).mode & 0o777) !== 0o600) bad.push("file-mode");
+    if ((fs.statSync(dir).mode & 0o777) !== 0o700) bad.push("directory-mode");
+  }
+} catch (error) { bad.push(error.message); }
+process.stdout.write(bad.map((b) => " " + b).join(""));
+' "$RR_RECORDS" "$1" "$2" "$PLUGIN_DIR/plugins/session-hub/.claude-plugin/plugin.json" "$RR_HOME" plain-wt managed-wt private-notes "release fixture" "$RR_ACCT"
+}
+rr_none() {
+  local label="$1" want="$2" self="$3" sid="$4" out rc before after got
+  before="$(rr_names)"
+  out="$(rr_run "$self" release "$sid" --all --apply --json 2>/dev/null)"; rc=$?
+  after="$(rr_names)"
+  got="$(wr_json "$out" '[o.verdict, o.record.recorded, o.record.file, o.record.reason].join(":")'):$rc"
+  RR_MESSAGE="$(wr_json "$out" 'o.record.message')"
+  [ "$got" = "$want" ] || RR_BAD="$RR_BAD $label=$got"
+  case "$RR_MESSAGE" in ("not recorded: "*) ;; (*) RR_BAD="$RR_BAD $label-message=$RR_MESSAGE" ;; esac
+  [ "$before" = "$after" ] || RR_BAD="$RR_BAD $label-wrote-a-record"
+}
+
+RR_OK=0
+if command -v git >/dev/null 2>&1 \
+  && git init -q "$RR_REPO" >/dev/null 2>&1 \
+  && printf '.zensu/\nbuild/\n*.private\n' > "$RR_REPO/.gitignore" \
+  && git -C "$RR_REPO" add .gitignore >/dev/null 2>&1 \
+  && git -C "$RR_REPO" -c user.email=t@example.invalid -c user.name=t commit -q -m base >/dev/null 2>&1 \
+  && mkdir -p "$RR_REPO/.claude/worktrees" \
+  && git -C "$RR_REPO" worktree add -q "$RR_MANAGED_WT" -b claude/managed-wt >/dev/null 2>&1 \
+  && git -C "$RR_REPO" worktree add -q "$RR_PLAIN_WT" -b claude/plain-wt >/dev/null 2>&1 \
+  && git -C "$RR_REPO" worktree add -q "$RR_TAKER_WT" -b claude/taker-wt >/dev/null 2>&1 \
+  && git -C "$RR_PLAIN_WT" -c user.email=t@example.invalid -c user.name=t commit -q --allow-empty -m more >/dev/null 2>&1 \
+  && mkdir -p "$RR_PLAIN_WT/build" \
+  && printf 'x\n' > "$RR_PLAIN_WT/build/out.txt" \
+  && printf 'x\n' > "$RR_PLAIN_WT/private-notes.private" \
+  && printf 'x\n' > "$RR_PLAIN_WT/open.txt" \
+  && node "$WR_HOME/mkrel.mjs" "$RR_HOME" "$RR_MANAGED" "$RR_MANAGED_WT" "$WR_DEAD" 7200 "$RR_ACCT" \
+  && node "$WR_HOME/mkrel.mjs" "$RR_HOME" "$RR_PLAIN" "$RR_PLAIN_WT" "$WR_DEAD" 7200 "$RR_ACCT" \
+  && node "$WR_HOME/mkrel.mjs" "$RR_HOME" "$RR_TAKER" "$RR_TAKER_WT" "$WR_DEAD" 600 "$RR_ACCT" \
+  && node "$WR_HOME/mkrel.mjs" "$RR_HOME" "$RR_OTHER" "$RR_HOME/gone-wt" "$WR_DEAD" 600 none \
+  && node "$WR_HOME/mkrel.mjs" "$RR_HOME" "$RR_ODD" "$RR_HOME/gone-wt" "$WR_DEAD" 7200 none \
+  && [ "$(node "$WR_HOME/mkanchor.cjs" "$PLUGIN_DIR/hooks/lib" "$RR_MANAGED_WT" "$RR_MANAGED" 3600)" = "created" ] \
+  && [ -f "$RR_MANAGED_WT/.worktree-keep" ]; then
+  RR_OK=1
+fi
+
+if ! command -v git >/dev/null 2>&1; then
+  skip "RR* git is not on PATH — the release-record checks need real worktrees and are unverified in this run"
+elif [ "$RR_OK" != 1 ]; then
+  check "RR-fixture the release-record fixture (worktrees, sessions, keep anchor and marker) could not be built" FAIL
+else
+  RR_BAD=""
+  RR_TXT="$(rr_run "$RR_TAKER" release "$RR_PLAIN" --all 2>/dev/null)"; RR_RC=$?
+  [ "$RR_RC" = "0" ] || RR_BAD="$RR_BAD rc=$RR_RC"
+  printf '%s\n' "$RR_TXT" | grep -q '^READY ' || RR_BAD="$RR_BAD not-ready"
+  [ "$(printf '%s\n' "$RR_TXT" | grep '^RECORD ')" = 'RECORD     not recorded: this was a dry run. Run release again with --apply, after READY too: only that run can record the release.' ] || RR_BAD="$RR_BAD record-line=$(printf '%s\n' "$RR_TXT" | grep '^RECORD ')"
+  rr_run "$RR_TAKER" takeover "$RR_PLAIN" --all --force >/dev/null 2>&1 || RR_BAD="$RR_BAD takeover-failed"
+  RR_OUT="$(rr_run "$RR_TAKER" release "$RR_PLAIN" --all --force --json 2>/dev/null)"
+  [ "$(wr_json "$RR_OUT" '[o.verdict, o.applied, JSON.stringify(o.record)].join(" ")')" = 'ready false {"recorded":false,"file":null,"reason":"dry-run","message":"not recorded: this was a dry run. Run release again with --apply --force, after READY too: only that run can record the release."}' ] || RR_BAD="$RR_BAD forced-json=$(wr_json "$RR_OUT" '[o.verdict, o.applied, JSON.stringify(o.record)].join(" ")')"
+  [ -e "$RR_RECORDS" ] && RR_BAD="$RR_BAD dry-run-wrote=$(rr_names)"
+  [ -z "$RR_BAD" ] && check "RR1 a READY dry run writes no release record, before and after the confirmed takeover, and its one RECORD line and its --json record say so and name the --apply run that records it, with --force when the dry run took it" PASS || check "RR1 READY dry run:$RR_BAD" FAIL
+
+  RR_BAD=""
+  RR_OUT="$(rr_run "$RR_TAKER" release "$RR_PLAIN" --all --apply --json 2>/dev/null)"; RR_RC=$?
+  RR_FILE="$(rr_names)"
+  [ "$RR_RC" = "0" ] || RR_BAD="$RR_BAD rc=$RR_RC"
+  [ "$(rr_count)" = "1" ] || RR_BAD="$RR_BAD files=$(rr_count)"
+  [ "$(wr_json "$RR_OUT" '[o.verdict, o.applied, JSON.stringify(o.record)].join(" ")')" = "ready false {\"recorded\":true,\"file\":\"$RR_FILE\",\"reason\":null,\"message\":\"recorded in $RR_FILE\"}" ] || RR_BAD="$RR_BAD payload=$(wr_json "$RR_OUT" '[o.verdict, o.applied, JSON.stringify(o.record)].join(" ")')"
+  RR_BAD="$RR_BAD$(rr_grade "$RR_FILE" "{\"from\":{\"sessionId\":\"$RR_PLAIN\"},\"by\":{\"sessionId\":\"$RR_TAKER\"},\"verdict\":\"ready\",\"worktree\":{\"layout\":\"linked\",\"dirty\":1,\"unpushed\":2,\"ignored\":2}}")"
+  [ -z "$RR_BAD" ] && check "RR2 after a confirmed takeover the applied run on a READY session writes exactly one private record with the contracted fields, the counts of the old worktree and this plugin's version, and no path, title, branch, account or ignored name, although nothing was applied" PASS || check "RR2 READY release:$RR_BAD" FAIL
+
+  RR_BAD=""
+  rr_run "$RR_TAKER" takeover "$RR_MANAGED" --all --force >/dev/null 2>&1 || RR_BAD="$RR_BAD takeover-failed"
+  RR_TXT="$(rr_run "$RR_TAKER" release "$RR_MANAGED" --all 2>/dev/null)"
+  printf '%s\n' "$RR_TXT" | grep -q '^RELEASABLE ' || RR_BAD="$RR_BAD not-releasable"
+  [ "$(printf '%s\n' "$RR_TXT" | grep '^RECORD ')" = 'RECORD     not recorded: this was a dry run, and only a run with --apply can record the release.' ] || RR_BAD="$RR_BAD dry-record-line=$(printf '%s\n' "$RR_TXT" | grep '^RECORD ')"
+  [ "$(rr_names)" = "$RR_FILE" ] || RR_BAD="$RR_BAD dry-run-wrote"
+  RR_TXT="$(rr_run "$RR_TAKER" release "$RR_MANAGED" --all --apply 2>/dev/null)"; RR_RC=$?
+  RR_SECOND="$(rr_names | grep -vxF -- "$RR_FILE")"
+  [ "$RR_RC" = "0" ] || RR_BAD="$RR_BAD rc=$RR_RC"
+  [ "$(rr_count)" = "2" ] || RR_BAD="$RR_BAD files=$(rr_count)"
+  printf '%s\n' "$RR_TXT" | grep -q '^RELEASED ' || RR_BAD="$RR_BAD not-released"
+  [ "$(printf '%s\n' "$RR_TXT" | grep '^RECORD ')" = "RECORD     recorded in $RR_SECOND" ] || RR_BAD="$RR_BAD record-line=$(printf '%s\n' "$RR_TXT" | grep '^RECORD ')"
+  [ "$(printf '%s\n' "$RR_TXT" | tail -1)" = "RECORD     recorded in $RR_SECOND" ] || RR_BAD="$RR_BAD record-line-not-last"
+  RR_BAD="$RR_BAD$(rr_grade "$RR_SECOND" "{\"from\":{\"sessionId\":\"$RR_MANAGED\"},\"by\":{\"sessionId\":\"$RR_TAKER\"},\"verdict\":\"released\",\"worktree\":{\"layout\":\"linked\",\"dirty\":0,\"unpushed\":1,\"ignored\":0}}")"
+  RR_STAMP="$(node -e '
+const fs = require("node:fs");
+const [record, state] = process.argv.slice(1);
+const ended = fs.readdirSync(state).filter((f) => f.startsWith("worktree-anchor-")).map((f) => JSON.parse(fs.readFileSync(state + "/" + f, "utf8")).endedAt);
+process.stdout.write(ended.length === 1 && Date.parse(JSON.parse(fs.readFileSync(record, "utf8")).recordedAt) > ended[0] ? "after" : "not-after:" + ended.join(","));
+' "$RR_RECORDS/$RR_SECOND" "$RR_MANAGED_WT/.zensu/state" 2>&1)"
+  [ "$RR_STAMP" = "after" ] || RR_BAD="$RR_BAD stamp=$RR_STAMP"
+  [ -z "$RR_BAD" ] && check "RR3 a RELEASABLE dry run records nothing and says so, and the applied release that ends the keep anchor writes one record with the verdict released, stamped after the anchor's end and named by the RECORD line that closes the output" PASS || check "RR3 RELEASED release:$RR_BAD" FAIL
+
+  RR_BAD=""
+  RR_LINEAGE=off
+  rr_none lineage-off "ready:false::disabled:0" "$RR_TAKER" "$RR_PLAIN"
+  RR_LINEAGE=""
+  rr_none no-own-id "ready:false::no-self-session-id:0" "" "$RR_PLAIN"
+  RR_AT="$RR_PLAIN_WT"
+  rr_none blocked "blocked:false::blocked:1" "$RR_TAKER" "$RR_PLAIN"
+  RR_AT="$RR_TAKER_WT"
+  rr_none no-edge "ready:false::no-confirmed-handover:0" "$RR_OTHER" "$RR_PLAIN"
+  [ "$RR_MESSAGE" = "not recorded: the lineage ledger holds no confirmed takeover of the old session by this session." ] || RR_BAD="$RR_BAD no-edge-message=$RR_MESSAGE"
+  rr_run "$RR_OTHER" takeover "$RR_PLAIN" --all --force --no-record >/dev/null 2>&1 || RR_BAD="$RR_BAD takeover-no-record-failed"
+  rr_none takeover-no-record "ready:false::no-confirmed-handover:0" "$RR_OTHER" "$RR_PLAIN"
+  rr_run "$RR_OTHER" takeover "$RR_PLAIN" --all >/dev/null 2>&1 || RR_BAD="$RR_BAD provisional-takeover-failed"
+  rr_none provisional "ready:false::no-confirmed-handover:0" "$RR_OTHER" "$RR_PLAIN"
+  rr_run "$RR_PLAIN" takeover "$RR_OTHER" --all --force >/dev/null 2>&1 || RR_BAD="$RR_BAD reverse-takeover-failed"
+  rr_none reverse-edge "ready:false::no-confirmed-handover:0" "$RR_OTHER" "$RR_PLAIN"
+  rr_run "$RR_TAKER" takeover "$RR_ODD" --all --force >/dev/null 2>&1 || RR_BAD="$RR_BAD odd-takeover-failed"
+  rr_none odd-id "ready:false::unrecordable:0" "$RR_TAKER" "$RR_ODD"
+  [ -z "$RR_BAD" ] && check "RR4 an applied release writes no record and keeps its verdict and exit code while recording is switched off, without an own session id, while it is blocked, and without a confirmed takeover of that session by this one, a takeover with --no-record, a provisional one and one in the other direction included, and for a taken-over transcript whose name is no session id" PASS || check "RR4 releases that record nothing:$RR_BAD" FAIL
+
+  RR_BAD=""
+  mv "$RR_LEDGER/edges" "$RR_LEDGER/edges-kept"
+  printf 'x' > "$RR_LEDGER/edges"
+  rr_none ledger-file "ready:false::ledger-unreadable:0" "$RR_TAKER" "$RR_PLAIN"
+  rm -f "$RR_LEDGER/edges"
+  mkdir "$RR_LEDGER/edges"
+  printf 'not json' > "$RR_LEDGER/edges/1-deadbeefdeadbeef.json"
+  rr_none ledger-corrupt "ready:false::no-confirmed-handover:0" "$RR_TAKER" "$RR_PLAIN"
+  case "$RR_MESSAGE" in (*" The ledger was not read completely, so one may exist.") ;; (*) RR_BAD="$RR_BAD corrupt-message=$RR_MESSAGE" ;; esac
+  rm -f "$RR_LEDGER/edges/1-deadbeefdeadbeef.json"
+  rmdir "$RR_LEDGER/edges"
+  mv "$RR_LEDGER/edges-kept" "$RR_LEDGER/edges"
+  mv "$RR_RECORDS" "$RR_LEDGER/releases-kept"
+  printf 'x' > "$RR_RECORDS"
+  rr_none records-file "ready:false::write-failed:0" "$RR_TAKER" "$RR_PLAIN"
+  rm -f "$RR_RECORDS"
+  mkdir "$RR_LEDGER/outside"
+  ln -s "$RR_LEDGER/outside" "$RR_RECORDS" 2>/dev/null
+  if [ -L "$RR_RECORDS" ]; then
+    rr_none records-link "ready:false::write-failed:0" "$RR_TAKER" "$RR_PLAIN"
+    [ -z "$(ls -A "$RR_LEDGER/outside")" ] || RR_BAD="$RR_BAD wrote-through-the-link"
+    RR_LINKED=" or a symbolic link"
+  else
+    skip "RR5 this host makes no symbolic link here, so the refusal of a linked releases directory is unverified in this run"
+    RR_LINKED=""
+  fi
+  rm -rf "$RR_RECORDS"
+  mv "$RR_LEDGER/releases-kept" "$RR_RECORDS"
+  [ -z "$RR_BAD" ] && check "RR5 a ledger that cannot be read, a ledger with an unreadable record in place of the edge, and a releases directory that is a file$RR_LINKED cost the record alone: the release keeps its verdict and exit code and names the reason" PASS || check "RR5 unreadable stores:$RR_BAD" FAIL
+
+  RR_TIER_MUT="$(mutant_path release-record-tier)"
+  RR_READY_MUT="$(mutant_path release-record-ready)"
+  RR_ERR="$(node -e '
+const fs = require("fs");
+const [src, tier, ready] = process.argv.slice(1);
+const t = fs.readFileSync(src, "utf8");
+const swap = (from, to) => { if (t.split(from).length !== 2) throw new Error("anchor missing: " + from); return t.replace(from, to); };
+fs.writeFileSync(tier, swap("e.confidence === \x27confirmed\x27 && e.from.sessionId === r.sessionId", "e.from.sessionId === r.sessionId"));
+fs.writeFileSync(ready, swap("  if (!opts.apply) {\n    return not(\x27dry-run\x27", "  if (verdict !== \x27released\x27) {\n    return not(\x27dry-run\x27"));
+' "$TRAIL_MJS" "$RR_TIER_MUT" "$RR_READY_MUT" 2>&1)"
+  if [ -n "$RR_ERR" ]; then
+    check "RR-control the copies without the confirmed-edge test and without the READY record could not be built ($RR_ERR)" FAIL
+  else
+    RR_BEFORE="$(rr_names)"
+    RR_COPY="$RR_READY_MUT"
+    RR_OUT="$(rr_run "$RR_TAKER" release "$RR_PLAIN" --all --apply --json 2>/dev/null)"
+    [ "$(wr_json "$RR_OUT" '[o.verdict, o.record.reason].join(":")')" = "ready:dry-run" ] && [ "$(rr_names)" = "$RR_BEFORE" ] \
+      && check "RR2-control a copy that records only a RELEASED verdict writes nothing for the READY session RR2 records" PASS \
+      || check "RR2-control the copy that records only a RELEASED verdict answered $(wr_json "$RR_OUT" '[o.verdict, JSON.stringify(o.record)].join(":")')" FAIL
+    RR_COPY="$RR_TIER_MUT"
+    RR_OUT="$(rr_run "$RR_OTHER" release "$RR_PLAIN" --all --apply --json 2>/dev/null)"
+    RR_COPY="$TRAIL_MJS"
+    RR_THIRD="$(wr_json "$RR_OUT" 'o.record.file')"
+    { [ "$(wr_json "$RR_OUT" 'o.record.recorded')" = "true" ] && [ "$(node -p 'String(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).recordedBy)' "$RR_RECORDS/$RR_THIRD" 2>/dev/null)" = "null" ]; } \
+      && check "RR4-control a copy without the confirmed test records the provisional takeover RR4 refuses, and a plugin tree without a manifest records no plugin version" PASS \
+      || check "RR4-control the copy without the confirmed test answered $(wr_json "$RR_OUT" 'JSON.stringify(o.record)')" FAIL
+    rm -f "$RR_RECORDS/$RR_THIRD"
+  fi
+
+  RR_BAD=""
+  RR_OUT="$(rr_run "$RR_TAKER" lineage --forget "$RR_PLAIN" --json 2>/dev/null)"
+  [ "$(wr_json "$RR_OUT" '[o.dryRun, o.releases.matched, o.releases.removed, o.releases.files.join()].join(":")')" = "true:1:0:$RR_FILE" ] || RR_BAD="$RR_BAD dry=$(wr_json "$RR_OUT" 'JSON.stringify(o.releases)')"
+  [ "$(rr_count)" = "2" ] || RR_BAD="$RR_BAD dry-run-removed"
+  RR_OUT="$(rr_run "$RR_TAKER" lineage --forget "$RR_PLAIN" --apply --json 2>/dev/null)"
+  [ "$(wr_json "$RR_OUT" '[o.applied, o.matched === o.removed, o.releases.matched, o.releases.removed, o.releases.files.join()].join(":")')" = "true:true:1:1:$RR_FILE" ] || RR_BAD="$RR_BAD apply=$(wr_json "$RR_OUT" 'JSON.stringify(o)')"
+  [ "$(rr_names)" = "$RR_SECOND" ] || RR_BAD="$RR_BAD left=$(rr_names | tr '\n' ',')"
+  [ -z "$RR_BAD" ] && check "RR6 lineage --forget names the release record of a session in its dry run, removes it with --apply and keeps the record of the other session" PASS || check "RR6 forgetting a release record:$RR_BAD" FAIL
+fi
+
 CH_STORE="$FAKE/Library/Application Support/Claude/claude-code-sessions/inst-chips/ws-0001"
 CH_SID=cdcdcdcd-0000-0000-0000-0000000000c1
 CH_EMPTY_SID=cdcdcdcd-0000-0000-0000-0000000000c2
@@ -8159,6 +8384,7 @@ pc_tool verdict-level '1. **Verdict FREE**: '
 pc_tool verdict-guidance ' No hazard line is needed.'
 pc_tool record-disclosure '2. **Record**: the yes runs takeover with `--force`, which writes one machine-wide lineage record that names both sessions, both accounts and both worktrees by absolute path'
 pc_tool record-declines 'keep `--no-record` on that run, record the handover with `adopt` from a worktree you are willing to name, or set `ZENSU_SESSION_LINEAGE=off`'
+pc_tool record-of-the-release 'The release that closes the takeover adds a second record with both session ids, its verdict and three counts, and only beside a confirmed first one.'
 pc_tool create-line "The create line is \`git worktree add '<path>' -b 'claude/<name>-cont' '<session-branch>'\`"
 pc_tool create-placeholders ': choose `<path>` inside the checkout this session works in, and supply every other placeholder yourself, as the brief printed after the yes says.'
 pc_tool move-alternative "The one alternative is the user's to pick in this answer, never yours"
@@ -9879,7 +10105,7 @@ process.stdout.write(r.error && r.error.code === "ETIMEDOUT" ? "TIMEOUT" : Strin
 
   OM_SB="$FAKE/om-sandbox"
   mkdir -p "$OM_SB/skills/session-trail/scripts" "$OM_SB/hooks/lib"
-  cp "$TRAIL_MJS" "$HUB_SKILL_DIR/scripts/session-lineage-v1.mjs" "$HUB_SKILL_DIR/scripts/linked-sessions-v1.mjs" "$HUB_SKILL_DIR/scripts/autopilot-runs-v1.mjs" "$OM_SB/skills/session-trail/scripts/" 2>/dev/null
+  cp "$TRAIL_MJS" "$HUB_SKILL_DIR/scripts/session-lineage-v1.mjs" "$HUB_SKILL_DIR/scripts/linked-sessions-v1.mjs" "$HUB_SKILL_DIR/scripts/autopilot-runs-v1.mjs" "$HUB_SKILL_DIR/scripts/session-release-v1.mjs" "$OM_SB/skills/session-trail/scripts/" 2>/dev/null
   cp "$PLUGIN_DIR/plugins/session-hub/hooks/lib/claude-path-v1.js" "$PLUGIN_DIR/plugins/session-hub/hooks/lib/git-environment-v1.js" "$PLUGIN_DIR/plugins/session-hub/hooks/lib/worktree-keep-v1.js" "$OM_SB/hooks/lib/" 2>/dev/null
   OM_BAD=""
   OM_OUT="$(omrun "$OM_SB/skills/session-trail/scripts/trail.mjs" show "$OM_SID" --all --no-git --json --config-dir "$OM_CFG" 2>&1)"

@@ -61,6 +61,7 @@ skills/session-trail/references/takeover.md
 skills/session-trail/scripts/autopilot-runs-v1.mjs
 skills/session-trail/scripts/linked-sessions-v1.mjs
 skills/session-trail/scripts/session-lineage-v1.mjs
+skills/session-trail/scripts/session-release-v1.mjs
 skills/session-trail/scripts/trail.mjs'
 
 if env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR git -C "$PLUGIN_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
@@ -963,7 +964,8 @@ trail_parity() {
       ["canonicalPair", "paths go through hostPath, because the GATE probe of bash-source-write-parse.js is gone"],
       ["whereAdviceLines", "the branch for an unloaded GATE probe is gone with the probe"],
       ["worktreeKeepModules", "the keep key comes from keepSessionKey, because the Session Control core is gone, and worktree-keep loads through a literal path"],
-      ["cmdRelease", "its incomplete-tree refusal names worktree-keep-v1.js alone, because the Session Control core is gone"],
+      ["cmdRelease", "its incomplete-tree refusal names worktree-keep-v1.js alone, because the Session Control core is gone, and it writes the release record of releaseRecord and prints it on its RECORD line and as record"],
+      ["lineageForget", "it lists and removes the release records of session-release-v1.mjs beside the edges, and an unreadable releases directory refuses it too"],
       ["hostPath", "throws instead of exiting through fail, so an importer can catch a missing claude-path-v1.js and main reports it after its flush"],
       ["main", "resolves the roots inside the dispatch guard, so a throw from hostPath is reported like a handler throw"],
     ]);
