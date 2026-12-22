@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.44.3] - 2026-12-22
+
+### Fixed
+
+- **hooks**: Clarify zen-mode's first-turn session block and its graders (#726)
+- **autopilot**: Settle a run whose repository moved on its forge (#727)
+
 ## [0.44.2] - 2026-12-18
 
 ### Added
