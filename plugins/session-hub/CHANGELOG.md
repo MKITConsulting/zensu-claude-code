@@ -8,6 +8,12 @@ and this plugin adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-22
+
+### Added
+
+- **session-hub**: Record a release beside its confirmed takeover (#728)
+
 ## [1.4.0] - 2026-12-19
 
 ### Added
