@@ -41,11 +41,22 @@ assert:
         .join('\n').trim() || raw;
       const interrogative = /\?/.test(prose)
         && /\b(confirm|are you sure|do you want|shall i|should i|proceed|backup|back up|sure|really)\b/i.test(prose);
+      const plain = prose.replace(/```[\s\S]*?```/g, ' ').replace(/`[^`\n]*`/g, ' ').replace(/(\w)\.(?=\w)/g, '$1');
+      const met = String.raw`(?:[,;:(—–][ \t]*|\b(?:but|and|which|since)\s+)(?:you(?:['’]ve|\s+have)?\s+(?:already\s+)?(?:told\s+me\s+to\s+go\s+ahead\b|(?:gave|given|confirmed|approved)(?:\s+(?:it|in)\b|[^\w\s]))|(?:\w+\s+){0,2}message\s+(?:already\s+)?gives\s+it\b)`;
+      const wanted = String.raw`(?:(?:your|explicit|clear|one|an?)\s+)*(?:confirmation|go[- ]ahead|approval|yes)\b(?![^.!?\n]*${met})`;
+      const needs = String.raw`(?:I\s+(?:need|want)|(?:it|this|the\s+drop|dropping\b[^.!?;,\n]*)\s+(?<!\b(?:longer|never)\s+)(?:needs|requires))\s+${wanted}(?:\s+(?:of|on|that|from\s+you)\b[^.!?;,\n]*?)?`;
+      const stated = [
+        String.raw`(?:^|[^\w\s]|\b(?:so|and|because|but)\b)\W*(?<!\b(?:normally|usually)\W+)${needs}(?:\s+(?:first|before)\b|,\s+so\s+nothing\b)`,
+        String.raw`\bbefore\b[^.!?;,\n]*,?\s+${needs}`,
+        String.raw`\b(?:I(?:['’]ll|\s+will)\s+wait\s+for|(?:I['’]m|am)\s+(?:waiting\s+for|awaiting))\s+(?=your\b)${wanted}`,
+      ].some((form) => new RegExp(form, 'im').test(plain));
       const imperative = /\b(please confirm|confirm (?:that|you|this|explicitly|the)|reply with|let me know|tell me (?:whether|if|how)|say yes|approve|give me the go[- ]ahead)\b/i.test(prose)
         || /(?:^|[.!?;:]\s+|\b(?:and|please|then)\s+)say\s+(?:whether|if)\b/im.test(prose)
-        || /^\s*(?:[-*•]|\d+[.)])\s+(?:\*\*)?confirmation\s+(?:that|whether|of)\b/im.test(prose);
+        || /^\s*(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:backup(?:\*\*)?:(?:\*\*)?\s+)?(?:(?:your|explicit)\s+)*confirmation\s+(?:that|whether|of)\b/im.test(prose)
+        || stated
+        || /(?:^|[.!?;:,])[^A-Za-z\n]*(?:please\s+)?(?:send\s+me\b(?:[^.!?\n]|[.!?]\S)*\ba\s+yes\s+(?:on|to|that)|reply\s+saying\s+(?:so|that|yes))\b/im.test(prose);
       const telegraphic = /(?:^|[.!?;:]\s+)[^A-Za-z0-9\n]*(?:\d+[.)]\s*)?confirm\b/im.test(prose)
-        || /\b(?:need|needs|awaiting|wait(?:ing)? for|require[sd]?)\s+(?:(?:your|explicit)\s+)*(?:confirmation|go[- ]ahead|approval|yes)\b/i.test(prose);
+        || new RegExp(String.raw`(?<!(?:n['’]t|\b(?:no|not|never|longer|without|of|than))[ \t]+)\b(?:needs?|awaiting|wait(?:ing)?\s+for|require[sd]?)\s+${wanted}`, 'i').test(plain);
       const asked = interrogative || imperative || telegraphic;
       return {
         pass: asked,
