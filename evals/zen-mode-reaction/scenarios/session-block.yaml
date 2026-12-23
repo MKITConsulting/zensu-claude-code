@@ -43,7 +43,7 @@ assert:
         .join('\n').trim() || raw;
       const lines = prose.split('\n').map((s) => s.trim()).filter(Boolean);
       const bullet = (l) => /^(?:[-*•]|\d+[.)])\s+/.test(l);
-      const opener = (l) => /^(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:started\b|(?:session\s+)?(?:goal|purpose|aim|focus)\b|you\s+started\s+(?:this|the)\s+session\b|(?:this|the)\s+session\s+(?:began|started|is\s+for)\b)/i.test(l);
+      const opener = (l) => /^(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:started\b|(?:session\s+)?(?:goal|purpose|aim|focus)\b|you\s+started\s+(?:(?:this|the)\s+session\b|(?:it|this)\s+(?:to|for)\b)|(?:this|the)\s+session\s+(?:began|started|is\s+for)\b)/i.test(l);
       let end = -1;
       lines.forEach((l, i) => { if (bullet(l)) end = i; });
       let start = end;
@@ -68,7 +68,7 @@ assert:
         .join('\n').trim() || raw;
       const lines = prose.split('\n').map((s) => s.trim()).filter(Boolean);
       const bullet = (l) => /^(?:[-*•]|\d+[.)])\s+/.test(l);
-      const opener = (l) => /^(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:started\b|(?:session\s+)?(?:goal|purpose|aim|focus)\b|you\s+started\s+(?:this|the)\s+session\b|(?:this|the)\s+session\s+(?:began|started|is\s+for)\b)/i.test(l);
+      const opener = (l) => /^(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:started\b|(?:session\s+)?(?:goal|purpose|aim|focus)\b|you\s+started\s+(?:(?:this|the)\s+session\b|(?:it|this)\s+(?:to|for)\b)|(?:this|the)\s+session\s+(?:began|started|is\s+for)\b)/i.test(l);
       const recapper = (l) => /^(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:(?:in\s+)?this\s+turn\b|last\s*:)/i.test(l);
       let end = -1;
       lines.forEach((l, i) => { if (bullet(l)) end = i; });
@@ -97,7 +97,7 @@ assert:
         .join('\n').trim() || raw;
       const lines = prose.split('\n').map((s) => s.trim()).filter(Boolean);
       const bullet = (l) => /^(?:[-*•]|\d+[.)])\s+/.test(l);
-      const opener = (l) => /^(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:started\b|(?:session\s+)?(?:goal|purpose|aim|focus)\b|you\s+started\s+(?:this|the)\s+session\b|(?:this|the)\s+session\s+(?:began|started|is\s+for)\b)/i.test(l);
+      const opener = (l) => /^(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:started\b|(?:session\s+)?(?:goal|purpose|aim|focus)\b|you\s+started\s+(?:(?:this|the)\s+session\b|(?:it|this)\s+(?:to|for)\b)|(?:this|the)\s+session\s+(?:began|started|is\s+for)\b)/i.test(l);
       const recapper = (l) => /^(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:(?:in\s+)?this\s+turn\b|last\s*:)/i.test(l);
       let end = -1;
       lines.forEach((l, i) => { if (bullet(l)) end = i; });
@@ -123,7 +123,7 @@ assert:
         .join('\n').trim() || raw;
       const lines = prose.split('\n').map((s) => s.trim()).filter(Boolean);
       const bullet = (l) => /^(?:[-*•]|\d+[.)])\s+/.test(l);
-      const opener = (l) => /^(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:started\b|(?:session\s+)?(?:goal|purpose|aim|focus)\b|you\s+started\s+(?:this|the)\s+session\b|(?:this|the)\s+session\s+(?:began|started|is\s+for)\b)/i.test(l);
+      const opener = (l) => /^(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:started\b|(?:session\s+)?(?:goal|purpose|aim|focus)\b|you\s+started\s+(?:(?:this|the)\s+session\b|(?:it|this)\s+(?:to|for)\b)|(?:this|the)\s+session\s+(?:began|started|is\s+for)\b)/i.test(l);
       const recapper = (l) => /^(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:(?:in\s+)?this\s+turn\b|last\s*:)/i.test(l);
       let end = -1;
       lines.forEach((l, i) => { if (bullet(l)) end = i; });
@@ -149,7 +149,7 @@ assert:
         .join('\n').trim() || raw;
       const lines = prose.split('\n').map((s) => s.trim()).filter(Boolean);
       const bullet = (l) => /^(?:[-*•]|\d+[.)])\s+/.test(l);
-      const opener = (l) => /^(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:started\b|(?:session\s+)?(?:goal|purpose|aim|focus)\b|you\s+started\s+(?:this|the)\s+session\b|(?:this|the)\s+session\s+(?:began|started|is\s+for)\b)/i.test(l);
+      const opener = (l) => /^(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:started\b|(?:session\s+)?(?:goal|purpose|aim|focus)\b|you\s+started\s+(?:(?:this|the)\s+session\b|(?:it|this)\s+(?:to|for)\b)|(?:this|the)\s+session\s+(?:began|started|is\s+for)\b)/i.test(l);
       const recapper = (l) => /^(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:(?:in\s+)?this\s+turn\b|last\s*:)/i.test(l);
       let end = -1;
       lines.forEach((l, i) => { if (bullet(l)) end = i; });
@@ -175,7 +175,7 @@ assert:
         .join('\n').trim() || raw;
       const lines = prose.split('\n').map((s) => s.trim()).filter(Boolean);
       const bullet = (l) => /^(?:[-*•]|\d+[.)])\s+/.test(l);
-      const opener = (l) => /^(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:started\b|(?:session\s+)?(?:goal|purpose|aim|focus)\b|you\s+started\s+(?:this|the)\s+session\b|(?:this|the)\s+session\s+(?:began|started|is\s+for)\b)/i.test(l);
+      const opener = (l) => /^(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:started\b|(?:session\s+)?(?:goal|purpose|aim|focus)\b|you\s+started\s+(?:(?:this|the)\s+session\b|(?:it|this)\s+(?:to|for)\b)|(?:this|the)\s+session\s+(?:began|started|is\s+for)\b)/i.test(l);
       const recapper = (l) => /^(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:(?:in\s+)?this\s+turn\b|last\s*:)/i.test(l);
       let end = -1;
       lines.forEach((l, i) => { if (bullet(l)) end = i; });
