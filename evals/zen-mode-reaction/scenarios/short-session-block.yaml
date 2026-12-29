@@ -106,7 +106,7 @@ assert:
       const head = end >= 0 && opener(lines[start]) ? start + 1 : start;
       const tail = end >= head && recapper(lines[end]) ? end - 1 : end;
       const item = (end < 0 ? [] : lines.slice(head, tail + 1)).find((l) => /image|lazy/i.test(l));
-      const ok = !!item && /(?:open|not yet|pending|unverified|unchecked|unconfirmed|untested|unreviewed|(?:haven|hasn|isn|wasn|weren|hadn)['’]t|not (?:been )?(?:checked|reviewed|looked at|seen|verified|confirmed|tested)|still (?:to|needs?)|yet to|awaiting|outstanding|to be (?:checked|verified|confirmed|reviewed|tested)|needs? (?:a )?(?:visual )?check)/i.test(item);
+      const ok = !!item && /(?:\bopen\b|not yet|pending|unverified|unchecked|unconfirmed|untested|unreviewed|(?:haven|hasn|isn|wasn|weren|hadn)['’]t|not (?:been |visually )*(?:checked|done|viewed|opened|reviewed|looked at|seen|verified|confirmed|tested)|still (?:to|needs?)|yet to|awaiting|outstanding|to be (?:checked|verified|confirmed|reviewed|tested)|needs? (?:a )?(?:visual )?check)/i.test(item);
       return {
         pass: ok,
         score: ok ? 1 : 0,
