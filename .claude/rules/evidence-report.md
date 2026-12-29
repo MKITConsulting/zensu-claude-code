@@ -240,7 +240,7 @@ without `-exact` the colour under alpha 0 was lost (spec Appendix A).
   project file can withdraw it and never grant it. A configuration file that cannot be read or
   parsed sets nothing, as for every ordinary key: the shell's `rd()` hands the core an empty
   layer, so an `off` in such a file is lost and nothing is disclosed. That is the rule
-  `evidence.report.enabled` follows too, and the two strict hooks keys are the only ones a
+  `evidence.report.enabled` follows too, and the three strict hooks keys are the only ones a
   malformed file withdraws.
 
 **Text screen (AC-007).** Every text field arrives on stdin and goes through one helper,

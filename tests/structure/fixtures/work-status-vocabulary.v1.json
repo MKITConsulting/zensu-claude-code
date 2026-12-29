@@ -1,0 +1,160 @@
+{
+  "about": "Progress-fact vocabulary of the Zensu work status, copied from the shared contract fixture of the Zensu backend. payloadFields lists the fields of each fact kind the backend accepts; it refuses an unknown field.",
+  "source": {
+    "file": "shared/work-status-cases.json",
+    "version": 1,
+    "commit": "81aecb985ecefa8afabfe32fe2ecfd4e4220c758"
+  },
+  "vocabulary": {
+    "factKinds": [
+      "session_started",
+      "session_ended",
+      "turn_started",
+      "turn_ended",
+      "segment_started",
+      "segment_ended",
+      "step_progress",
+      "wait_requested",
+      "wait_resolved",
+      "review_round_started",
+      "review_round_ended",
+      "change_request_linked",
+      "workspace_state",
+      "evidence_reported",
+      "blocked",
+      "resumed",
+      "signal",
+      "work_ended"
+    ],
+    "harnesses": [
+      "claude_code",
+      "codex",
+      "copilot",
+      "kiro",
+      "antigravity",
+      "other"
+    ],
+    "sessionEndReasons": [
+      "ended",
+      "interrupted",
+      "unknown"
+    ],
+    "phases": [
+      "plan",
+      "implement",
+      "review",
+      "fix",
+      "verify"
+    ],
+    "segmentOutcomes": [
+      "completed",
+      "interrupted",
+      "failed"
+    ],
+    "waitSubjectOutcomes": {
+      "plan_approval": [
+        "approved",
+        "rejected",
+        "cancelled"
+      ],
+      "question": [
+        "answered",
+        "cancelled"
+      ],
+      "permission": [
+        "granted",
+        "denied",
+        "cancelled"
+      ],
+      "input": [
+        "answered",
+        "cancelled"
+      ]
+    },
+    "changeRequestStates": [
+      "open",
+      "merged",
+      "closed"
+    ],
+    "activities": [
+      "editing",
+      "testing",
+      "reviewing",
+      "committing",
+      "delegating",
+      "idle"
+    ]
+  },
+  "payloadFields": {
+    "session_started": [
+      "harness",
+      "clientVersion",
+      "branch",
+      "worktree"
+    ],
+    "session_ended": [
+      "reason"
+    ],
+    "turn_started": [],
+    "turn_ended": [],
+    "segment_started": [
+      "phase"
+    ],
+    "segment_ended": [
+      "phase",
+      "outcome"
+    ],
+    "step_progress": [
+      "done",
+      "total",
+      "label"
+    ],
+    "wait_requested": [
+      "subject"
+    ],
+    "wait_resolved": [
+      "subject",
+      "outcome"
+    ],
+    "review_round_started": [
+      "round"
+    ],
+    "review_round_ended": [
+      "round",
+      "findings",
+      "items",
+      "chainClosed",
+      "limitReached"
+    ],
+    "change_request_linked": [
+      "repository",
+      "number",
+      "state",
+      "url"
+    ],
+    "workspace_state": [
+      "commitsAhead",
+      "filesChanged",
+      "uncommittedFiles",
+      "head"
+    ],
+    "evidence_reported": [
+      "check",
+      "outcome",
+      "passed",
+      "failed",
+      "percent"
+    ],
+    "blocked": [
+      "kind",
+      "reason"
+    ],
+    "resumed": [],
+    "signal": [
+      "activity"
+    ],
+    "work_ended": [
+      "reason"
+    ]
+  }
+}

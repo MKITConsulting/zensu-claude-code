@@ -45,7 +45,8 @@
     "autopilotReleaseOwnerActivityTtlHours": 6,
     "worktreeKeep": true,
     "worktreeKeepIdleHours": 72,
-    "sessionHubReceipt": true
+    "sessionHubReceipt": true,
+    "aiWorkProgress": true
   },
   "context": {
     "compactionNudge": true,

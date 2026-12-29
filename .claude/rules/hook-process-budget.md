@@ -13,6 +13,7 @@ paths:
   - "hooks/lib/bash-source-write-parse.js"
   - "hooks/hooks.json"
   - "hooks/lib/hook-dispatch-v1.js"
+  - "hooks/lib/hook-environment-v1.js"
   - "hooks/lib/hook-registration-v1.js"
   - "hooks/lib/zensu-hook-dispatch.sh"
   - "hooks/checks/**"
@@ -126,6 +127,13 @@ against Windows executables.
   re-spells the payload checks of the binder's `readPayload` before the in-process bind, and its
   `BINDER_EVENTS` is held equal to the binder's `ALLOWED_EVENTS` by
   `tests/structure/test-session-control-claude.sh` (`.claude/rules/relaxable-bind-failures.md`).
+- **What a hook reads from its environment.** `hooks/lib/hook-environment-v1.js` holds the dispatcher's
+  config readers and its Git Bash lookup. The progress reporter reads the same module, so neither of
+  the two requires the other for them.
+- **Progress facts after the answer.** Once a full run has written its answer with status 0, `main()`
+  hands the parsed payload to `hooks/lib/ai-work-progress-v1.js`, and swallows every throw. With an
+  active work goal that starts one detached `node` runner (`.claude/rules/ai-work-progress.md`); the
+  budget suite's fixture holds no capture receipt, so its totals do not contain it.
 - **Entry points stay.** Each old `hooks/<name>.sh` is a wrapper that runs
   `hook-dispatch-v1.js <pre|post> --only <check>` through `hooks/lib/zensu-hook-dispatch.sh`,
   which runs the named check whatever its matcher and reproduces the old hook's output and exit

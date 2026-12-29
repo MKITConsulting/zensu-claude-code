@@ -331,6 +331,14 @@ function checkpoint(options) {
   }));
 }
 
+function progress(payload, event) {
+  try {
+    require('./ai-work-progress-v1.js').report(payload, { event, environment: process.env, cwd: process.cwd() });
+  } catch {
+    return;
+  }
+}
+
 function main(argv) {
   const [action, ...args] = argv;
   if (action === 'hook' || action === 'primer') {
@@ -344,9 +352,10 @@ function main(argv) {
     const payload = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
     if (payload.agent_id || payload.agent_type || !payload.session_id || !payload.cwd) return;
     const session = core.sessionKey(payload.session_id);
+    progress(payload, action === 'primer' ? 'SessionStart' : 'Stop');
     if (action === 'primer') {
       const protocol = path.resolve(__dirname, '../../docs/ai-work-capture.md');
-      const additionalContext = `${compatibility.instructions()} Zensu AI work capture: captureSessionKey=${session}. For an authorized implementation task, read ${protocol} and begin one work goal through the typed CLI helper only with a confirmed repository product binding. Obtain explicit human confirmation before running zensu ai-work bind --product <id> --confirm; never infer consent from a repository name or config. Without a binding, skip automatic capture and continue the task. For each goal obtain explicit human confirmation of --feature <uuid>, optionally --feature-revision <uuid>; never infer it from a task key or repository. Product maintenance without a feature requires an explicit per-goal --maintenance-reason. Missing goal scope skips capture without blocking coding. Cross-product work requires explicit human intent and a per-goal --cross-product-reason; never use it as a fallback. Declare explicit validation/demo/probe tasks with --run-kind test; normal product work including tests uses --run-kind work. This also applies to direct implementation without the Zensu review workflow. Do not begin for greetings, read-only questions or session startup alone. Capture uses personal CLI OAuth, independently of Pulse. The Stop hook submits new clean commits for review. It never accepts a result. Before final handoff, submit explicit summary, criteria and evidence with checkpoint --review-file as documented. Surface capture failures and the exact review link; never claim an agent report or merged PR is a human acceptance.`;
+      const additionalContext = `${compatibility.instructions()} Zensu AI work capture: captureSessionKey=${session}. For an authorized implementation task, read ${protocol} and begin one work goal through the typed CLI helper only with a confirmed repository product binding. Obtain explicit human confirmation before running zensu ai-work bind --product <id> --confirm; never infer consent from a repository name or config. Without a binding, skip automatic capture and continue the task. For each goal obtain explicit human confirmation of --feature <uuid>, optionally --feature-revision <uuid>; never infer it from a task key or repository. Product maintenance without a feature requires an explicit per-goal --maintenance-reason. Missing goal scope skips capture without blocking coding. Cross-product work requires explicit human intent and a per-goal --cross-product-reason; never use it as a fallback. Declare explicit validation/demo/probe tasks with --run-kind test; normal product work including tests uses --run-kind work. This also applies to direct implementation without the Zensu review workflow. Do not begin for greetings, read-only questions or session startup alone. Capture uses personal CLI OAuth, independently of Pulse. The Stop hook submits new clean commits for review. It never accepts a result. While a goal is active, the hooks also report its progress facts in the background; hooks.aiWorkProgress: false stops that. Before final handoff, submit explicit summary, criteria and evidence with checkpoint --review-file as documented. Surface capture failures and the exact review link; never claim an agent report or merged PR is a human acceptance.`;
       process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }) + '\n');
       return;
     }
