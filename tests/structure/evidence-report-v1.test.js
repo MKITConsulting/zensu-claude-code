@@ -1660,8 +1660,10 @@ test('export --to-project removes a stale leftover temporary page, keeps a fresh
   const freshTemp = `.${other}.html.${'b'.repeat(12)}.tmp`;
   const victim = `${other}.html`;
   const old = new Date(now - 3600000);
+  const recent = new Date(now);
   for (const name of [staleTemp, freshTemp, victim]) fs.writeFileSync(path.join(runRoot, name), 'partial\n');
   fs.utimesSync(path.join(runRoot, staleTemp), old, old);
+  fs.utimesSync(path.join(runRoot, freshTemp), recent, recent);
   fs.utimesSync(path.join(runRoot, victim), old, old);
   const lstat = fs.lstatSync;
   let reads = 0;
