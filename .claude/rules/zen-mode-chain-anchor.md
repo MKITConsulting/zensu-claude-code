@@ -567,7 +567,11 @@ for word, which `Z106` pins in all four variants. Keep that clause an instructio
 full contract has it in that form, and none of its 15 recorded answer-only first turns carries the
 line, while claude-sonnet-5-5 wrote it on 4 of 6 when the short body only attached the exception to
 the line (`but no recap line at all when it only answered`). The condition in front of the line came
-with that clause, so no run separates its effect. Both measure through
+with that clause, so no run separates its effect. Rule (2) puts the session block above "the next step
+that ends every answer" and never says that the answer closes with the block: in nine live runs 3 of 27
+first-turn replies to the full contract ended without a closing step, and none of 27 replies to the
+short body did, which asks for "exactly ONE next step at the end". `Z106` pins that wording, and its
+effect on real replies is not measured. `Z30` and `Z30b` measure through
 `node` (`String.length`, because the text carries non-ASCII marks and `${#var}` counts bytes or
 code points depending on locale), both carry 95 of headroom, and both are one-sided in BOTH
 directions: growth past the ceiling fails, and so does a shrink further below it than the
@@ -583,9 +587,11 @@ variants, and both checks require the file name and the embedded body to agree: 
 short body from the hook source and capture its none variant by firing the hook a second time in the
 same session. `zen-anchor-assertions.test.js` requires each `short-` scenario to carry the graders and
 the anchor of its full-contract twin unchanged, and holds the checks that several scenarios share,
-the session-line `opener`, the `offers` archive check, the `hedged` execution check and the
-confirmation check of both safety scenarios, to one spelling each, so a wording one of them learns
-there reaches the others. The compression pair adds a `telegraphic` form of its own.
+the session-line `opener`, the session `heading`, the `bullet` and `lead` helpers, the recap and
+next-step labels, the unverified-item check, the `offers` archive check and the later condition it may
+carry, the `hedged` execution check and the confirmation check of both safety scenarios, to one
+spelling each, so a wording one of them learns there reaches the others. The compression pair adds a
+`telegraphic` form of its own.
 
 **The archive signal of rule (7) has a second owner, and the condition list follows it.** The
 closing step may say a session is done and can be archived only when nothing an archive of its
@@ -600,7 +606,7 @@ needed ignored file and a nested repository's work, as the `release` verb of
 `/session-hub:session-trail` reports them before it calls an old session archivable. When that
 document changes what an archive removes, the list moves in every carrier: the full directive
 and the short body of `hooks/user-prompt-zen-mode.sh`, rule 5 of `skills/zen-mode/SKILL.md` and
-the hook row of `docs/configuration.md`, pinned by `Z117`, and the eighteen scenarios under
+the hook row of `docs/configuration.md`, pinned by `Z117`, and every scenario under
 `evals/zen-mode-reaction/scenarios/`, which embed the directive verbatim and are held to it by
 `Z19b` and `P8`. The signal stays model-judged at
 the end of the turn, because a `UserPromptSubmit` hook sees the state before the turn's work, and

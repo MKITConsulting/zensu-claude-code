@@ -605,7 +605,7 @@ if command -v node >/dev/null 2>&1; then
     let scenarios = [];
     try { scenarios = fs.readdirSync(process.env.EVALS).filter((f) => f.endsWith(".yaml")).sort(); }
     catch (_) { bad.push("eval-dir:unreadable"); }
-    if (scenarios.length < 18) bad.push("eval-dir:expected-at-least-18-scenarios-got-" + scenarios.length);
+    if (scenarios.length < 20) bad.push("eval-dir:expected-at-least-20-scenarios-got-" + scenarios.length);
     // The floor above is an absolute one and cannot see the loss of a scenario
     // added AFTER it was written: deleting one together with its registration
     // used to leave a consistent smaller world in which nothing turned red, and
@@ -633,7 +633,7 @@ if command -v node >/dev/null 2>&1; then
     // floor is what closes that, and it is therefore the CURRENT scenario count
     // rather than a round number below it — raising it is the registration step
     // for a new scenario, exactly as `registered` in tests/profiles/unit-files.v1.json works.
-    if (registered < 18) {
+    if (registered < 20) {
       bad.push("eval-config:registers-only-" + registered + "-the-registration-spelling-moved");
     }
     if (scenarios.length < registered) {
@@ -4899,13 +4899,13 @@ z106_scan() {
     printf '%s' "$Z106_TEXT" | grep -qF -- "$Z106_NEED" || Z106_BAD="$Z106_BAD [$Z106_LABEL missing: $Z106_NEED]"
   done
 }
-z106_scan "full none" "$Z101_FULL" "(1) Give the result in the first sentence" "(2) Close with a short session block" "or the final step list when the one-next-step rule is suspended" "(3) Above that block, stay near 8 lines" "and no bullet at all while there is no earlier work, not even one saying there is none" "when the turn only answered, write no recap line at all, not even one saying so"
-z106_scan "full armed" "$Z103_ARMED_FULL" "(1) Give the result in the first sentence" "(2) Close with a short session block" "or the final step list when the one-next-step rule is suspended" "(3) Above that block, stay near 8 lines" "and no bullet at all while there is no earlier work, not even one saying there is none" "when the turn only answered, write no recap line at all, not even one saying so"
+z106_scan "full none" "$Z101_FULL" "(1) Give the result in the first sentence" "(2) Put a short session block, labelled in the user's language, above any chain-progress line and the next step that ends every answer, or the final step list when the one-next-step rule is suspended" "(3) Above that block, stay near 8 lines" "and no bullet at all while there is no earlier work, not even one saying there is none" "when the turn only answered, write no recap line at all, not even one saying so"
+z106_scan "full armed" "$Z103_ARMED_FULL" "(1) Give the result in the first sentence" "(2) Put a short session block, labelled in the user's language, above any chain-progress line and the next step that ends every answer, or the final step list when the one-next-step rule is suspended" "(3) Above that block, stay near 8 lines" "and no bullet at all while there is no earlier work, not even one saying there is none" "when the turn only answered, write no recap line at all, not even one saying so"
 z106_scan "short none" "$Z101_SHORT" "the result in the first sentence, about 8 lines above a closing session block" "then, only when this turn did more than answer, one recap line on it; when the turn only answered, write no recap line at all, not even one saying so"
 z106_scan "short armed" "$Z103_ARMED_SHORT" "the result in the first sentence, about 8 lines above a closing session block" "then, only when this turn did more than answer, one recap line on it; when the turn only answered, write no recap line at all, not even one saying so"
-z106_scan "SKILL.md" "$(tr '\n' ' ' < "$SKILL" | tr -s ' ')" "**Result first.**" "**Close with a session block.**" "and no bullet at all while there is no earlier work, not even one that says there is none" "when the turn only answered, no recap line at all, not even one that says so"
+z106_scan "SKILL.md" "$(tr '\n' ' ' < "$SKILL" | tr -s ' ')" "**Result first.**" "**Session block above the next step.** Put a short block, labelled in the user's own language, above the next step that ends every answer" "and no bullet at all while there is no earlier work, not even one that says there is none" "when the turn only answered, no recap line at all, not even one that says so"
 if [ -z "$Z106_BAD" ]; then
-  check "Z106 all four directive variants and the skill ask for the result first and a closing session block and forbid an answer-only recap line, the short variants ask for the recap line only when the turn did more than answer, the full variants and the skill forbid a placeholder bullet, and none still asks for the retired opening recap" PASS
+  check "Z106 all four directive variants and the skill ask for the result first and a session block above the closing next step and forbid an answer-only recap line, the short variants ask for the recap line only when the turn did more than answer, the full variants and the skill forbid a placeholder bullet, and none still asks for the retired opening recap" PASS
 else
   check "Z106 result-first or session-block rule broken:$Z106_BAD" FAIL
 fi
