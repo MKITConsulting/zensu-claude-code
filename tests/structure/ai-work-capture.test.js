@@ -1025,8 +1025,9 @@ function realGit() {
 function hostRig(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-work-host-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const repo = path.join(dir, 'repo'), bin = path.join(dir, 'bin'), zbin = path.join(dir, 'zbin'), fake = path.join(dir, 'fake');
-  for (const folder of [repo, bin, zbin, fake]) fs.mkdirSync(folder);
+  const repo = path.join(dir, 'repo'), bin = path.join(dir, 'bin'), zbin = path.join(dir, 'zbin'), fake = path.join(dir, 'fake'), settings = path.join(dir, '.zensu');
+  for (const folder of [repo, bin, zbin, fake, settings]) fs.mkdirSync(folder);
+  fs.writeFileSync(path.join(settings, 'config.json'), JSON.stringify({ hooks: { aiWorkProgress: false } }));
   const git = realGit();
   assert.ok(git, 'git must be on PATH');
   fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\nexec '${git}' "$@"\n`, { mode: 0o755 });
@@ -1064,7 +1065,11 @@ function hostRig(t) {
     },
     env() { return { PATH: rig.cli ? `${zbin}${path.delimiter}${bin}` : bin, HOME: dir, FAKE: fake }; },
     begin() { return cp.spawnSync(process.execPath, [helperPath, 'begin', '--workspace', repo, '--session', key, '--task', 'goal-2', '--title', 'Implement agreed goal', '--criteria', 'spec-v1', '--feature', HOST.feature], { env: rig.env(), encoding: 'utf8' }); },
-    stop(input = JSON.stringify({ session_id: 'host-session', cwd: repo })) { return cp.spawnSync(process.execPath, [helperPath, 'hook'], { input, env: rig.env(), encoding: 'utf8' }); },
+    stop(input = JSON.stringify({ session_id: 'host-session', cwd: repo })) {
+      const run = cp.spawnSync(process.execPath, [helperPath, 'hook'], { input, env: rig.env(), encoding: 'utf8' });
+      assert.equal(fs.existsSync(path.join(captureDir, 'reporter')), false, 'the progress reporter is off here, because its background processes outlive the hook');
+      return run;
+    },
   };
   return rig.configure();
 }

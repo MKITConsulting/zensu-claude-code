@@ -826,7 +826,7 @@ TMP_ROOTS="$TMP_ROOTS$FAKE
 "
 mkdir -p "$FAKE/hooks/lib"
 cp "$GUARD" "$FAKE/hooks/" 2>/dev/null
-for DISPATCH_FILE in zensu-hook-dispatch.sh hook-dispatch-v1.js hook-registration-v1.js claude-path-v1.js plugin-data-guard-v1.js; do
+for DISPATCH_FILE in zensu-hook-dispatch.sh hook-dispatch-v1.js hook-registration-v1.js hook-environment-v1.js claude-path-v1.js plugin-data-guard-v1.js; do
   cp "$PLUGIN_DIR/hooks/lib/$DISPATCH_FILE" "$FAKE/hooks/lib/" 2>/dev/null
 done
 G11g="$(payload Write file_path "$STORE/planted.json" "$SID" "$PROJ" \
@@ -849,7 +849,7 @@ TMP_ROOTS="$TMP_ROOTS$FAKE2
 "
 mkdir -p "$FAKE2/hooks/lib"
 cp "$GUARD" "$FAKE2/hooks/" 2>/dev/null
-for DISPATCH_FILE in zensu-hook-dispatch.sh hook-dispatch-v1.js hook-registration-v1.js claude-path-v1.js; do
+for DISPATCH_FILE in zensu-hook-dispatch.sh hook-dispatch-v1.js hook-registration-v1.js hook-environment-v1.js claude-path-v1.js; do
   cp "$PLUGIN_DIR/hooks/lib/$DISPATCH_FILE" "$FAKE2/hooks/lib/" 2>/dev/null
 done
 G11i="$(payload Write file_path "$STORE/planted.json" "$SID" "$PROJ" \

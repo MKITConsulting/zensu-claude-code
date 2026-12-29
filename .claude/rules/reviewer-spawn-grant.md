@@ -2,6 +2,7 @@
 paths:
   - "hooks/pre-agent-reviewer-allow.sh"
   - "hooks/lib/reviewer-spawn-allow-v1.js"
+  - "hooks/lib/hook-environment-v1.js"
   - "hooks/lib/hook-registration-v1.js"
   - "hooks/lib/zensu-doctor-report.js"
   - "skills/doctor/SKILL.md"
@@ -111,7 +112,8 @@ of every session an older runtime is still serving, exactly as a matcher change 
 **`minor`** release. The config key alone would have been a `patch`; the hook is what decides it.
 
 Moving together: `hooks/pre-agent-reviewer-allow.sh`, `hooks/lib/reviewer-spawn-allow-v1.js`,
-`runSpawnGrant` and `configHookEnabledStrict` in `hooks/lib/hook-dispatch-v1.js`, the
+`runSpawnGrant` in `hooks/lib/hook-dispatch-v1.js`, `configHookEnabledStrict` in
+`hooks/lib/hook-environment-v1.js`, the
 `reviewer-spawn-allow` entry in `DISPATCHED_CHECKS`, `reviewerSpawnAutoAllowDisabled` /
 `reviewerSpawnHookWired` / `reviewerSpawnGrantRows` / `ROW_LEVEL` / the
 `auto-exposure-granted` verdict AND the `grantActive` conjunct on the `automode-prose` branch

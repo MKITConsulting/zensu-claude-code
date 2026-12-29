@@ -41,8 +41,10 @@ its original event ID for retries. Never delete or edit receipts to unblock capt
 `zensu ai-work report` sends closed-vocabulary progress facts for a piece of work, one
 fact from `--kind` and its flags or up to 100 facts as JSON lines on stdin with `--batch`,
 and keeps what it could not send in a queue in the worktree's Git directory. A fact is the
-session's statement: it confirms, accepts or decides nothing, and the capture helper never
-runs the command. Run it only in the main thread, in the affected worktree, with the exact
+session's statement: it confirms, accepts or decides nothing. While a goal is active, the
+plugin's hooks run the command in the background, as
+[Automatic progress facts](#automatic-progress-facts) describes, so no agent has to. Run it
+yourself only in the main thread, in the affected worktree, with the exact
 capture key supplied by this session's plugin and, when you name a work id, only the work id
 of this session's goal; do not borrow another conversation's key or work id. Without a work
 id it reports for the goal of the capture receipt that key names, and it reports nothing
@@ -390,7 +392,8 @@ optional `artifactUrl` in the explicit review file. For a commit result, use the
 source system's commit page for the full checkpoint HEAD, never a branch or
 pull-request URL. Keep the actual repository and host; do not infer them from a
 product name or unrelated evidence. Omit the field when the URL is unknown.
-The helper does not discover or transmit local Git remotes automatically.
+The helper does not discover or transmit local Git remotes automatically. The pull-request link of
+[automatic progress facts](#automatic-progress-facts) is a separate fact and never fills this field.
 
 The field accepts up to 2000 characters, HTTP(S) only, without URL credentials,
 whitespace, backslashes or control characters. Self-hosted systems are supported.
@@ -402,3 +405,105 @@ using it. The helper freezes and confirms it with all other review details;
 changing the URL requires a new result and never transfers human acceptance.
 Old reports without a URL stay unchanged. An unsupported server/CLI is visible
 incomplete capture, never permission to silently omit the field from a retry.
+
+## Automatic progress facts
+
+While a goal is active, the plugin's hooks report closed-vocabulary progress facts for it, so
+that Zensu can show where the work stands and whose turn it is. The hooks map host events to
+facts and start `zensu ai-work report --batch` in the background; the CLI owns the ids, the
+queue and the sending. A fact is the session's statement: it confirms, accepts and decides
+nothing. Nothing has to be started or requested for it, and no agent has to run the command.
+
+Reporting needs zensu-cli 0.24.0 or later and a server with the progress route. An older CLI
+fails in the background and a server without the route answers `unsupported`; capture and
+coding continue unchanged in both cases.
+
+It speaks only for a receipt with a confirmed goal scope in the worktree of the working
+directory, or in the project directory, and only for the main thread of a session, interactive
+or headless. A paused or legacy receipt, a capture directory of another user, a session started
+with `--agent` and a work-order session report nothing.
+
+| Host event | Facts |
+| --- | --- |
+| `SessionStart`, except after a compaction | `session_started` with the plugin version, the branch and the folder name of the worktree; a wait or a turn the last process left open is closed |
+| `UserPromptSubmit` | `turn_started`; a `!` shell input opens no turn |
+| `PreToolUse` | `wait_requested` for a question or a plan approval; `turn_started` when a turn that had ended goes on; `signal` when nothing was reported for 90 seconds |
+| `PostToolUse` | `wait_resolved` for an answered question, an approved plan and the call that asked for permission; `step_progress` from `TodoWrite` and Claude Desktop's task list |
+| `PermissionRequest` | `wait_requested` for a permission |
+| `Stop` | `turn_ended`; while a background subagent or workflow runs, `signal` instead |
+| `StopFailure`, `Interrupt` | `turn_ended` |
+| `SessionEnd` | `session_ended` |
+| a tool event of a subagent | `signal`, at most one in 90 seconds |
+
+These are all the kinds and fields the reporter can send:
+
+| Fact | Fields |
+| --- | --- |
+| `session_started` | `harness`, always `claude_code`; `clientVersion`, the plugin version; `branch`; `worktree`, the folder name |
+| `session_ended` | `reason`: `ended` or `unknown` |
+| `turn_started`, `turn_ended` | none |
+| `segment_started` | `phase`: `implement`, `review` or `fix` |
+| `segment_ended` | `phase`; `outcome`: `completed`, `interrupted` or `failed` |
+| `step_progress` | `done`, `total`, `label` |
+| `wait_requested` | `subject`: `plan_approval`, `question` or `permission` |
+| `wait_resolved` | `subject`; `outcome`: `approved`, `answered`, `granted` or `cancelled` |
+| `review_round_started` | `round` |
+| `review_round_ended` | `round`; `findings` with the numbers `open`, `fixed` and `blocking`; `chainClosed`, `limitReached` |
+| `change_request_linked` | `repository`, `number`, `url`; `state`: `open`, `merged` or `closed` |
+| `signal` | `activity`: `editing` or `delegating` |
+
+The first event the reporter sees for a goal also sends `session_started`. One wait is open at a
+time: a new request ends the one before it as `cancelled`. A wait nobody answered ends as
+`cancelled` with the next tool call, prompt or end of the turn; a tool call within 30 seconds of the
+request counts as a parallel call and leaves the wait open. When the session moves on to another
+goal of the same server and account, the earlier goal's wait, phases and turn are closed first. A
+report that waited meanwhile still goes to the goal it was made for, and one that waited while
+capture was paused goes nowhere.
+
+While a Zensu workflow runs in the session, its documents add `segment_started` and
+`segment_ended` for the phases `implement`, `review` and `fix`, `review_round_started` for every
+review round, and `review_round_ended` with the number of open, fixed and blocking findings from
+the run log's findings ledger. A round's numbers go out again when they change, for example after a
+fix. The last ones carry `chainClosed` when the review closed, or `limitReached` when it used up
+`hooks.autoFixMaxRounds`; the review phase then ends as `failed`, also when the last review found
+nothing, because a workflow outside Autopilot does not record how that review ended. A round whose
+review is given up ends with the last numbers read. A workflow that closes without any review ends
+the review phase as `interrupted`. Finding titles are never sent. An unreadable ledger, or
+`hooks.reviewConvergence` or `hooks.autoFix` set to `false`, yields segments without rounds; a round
+announced before that stays open once its review has finished, because its numbers are unknown.
+
+At the end of a turn a separate background process asks the forge for the pull request of the
+branch through your own `gh` or `glab` login, at most once a minute and, for an unchanged commit
+with a known open pull request, at most every five minutes. `change_request_linked` carries the
+repository name, the number, the state and the https address, and goes out once per change. A
+merged or closed pull request is reported only when this session reported it as open before. One
+pull request is followed at a time: when the branch has a newer open one, the end of the earlier one
+goes out first, and an earlier one that is still open is no longer followed. The lookup never probes
+a host it does not know.
+
+**What is never sent:** a prompt, an answer, a question, a plan, a command, code, a diff, a file
+path, a token, or the name of the computer. Every fact passes one allow-list that holds only the
+kinds, fields and values above. A branch, a folder name or an address that holds the computer's name
+is left out; the repository name goes out as the forge states it. The label of the current step is
+the one free text. It is sent only when it is a single line of at most 120 characters without path,
+markup or quoting characters, file names with an extension, links, long mixed tokens, or the name of
+the computer or the user; otherwise only the counts go out. A file name without an extension reads
+like any other word and is not recognised.
+
+**Known limits.** The host signals no granted permission, so a permission shows as granted when
+its tool ends, and as cancelled when the permitted call fails. Of two permission prompts open
+together only the later one is followed. A turn end that another hook refuses shows as your turn
+until the next tool call. Nothing goes out while one tool call runs, so a call of more than ten
+minutes reads as no signal until it ends. `Interrupt` exists since Claude Code 2.1.335; on an older
+host an interrupted turn reads as working until no signal arrived for ten minutes. Findings that the
+workflow never wrote into the ledger are not counted.
+
+**State.** The reporter keeps one private file per session,
+`<git-dir>/zensu-ai-work-v1/reporter/<capture-key>.json`, of at most 8 KiB: the work id, a digest of
+its server and account, the time and the process id of the last report, whether the turn is open,
+the open wait as a subject and a digest, the workflow stage, the round and its last numbers, the
+current step list with its screened labels and the known pull request. A report waits up to 30
+seconds for the reporter process before it, so facts keep the order of the events. Records idle for
+30 days are removed at a session start.
+
+**Switch.** `hooks.aiWorkProgress: false` stops only these reports. Pausing capture stops both.
