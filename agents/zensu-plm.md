@@ -212,6 +212,8 @@ Automatic work capture drives `context`, `start`, `get` and `submit` through `ho
 - `zensu ai-work start` — Declare the agreed work objective of one goal
 - `zensu ai-work get <work-id>` — Read the current result and the capture history
 - `zensu ai-work submit <work-id>` — Submit an immutable result version
+- `zensu ai-work report [<work-id>] --session <capture-key>` — Report closed-vocabulary progress facts for a piece of work: one fact from `--kind` and its flags, or up to 100 JSON lines on stdin with `--batch`. A fact is the session's statement and confirms, accepts or decides nothing. Without `<work-id>` it reports for the goal this worktree's capture receipt of the key names, and reports nothing while capture is paused or no goal is active. Only the main thread runs it, and only with the capture key the plugin supplied for this session; the write-gate does not check the key
+- `zensu ai-work status [<work-id>]` — Read the status the server derives for a piece of work: its stations, whose turn it is and why, and the last signal; pass the work id, or `--session <capture-key>` for the goal of this worktree's capture receipt
 - `zensu ai-work recover --session <capture-key>` — Inspect, offline, the local capture receipts of the capture key it names; with `--confirm`, `--archive <sha256>` moves the active receipt into the archive and `--restore <sha256>` copies an archived receipt back into an empty active slot and keeps the archive; neither submits, accepts or repairs scope. Only the main thread runs it, and only with the capture key the plugin supplied for this session; the write-gate does not check the key
 
 ### Organization
