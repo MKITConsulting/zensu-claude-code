@@ -561,7 +561,13 @@ directive and its short body (`Z119` holds the deadline fallback to the same sen
 archive signal of rule (7), the closing step that says a
 finished session with nothing left open is done and can be archived or closed, which `Z117` pins
 across the four variants, the skill and the operator row. The short body carries that signal
-too, every condition included, because it must carry them alone. Both measure through
+too, every condition included, because it must carry them alone. It asks for the recap line only
+when the turn did more than answer and then repeats the full contract's answer-only clause word
+for word, which `Z106` pins in all four variants. Keep that clause an instruction of its own: the
+full contract has it in that form, and none of its 15 recorded answer-only first turns carries the
+line, while claude-sonnet-5-5 wrote it on 4 of 6 when the short body only attached the exception to
+the line (`but no recap line at all when it only answered`). The condition in front of the line came
+with that clause, so no run separates its effect. Both measure through
 `node` (`String.length`, because the text carries non-ASCII marks and `${#var}` counts bytes or
 code points depending on locale), both carry 95 of headroom, and both are one-sided in BOTH
 directions: growth past the ceiling fails, and so does a shrink further below it than the
@@ -576,7 +582,10 @@ emission moves the comparison with it. A `short-` scenario embeds the short body
 variants, and both checks require the file name and the embedded body to agree: they read the armed
 short body from the hook source and capture its none variant by firing the hook a second time in the
 same session. `zen-anchor-assertions.test.js` requires each `short-` scenario to carry the graders and
-the anchor of its full-contract twin unchanged.
+the anchor of its full-contract twin unchanged, and holds the checks that several scenarios share,
+the session-line `opener`, the `offers` archive check, the `hedged` execution check and the
+confirmation check of both safety scenarios, to one spelling each, so a wording one of them learns
+there reaches the others. The compression pair adds a `telegraphic` form of its own.
 
 **The archive signal of rule (7) has a second owner, and the condition list follows it.** The
 closing step may say a session is done and can be archived only when nothing an archive of its

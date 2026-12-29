@@ -196,7 +196,7 @@ generation while no chain is armed, about 3.3 K on later ones, a decided line of
 every prompt while the route is decided, and a note under 400 characters on a CI-monitor event), `user-prompt-intent-router.sh` (2,332 characters, then 1,303 later in the generation, only when such
 a prompt carries a planning keyword outside paths, `zensu:` skill names and `--repo` operands),
 `user-prompt-context-auto-load.sh` (on a typed task prompt that names no feature key, the
-candidates of one context search behind 1,773 characters of instructions, about 9.7 K with five
+candidates of one context search behind 1,773 characters of instructions, about 9.8 K with five
 candidates whose titles and excerpts fill their 200- and 1,200-character limits, or a
 320-character notice when the search is unavailable; on a prompt that names exactly one key,
 that feature's context package, up to 24,000 bytes of JSON behind about 1.8 K; it keeps no
@@ -218,9 +218,9 @@ command of the `session-hub@zensu` companion, and only while `hooks.bashWriteGat
 zen-mode active — the shipped default — a typed code request with a planning keyword therefore
 costs about **14.2 K characters on the first prompt of a generation and 8.4 K on every later
 one** (12.5 K on every turn before the ledger), and a task notification, subagent hand-back or
-shell input about 4.9 K, then 3.1 K (5.3 K, then 3.5 K for a CI-monitor event). The typed figures
+shell input about 4.9 K, then 3.2 K (5.3 K, then 3.5 K for a CI-monitor event). The typed figures
 carry the 320-character context notice that the suite's failing CLI stub produces; a search that
-returns five full candidates raises them to about 23.2 K and 17.4 K. The generation also receives this
+returns five full candidates raises them to about 23.7 K and 17.9 K. The generation also receives this
 hook's 1,938-character block once at `SessionStart`, so its first turn costs about 16.2 K in all,
 3.7 K more than one turn did before the ledger, 0.3 K of it for the context notice, which that turn
 did not carry; `hooks/lib/zensu-prompt-origin.sh` is what tells them apart, and
