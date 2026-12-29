@@ -9343,10 +9343,15 @@ const session = (cli, cwd, mark, extra = {}, gitBranch = "claude/pv-old", more =
     { type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "ok" }] }, toolUseResult: "ok", timestamp: iso(minutes), ...base },
   ];
   const plan = "mcp__ccd_turn__update_plan";
+  const stored = ([{ message }], input) => ({ type: "api-request-blob", sessionId: cli, hash: "f0", message: { ...message, content: message.content.map((part) => (input ? { ...part, input } : part)) } });
+  const whole = call("t1", plan, { items: [["Write the export", "completed"], ["Test empty lists", "in_progress"], ["Open the pull request", "pending"], ["Write the docs", "pending"]].map(([content, status]) => ({ content: text(content), status })) }, 190);
+  const onward = call("t2", plan, { advance: true }, 180);
   const lines = [
     user(text("Build the CSV export."), 200),
-    ...call("t1", plan, { items: [["Write the export", "completed"], ["Test empty lists", "in_progress"], ["Open the pull request", "pending"], ["Write the docs", "pending"]].map(([content, status]) => ({ content: text(content), status })) }, 190),
-    ...call("t2", plan, { advance: true }, 180),
+    ...whole,
+    ...onward,
+    stored(onward),
+    stored(whole, { items: "[{\"content\":\"Write the export\" [left out to save space] " }),
     user(text("Finish the CSV export and open a pull request."), 170),
     { type: "assistant", uuid, message: { role: "assistant", content: [{ type: "text", text: text("The export runs.") }], stop_reason: mark ? "user_confirmed_this_plan" : "end_turn" }, timestamp: iso(160), ...base },
     ...more,
@@ -9519,6 +9524,7 @@ pv_is "$PV_DIR/plan.json" folder "$PV_FILES" '2| M a.txt,?? new.txt|claude/pv-ol
 for PV_CASE in \
   'status|trail.mjs|[["{ ...turnSummaryOf(own.record), missing: own.reason,", "{ ...turnSummaryOf(null), missing: own.reason,"]]|a copy that does not read the short status Claude Desktop stored' \
   'steps|remaining-work-v1.mjs|[["  plan: '"'"'mcp__ccd_turn__update_plan'"'"',", "  plan: '"'"'mcp__other__update_plan'"'"',"]]|a copy that does not know the list of update_plan' \
+  'steps|remaining-work-v1.mjs|[["MESSAGE_RECORDS.includes(record.type) && ", ""]]|a copy that reads the messages Claude Code stores a second time' \
   'instruction|remaining-work-v1.mjs|[["      if (!seen.prompt) readPromptRecord(seen, record, instructionText);\n", ""]]|a copy that looks for no instruction'; do
   PV_KIND="${PV_CASE%%|*}"; PV_REST="${PV_CASE#*|}"; PV_MODULE="${PV_REST%%|*}"; PV_REST="${PV_REST#*|}"; PV_EDITS="${PV_REST%%|*}"; PV_WHAT="${PV_REST#*|}"
   pv_mutant "pv-no-$PV_KIND" "$PV_MODULE" "$PV_EDITS"

@@ -36,6 +36,7 @@ const created = (id, subject, description = '') => {
 const typed = (content, extra = {}) => ({ type: 'user', message: { role: 'user', content }, origin: { kind: 'human' }, timestamp: '2026-12-20T10:00:00.000Z', ...extra });
 const bare = (content, extra = {}) => ({ type: 'user', message: { role: 'user', content }, timestamp: '2026-12-20T09:00:00.000Z', ...extra });
 const queue = (operation, content, extra = {}) => ({ type: 'queue-operation', operation, timestamp: '2026-12-20T12:00:00.000Z', sessionId: MARK, ...(content === undefined ? {} : { content }), ...extra });
+const stored = (record, change = (part) => part) => ({ type: 'api-request-blob', sessionId: MARK, hash: 'f0', message: { ...record.message, content: Array.isArray(record.message.content) ? record.message.content.map(change) : record.message.content } });
 const said = (text = 'done', extra = {}) => ({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text }] }, ...extra });
 const items = (...pairs) => pairs.map(([content, status = 'pending']) => ({ content, status }));
 const read = (records, options) => mod.readRemainingWork(write(records), options);
@@ -81,6 +82,26 @@ test('an update_plan list is the newest whole list with every later change appli
   const replaced = read([base, call(PLAN, { advance: true }), call(PLAN, { items: items(['again', 'completed'], ['rest']) })]);
   assert.equal(steps(replaced), 'again=completed rest=pending');
   assert.deepEqual([replaced.tasks.state, replaced.tasks.reason, replaced.tasks.tool], ['read', null, 'update_plan']);
+});
+
+test('a call counts once, however often Claude Code stores its message, and an old call it stores again in a shortened form is no newer list', () => {
+  const base = call(PLAN, { items: items(['read', 'in_progress'], ['build'], ['test']) });
+  const onward = call(PLAN, { advance: true });
+  const once = 'read=completed build=in_progress test=pending';
+  assert.equal(steps(read([base, stored(base), onward, stored(onward)])), once);
+  assert.equal(steps(read([base, onward, stored(base), stored(onward), stored(onward)])), once);
+  assert.equal(steps(read([base, onward, onward])), once);
+  const nameless = stored(onward, ({ type, name, input }) => ({ type, name, input }));
+  assert.equal(steps(read([base, { ...nameless, type: 'assistant' }, { ...nameless, type: 'assistant' }])), 'read=completed build=completed test=in_progress');
+  const shortened = stored(base, (part) => ({ ...part, input: { items: '[{"content":"read" [left out to save space] ' } }));
+  assert.deepEqual([read([base, onward, shortened]).tasks.state, steps(read([base, onward, shortened]))], ['read', once]);
+  const wrapped = call(WRAP_UP, { recap: 'x' });
+  assert.equal(steps(read([base, onward, wrapped, stored(wrapped), call(PLAN, { advance: true }), stored(wrapped)])), 'read=completed build=completed test=in_progress');
+  const [made, answered] = created('1', 'Build it');
+  const finished = call('TaskUpdate', { taskId: '1', status: 'completed' });
+  assert.equal(steps(read([made, answered, finished, stored(made), stored(answered)])), 'Build it=completed');
+  const { tasks, instruction } = read([typed('Ship it'), stored(typed('An older text')), stored(base)]);
+  assert.deepEqual([tasks.state, instruction.text], ['empty', 'Ship it']);
 });
 
 test('a list call whose values arrive as JSON text reads like one that carries them as values', () => {

@@ -186,7 +186,7 @@
       "summary": "The release workflow run_step wrapper, executed: the annotation, the stderr replay, the exit status and temp-file cleanup."
     },
     {
-      "path": "tests/structure/remaining-work-v1.test.js", "registered": 24,
+      "path": "tests/structure/remaining-work-v1.test.js", "registered": 25,
       "guards": [
         "no list and a cleared list read as empty, and a list that could not be told reads as unreadable with its reason, never as empty",
         "the last instruction is the newest text the user typed, during a turn as well, and never one of another origin"

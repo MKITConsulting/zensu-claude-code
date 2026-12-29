@@ -53,6 +53,7 @@ const PROMPT_NEEDLES = [
   needle('"role":"user","content":[{"type":"text"'),
 ];
 const QUEUE_NEEDLE = needle('"type":"queue-operation"');
+const MESSAGE_RECORDS = ['assistant', 'user'];
 const NEEDLES = [...LIST_NEEDLES, TASK_RESULT_NEEDLE, ERROR_NEEDLE, ...PROMPT_NEEDLES, QUEUE_NEEDLE];
 const TURN_NEEDLES = [needle('"type":"assistant"')];
 
@@ -221,7 +222,7 @@ function readListCall(seen, part) {
 }
 
 function readListRecord(seen, record) {
-  const content = isObject(record.message) ? record.message.content : null;
+  const content = MESSAGE_RECORDS.includes(record.type) && isObject(record.message) ? record.message.content : null;
   if (!Array.isArray(content)) return;
   const task = isObject(record.toolUseResult) && isObject(record.toolUseResult.task) ? record.toolUseResult.task : null;
   for (const part of [...content].reverse()) {
@@ -229,7 +230,8 @@ function readListRecord(seen, record) {
     if (part.type === 'tool_result') {
       if (part.is_error === true) seen.failed.add(part.tool_use_id);
       else if (task) seen.created.set(part.tool_use_id, task);
-    } else if (part.type === 'tool_use' && !seen.settled && Object.values(LIST_TOOLS).includes(part.name) && !seen.failed.has(part.id)) {
+    } else if (part.type === 'tool_use' && !seen.settled && Object.values(LIST_TOOLS).includes(part.name) && !seen.failed.has(part.id) && !seen.read.has(part.id)) {
+      if (part.id) seen.read.add(part.id);
       readListCall(seen, part);
     }
   }
@@ -345,7 +347,7 @@ export function readRemainingWork(file, { instructionText = (raw) => raw, summar
   const needles = mark ? [...NEEDLES, needle(`"uuid":"${mark}"`)] : NEEDLES;
   const seen = {
     mark, marked: false, command: null, standIn: null, newestCommand: null,
-    failed: new Set(), created: new Map(), calls: [], base: [], family: null, settled: false, queue: [],
+    failed: new Set(), read: new Set(), created: new Map(), calls: [], base: [], family: null, settled: false, queue: [],
     brokenList: false, prompt: null, fallback: null, others: false, brokenPrompt: false,
   };
   try {

@@ -123,8 +123,14 @@ unreadable one. A list read in part keeps its points and still counts as unreada
   `too-large`; a list of more than `STEP_LIMIT` (1,000) steps is `too-many-steps`, changes without the list they
   belong to are `incomplete-list`, and a list in a form it does not know is `malformed-list`, as is one whose newest
   call, of whichever tool, was never parsed; a `wrap_up` that was never parsed checks nothing off. A list handed over
-  as a text that the app shortened when it copied the transcript (`LEFT_OUT`) is `malformed-list` as well, because
-  its steps are cut: the copied transcripts of one Mac hold 343 of them, and 148 still parse as a list.
+  as a text that was shortened (`LEFT_OUT`) is `malformed-list` as well, because its steps are cut.
+  **A call counts once.** Claude Code stores the messages of a request a second time, as `api-request-blob` records
+  with the same `tool_use` ids and without a `uuid` or a time, and after a compaction it stores old calls there again in
+  a shortened form. So the reader takes list calls from `assistant` and `user` records alone (`MESSAGE_RECORDS`), and
+  each id once. Measured on 2026-12-29 on one Mac: of the 420 newest transcripts 380 held list calls, 369 of them in
+  such records as well, and one held a call in two `assistant` records; all 384 shortened calls of the 3,300 newest
+  transcripts stood in such records. A reader without both rules applied every `advance` twice and gave another answer
+  for 61 of the 420, among them 42 that reported no open step where one was open.
 - The last instruction, with its author: `user`, `other-session` for the brief of a session that started
   this one, whatever origin its record names, `schedule` for the task a schedule started it with, read without the
   host's wrapper around it, or `unknown`, and whether it is newer than the short status and
