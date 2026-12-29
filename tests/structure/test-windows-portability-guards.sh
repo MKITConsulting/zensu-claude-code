@@ -28,10 +28,9 @@ BINDER="$ROOT/hooks/lib/claude-hook-session-v1.js"
 AUTOPILOT_STATE="$ROOT/hooks/lib/zensu-autopilot-state.sh"
 PLAN_PAYLOAD="$ROOT/hooks/lib/plan-payload-v1.js"
 APPROVED_PLAN="$ROOT/hooks/lib/approved-plan-v1.js"
-SESSION_LINEAGE="$ROOT/skills/session-trail/scripts/session-lineage-v1.mjs"
+SESSION_LINEAGE="$ROOT/plugins/session-hub/skills/session-trail/scripts/session-lineage-v1.mjs"
 SESSION_RELEASE="$ROOT/plugins/session-hub/skills/session-trail/scripts/session-release-v1.mjs"
-AUTOPILOT_RUNS="$ROOT/skills/session-trail/scripts/autopilot-runs-v1.mjs"
-AUTOPILOT_RUNS_HUB="$ROOT/plugins/session-hub/skills/session-trail/scripts/autopilot-runs-v1.mjs"
+AUTOPILOT_RUNS="$ROOT/plugins/session-hub/skills/session-trail/scripts/autopilot-runs-v1.mjs"
 ARTIFACT_REDACT="$ROOT/hooks/lib/zensu-artifact-redact-v1.js"
 BEST_SOLUTION_HOOK="$ROOT/hooks/user-prompt-best-solution-first.sh"
 EVIDENCE_DISCIPLINE_HOOK="$ROOT/hooks/session-start-evidence-discipline.sh"
@@ -556,7 +555,7 @@ else
 fi
 
 AUTOPILOT_RUNS_OK=true
-for copy in "$AUTOPILOT_RUNS" "$AUTOPILOT_RUNS_HUB"; do
+for copy in "$AUTOPILOT_RUNS"; do
   [ "$(grep -cF "process.platform !== 'win32' && Number.isInteger(fs.constants.O_NOFOLLOW)" "$copy")" -eq 1 ] \
     && [ "$(grep -cF "process.platform !== 'win32' && Number.isInteger(fs.constants.O_NONBLOCK)" "$copy")" -eq 1 ] \
     && [ "$(grep -cF 'fs.openSync(file, fs.constants.O_RDONLY | NOFOLLOW | NONBLOCK)' "$copy")" -eq 1 ] \
@@ -565,9 +564,9 @@ for copy in "$AUTOPILOT_RUNS" "$AUTOPILOT_RUNS_HUB"; do
     || AUTOPILOT_RUNS_OK=false
 done
 if [ "$AUTOPILOT_RUNS_OK" = true ]; then
-  check "session-trail run reader omits unsupported O_NOFOLLOW and O_NONBLOCK on Windows in both copies" PASS
+  check "session-trail run reader omits unsupported O_NOFOLLOW and O_NONBLOCK on Windows" PASS
 else
-  check "session-trail run reader omits unsupported O_NOFOLLOW and O_NONBLOCK on Windows in both copies" FAIL
+  check "session-trail run reader omits unsupported O_NOFOLLOW and O_NONBLOCK on Windows" FAIL
 fi
 
 # The artifact redactor is another requireable module carrying a hardened

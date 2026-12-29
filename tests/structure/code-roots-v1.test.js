@@ -163,7 +163,7 @@ function withEnvironment(values, body) {
 }
 
 test('the leaf read-only prefix equals the constant session-trail spells privately', () => {
-  const source = fs.readFileSync(path.join(REPO, 'skills/session-trail/scripts/trail.mjs'), 'utf8');
+  const source = fs.readFileSync(path.join(REPO, 'plugins/session-hub/skills/session-trail/scripts/trail.mjs'), 'utf8');
   const match = /^const READ_ONLY_GIT = (\[[^\]]*\]);$/m.exec(source);
   assert.ok(match, 'trail.mjs no longer declares READ_ONLY_GIT on one line');
   assert.deepEqual([...leaf.READ_ONLY_GIT], JSON.parse(match[1].replace(/'/g, '"')));

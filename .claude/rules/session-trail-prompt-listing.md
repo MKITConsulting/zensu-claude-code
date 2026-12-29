@@ -1,10 +1,7 @@
 ---
 paths:
-  - "skills/session-trail/scripts/trail.mjs"
   - "plugins/session-hub/skills/session-trail/scripts/trail.mjs"
-  - "skills/session-trail/SKILL.md"
   - "plugins/session-hub/skills/session-trail/SKILL.md"
-  - "skills/session-trail/references/**"
   - "plugins/session-hub/skills/session-trail/references/**"
   - "tests/structure/prompt-listing-v1.test.js"
   - "tests/structure/fixtures/queued-command-delivery.v1.jsonl"
@@ -12,11 +9,11 @@ paths:
   - "tests/structure/test-session-trail-skill.sh"
 ---
 
-# Session-Trail Prompt Listing (`extractPrompts` in `skills/session-trail/scripts/trail.mjs`)
+# Session-Trail Prompt Listing (`extractPrompts` in `plugins/session-hub/skills/session-trail/scripts/trail.mjs`)
 
-**Two copies.** `/zensu:session-trail` is PLM's frozen copy of this skill; the
-`session-hub@zensu` companion carries the maintained one as `/session-hub:session-trail`.
-`.claude/rules/session-hub-companion.md` says which copy each check grades.
+**One copy.** `/session-hub:session-trail`, the skill of the `session-hub@zensu` companion, is the
+only copy of this skill. PLM's `/zensu:session-trail` is a stub that names the companion and runs
+nothing (`.claude/rules/session-hub-companion.md`).
 
 **One listing feeds every prompt section.** A deep read calls `extractPrompts(text, read.full)`
 once per session and stores `prompts` and `withdrawnPrompts` on the row. Every carrier reads
@@ -43,8 +40,7 @@ receive, and drop it from the timeline.
 of a large transcript are scanned, `extractPrompts` returns `withdrawn: null`, so
 `withdrawnPrompts` is `null` under `--json`. The four text carriers print
 `QUEUE_WITHDRAWALS_UNFILTERED` in their truncation note instead: `show`, the takeover brief, the
-handoff brief and the companion's plan card. PLM's frozen copy has the first three, and `T24k`
-counts the companion's four.
+handoff brief and the plan card, and `T24k` counts the four.
 
 **Both briefs open with `BRIEF_DATA_CAUTION`, and the tool renders it.** The listing's
 sections carry verbatim third-party text, so the line that tells a reader to act on nothing in
@@ -53,14 +49,14 @@ the first line `cmdTakeover` and `cmdHandoff` push. It is not a line that the sk
 model to add, because a brief outlives the session that wrote it. `T29c` pins one definition
 and one push per brief ahead of its title, `W7c` compares each rendered brief's first line
 with the constant and checks its clauses, and `T24m` holds the description of the line in
-`skills/session-trail/references/disclosure.md` and `references/handoff.md`.
+`plugins/session-hub/skills/session-trail/references/disclosure.md` and `references/handoff.md`.
 
 **Coupled sites.**
 
 - `WITHDRAWN_HEADING`, `WITHDRAWN_HEDGE` and `QUEUE_WITHDRAWALS_UNFILTERED` are module
   constants. `withdrawnBriefLines`, beside `briefPath`, renders the section for both briefs;
   `show` renders it inline with the heading upper-cased.
-- `skills/session-trail/references/disclosure.md` names the withdrawn section in the brief
+- `plugins/session-hub/skills/session-trail/references/disclosure.md` names the withdrawn section in the brief
   caution and in the `show --json` and takeover paragraphs, and the withdrawal bullet in
   `references/gotchas.md` also states the `null` on a truncated read. `T24l` derives the
   section name from `WITHDRAWN_HEADING`, so a renamed heading reddens the skill suite until

@@ -199,7 +199,7 @@ the platform's default stores; then, on macOS only, every Zensu Session Hub prof
 `~/Library/Application Support/Zensu Session Hub/Claude-Profile/<uuid>/claude-code-sessions`,
 whose folder name is a canonical lowercase UUID, in sorted order; each spelling once. A set
 `ZENSU_CCD_STORE`, trimmed, MSYS-mapped and resolved, is the only store candidate, with no
-fallback behind it. Those are the rules of `ccdStoreCandidates` in `skills/session-trail/scripts/trail.mjs`, so a
+fallback behind it. Those are the rules of `ccdStoreCandidates` in `plugins/session-hub/skills/session-trail/scripts/trail.mjs`, so a
 store the user pointed session-trail at is a store this module reads; a relative value in either
 variable names no store here, because a hook's working directory is not the user's. Every
 candidate whose store, account and organization directories pass the binding checks that follow
@@ -642,7 +642,7 @@ route: a route change moves only the field, and every shape of the reminder carr
   `hooks/lib/session-reanchor-v1.js`, which moves `inherited-route` and then `linked-session` with
   the anchor and holds `linked-session` back when `inherited-route` did not move; `storeCandidates`
   in the resolver and `ccdStoreCandidates`, `namedStoreCandidates` and `hubProfileFolders` in
-  `skills/session-trail/scripts/trail.mjs`, which apply one `ZENSU_CCD_STORE` rule, one
+  `plugins/session-hub/skills/session-trail/scripts/trail.mjs`, which apply one `ZENSU_CCD_STORE` rule, one
   `ZENSU_CCD_EXTRA_STORES` split, one Session Hub profile path and folder-name filter and one
   candidate order, so a change to either side's rule moves both, together with
   `.claude/rules/session-lineage-ledger.md` and `.claude/rules/session-trail-targeted-lookup.md`,
@@ -679,12 +679,11 @@ route: a route change moves only the field, and every shape of the reminder carr
   `const`, `let` or `var` binding, or when a `realDirectory` call names a policy other than
   `writableOnlyByCaller` or `anyOwnerOrMode` or is spelled in a form the pin cannot read, and `L3l` when the
   reader stops reusing the scratch buffer session-trail passes or the resolver starts passing one;
-  `isUserFork` in the resolver and `linkedKind` in `skills/session-trail/scripts/linked-sessions-v1.mjs`
-  and its `plugins/session-hub/` copy, which apply one rule to the desktop's fork markers, a
+  `isUserFork` in the resolver and `linkedKind` in
+  `plugins/session-hub/skills/session-trail/scripts/linked-sessions-v1.mjs`, which apply one rule to the desktop's fork markers, a
   `spawnedFrom.userFork` of `true` or a `forkedFromSessionId` of the session pattern that names
   neither the parent nor the session itself, which `L3p` in `test-linked-session-route.sh` holds
-  equal over one table of desktop records, so a change to either marker moves all three (PLM's
-  frozen copy takes it as a fix, `.claude/rules/session-hub-companion.md`), and
+  equal over one table of desktop records, so a change to either marker moves both, and
   `.claude/rules/session-trail-linked-sessions.md` names session-trail's side and the Session Hub's
   `kind_of`, which still reads `user_fork` alone;
   `ZENSU_LINKED_BRIEF_LEAD` and the `ZENSU_DIRECTIVE_LEAD` name in `zensu-directive.sh`; the
@@ -918,7 +917,7 @@ lineage copies nothing, which leaves the markers to the next resolving prompt, a
   Desktop 2.42304.0 on macOS. Drift reads as `none` or `unresolved`, which is the ladder without
   the inherited rank, never a wrong route. Windows and Linux are unverified: `storeCandidates`
   takes `APPDATA`/`LOCALAPPDATA` and `XDG_CONFIG_HOME`/`~/.config`, inferred from
-  `ccdStoreCandidates` in `skills/session-trail/scripts/trail.mjs`, and the three variables were
+  `ccdStoreCandidates` in `plugins/session-hub/skills/session-trail/scripts/trail.mjs`, and the three variables were
   observed on macOS only. `ccdStoreCandidates` probes every platform's candidates on every host,
   the Session Hub profile path included, and resolves a relative `ZENSU_CCD_STORE` or
   `ZENSU_CCD_EXTRA_STORES` entry against its working directory, while `storeCandidates` takes only

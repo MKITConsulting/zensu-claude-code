@@ -834,17 +834,16 @@ test('the adviceLeg consumer set is exactly the five the carriers name', () => {
 
 // The `briefShellArg` CARRIER POPULATION, derived rather than counted. The census above
 // `briefShellArg` in `trail.mjs` points HERE by name and states the same arithmetic this case
-// asserts; before this walk existed, seven of the twelve carriers were held by that prose
-// alone. The obvious `grep 'briefShellArg('` cannot close it either: TWO carriers interpolate
-// a binding (`${S}`, `${T}`) and carry no call text at all, which is exactly how a future
-// `const U = briefShellArg(…)` would hide a thirteenth. This walk resolves a binding back to
+// asserts. The obvious `grep 'briefShellArg('` cannot close it: a carrier that interpolates a
+// binding carries no call text at all, which is exactly how a future
+// `const U = briefShellArg(…)` would hide one. This walk resolves a binding back to
 // its initializer, so it cannot.
 //
 // THE CASE TITLE IS A CROSS-FILE LITERAL, and it is PINNED from this side. That census quotes
 // it verbatim to send a maintainer here, so an unpinned rename would leave the pointer naming
 // a check the tree does not have. The title is therefore ONE literal here —
-// `CENSUS_CASE_TITLE` names the case AND is the needle — and the fourth assertion below
-// requires the census to still quote it. `TestContext.name` would spell it once more cheaply
+// `HUB_CENSUS_CASE_TITLE` names the case AND is the needle — and the last assertion of the
+// case requires the census to still quote it. `TestContext.name` would spell it once more cheaply
 // and is deliberately NOT used: it landed in Node v20.5.0 while CI pins a bare
 // `node-version: 20`, so on 20.0-20.4 this case would fail for a version reason rather than a
 // contract one, which is the shape this repo refuses.
@@ -853,16 +852,12 @@ test('the adviceLeg consumer set is exactly the five the carriers name', () => {
 // for the mirror reason: an earlier draft of this comment quoted two sentences from it that
 // the same change then retired, leaving both greppable from nowhere.
 //
-// FOUR assertions, and each one is load-bearing on its own:
-//   - the per-function ROSTER, which is what a twelfth carrier fails on;
+// Each assertion is load-bearing on its own:
+//   - the per-function ROSTER, which is what one more carrier fails on;
 //   - the per-CLASS split, which is the census's own (a)/(b)/(c) arithmetic — a carrier moved
-//     between classes keeps the total unchanged and changes what the prose means. Read the
-//     object for the total — a numeral here went stale the moment the roster moved to eleven,
-//     which is the drift this whole case exists to catch;
-//   - the BINDING half, which has no other control. Delete the `${name}` resolution and the
-//     roster simply reads ten, a number a maintainer would "fix" by lowering the expectation.
-//     Requiring that at least one carrier is reachable ONLY through a binding is what makes
-//     the resolution load-bearing rather than decorative;
+//     between classes keeps the total unchanged and changes what the prose means;
+//   - the BINDING half: the companion holds no binding, so a binding planted in a copy must
+//     resolve, or the resolution is decorative;
 //   - the POINTER BACK, which closes the cross-file literal the paragraph above names.
 //
 // The enclosing walk is the one the `adviceLeg` consumer scan above uses, for the reason
@@ -952,67 +947,6 @@ function censusOf(src) {
   const tally = (key) => carriers.reduce((acc, c) => { acc[c[key]] = (acc[c[key]] || 0) + 1; return acc; }, {});
   return { bindings, carriers, strictBindings, looseBindings, table, tally };
 }
-
-const CENSUS_CASE_TITLE = 'the briefShellArg carrier population is derived, and a twelfth carrier fails here';
-test(CENSUS_CASE_TITLE, () => {
-  const src = fs.readFileSync(new URL('../../skills/session-trail/scripts/trail.mjs', import.meta.url), 'utf8');
-  const { bindings, carriers, strictBindings, looseBindings, table, tally } = censusOf(src);
-  assert.ok(bindings.size > 0,
-    'no `const <name> = briefShellArg(...)` binding found — the binding half of this walk is vacuous');
-  assert.equal(looseBindings.length, strictBindings.length,
-    'a briefShellArg binding uses an initializer form this walk does not recognize, so its '
-    + '${name} uses are collected as nothing — widen the binding regex:\n' + looseBindings.join('\n'));
-  // The ROSTER, per enclosing function, and the expectation object below is the ONLY statement
-  // of the count that can fail — this sentence is derived from it, never the other way round.
-  // A previous spelling here said `continuationPlan` carries SEVEN and the census "moved from
-  // six to twelve", while the object said six and the roster sums to eleven; the case title
-  // still said a THIRTEENTH carrier fails, where at eleven it is a twelfth. That is the lagging
-  // prose copy the owner comment above `briefShellArg` in `trail.mjs` forbids in as many words,
-  // reproduced in the file that owns the derivation. Read the object, not a numeral.
-  assert.deepEqual(tally('fn'), {
-    continuationPlan: 6, printResume: 2, cmdTakeover: 1, cmdHandoff: 1, whereAdviceLines: 1,
-  }, 'the briefShellArg carrier roster moved — update the census above `briefShellArg` in '
-    + 'trail.mjs and this expectation together:\n' + table);
-  assert.equal(tally('cls').UNCLASSIFIED, undefined,
-    'a briefShellArg carrier matches none of the three classes — it is a NEW kind rather than '
-    + 'a moved member, so widen the classifier and the census prose together rather than '
-    + 'reconciling the split below:\n' + table);
-  assert.deepEqual(tally('cls'), {
-    // Class (c) fell from three to TWO when `substitutionRuleLines` took over emitting the
-    // mapping line. `continuationPlan` used to render two mapping lines of its own; it hands
-    // the renderer ONE pair literal now, carrying both values, so two carriers on two lines
-    // became one carrier on one. The other member is `whereAdviceLines`'s own pair, whose
-    // value is an inline `briefShellArg(row.wt)` rather than a binding.
-    'a (reach a worktree)': 5, 'b (operate on a worktree)': 4, 'c (placeholder mapping)': 2,
-  }, 'the briefShellArg CLASS split moved — this expectation is the only statement of it, '
-    + 'because the census in trail.mjs deliberately carries the classification RULE and no '
-    + 'numerals:\n' + table);
-  // The roster and class assertions above already fail on a deleted `${name}` resolution:
-  // dropping it takes `continuationPlan` to five and class (c) to one, and both run first. So
-  // this one can never be what REPORTS the deletion, and saying it "has no other control" was
-  // an over-claim. What it guards is the maintainer's RESPONSE — lowering those two
-  // expectations to match rather than restoring the resolution — which is worth guarding and
-  // is a different thing. Leaving the over-claim in place is how the next reader concludes the
-  // roster does not cover the binding half and duplicates it.
-  assert.ok(carriers.some((c) => c.onlyViaBinding),
-    'no carrier is reachable ONLY through a binding, so the binding resolution in this walk '
-    + 'is now decorative and a `const U = briefShellArg(…)` could hide one:\n' + table);
-  // The census states the classification RULE and no counts. A hand-maintained numeral beside
-  // a derived scan is a lagging copy of it, and this one had already contradicted itself: the
-  // block said SIX non-carriers in one sentence and SEVEN in the next, four lines apart, while
-  // warning in between that the subtrahend moves whenever the paragraph is reworded.
-  for (const stale of ['CHECKING IT BY GREP', 'subtract those seven', 'subtract those six']) {
-    assert.equal(src.includes(stale), false,
-      `the briefShellArg census still carries the hand-maintained grep arithmetic (${stale}) — `
-      + 'the derived scan in this case is the control, and a numeral beside it only goes stale');
-  }
-  // The pointer back. The census sends a maintainer here by this case's exact title, so
-  // without this a rename leaves that sentence naming a check the tree does not have — the
-  // same drift class the census itself exists to prevent one level down.
-  assert.ok(src.includes('`' + CENSUS_CASE_TITLE + '`'),
-    'the briefShellArg census in trail.mjs no longer quotes this case by name — rename both '
-    + 'together, or the census points at a check that does not exist');
-});
 
 const HUB_CENSUS_CASE_TITLE = "the companion's briefShellArg carrier population is derived, and a sixth carrier fails here";
 test(HUB_CENSUS_CASE_TITLE, () => {

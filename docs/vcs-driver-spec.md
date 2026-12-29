@@ -370,10 +370,9 @@ keeps its `gh auth status` readiness check.
   `GIT_DISCOVERY_ACROSS_FILESYSTEM` is set, so a directory on another file system below a work
   tree, where git finds no repository, reads as inside one, and the verb refuses. `SK1` is a
   text scan of five skills: it does not see a call spelled another way, such as through a
-  variable that holds `gh`, and `skills/session-trail/SKILL.md` and its copy in
-  `plugins/session-hub/` still tell the reader to run `gh pr view <number>` by hand for a pull
-  request's state; the companion plugin ships no driver, so that read needs a fix of its own in
-  both copies. A verb takes no `--repo DIR`, so a caller outside the pull request's work tree has only
+  variable that holds `gh`, and the companion's `plugins/session-hub/skills/session-trail/SKILL.md`
+  still tells the reader to run `gh pr view <number>` by hand for a pull request's state; the
+  companion plugin ships no driver, so that read needs a fix of its own there. A verb takes no `--repo DIR`, so a caller outside the pull request's work tree has only
   `ZENSU_VCS_REMOTE`. The host carries no port, as `apiBase` carries none, so a GitHub
   Enterprise server that answers only on a non-default HTTPS port is not reached; `ssh -G`
   evaluates the user's ssh configuration, `Match exec` included, as gh does, for `--detect` as

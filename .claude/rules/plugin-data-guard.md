@@ -148,8 +148,8 @@ binds no session, so all three columns are identical); `docs/gates.md`'s gate CO
 intro, which no test checks; the README docs-index row; the suite manifest entry in
 `tests/profiles/promptfoo-local-only.v1.json` together with the unit file's entry in
 `tests/profiles/unit-files.v1.json`; and the seam-consumer sentence in `bash-source-write-parse.js` —
-this module is its SECOND consumer, so removing `within` or `msysToDrive` degrades a DENY
-gate to allow, not just a skill's rendering.
+this module is its consumer, so removing `within` or `msysToDrive` degrades a DENY gate to
+allow.
 
 **Version: `minor`.** Walked against §"Runtime Lineage": adding a hook is a `patch` UNLESS it
 can DENY, and this one does. The capability set of every session an older runtime still serves

@@ -25,8 +25,8 @@ pull request, a published review. Adoption is the constructive answer: the run k
 stage, its attempt counters, its evidence and its pull-request linkage, and continues under
 the session that is actually working in its tree.
 
-**A session-trail takeover is the third way ownership falls behind.** `/zensu:session-trail`
-continues another session's work from a new session, and a run the old session owns does not
+**A session-trail takeover is the third way ownership falls behind.** `/session-hub:session-trail`
+of the `session-hub@zensu` companion continues another session's work from a new session, and a run the old session owns does not
 follow: its record stays in the state directory it was written to. The takeover brief names
 such a run in its `## Autopilot run` section, with the route that carries it over. When the
 record lives in the old session's worktree, that route is the move route of the takeover:
@@ -82,7 +82,7 @@ yes, and why the id must come from a surface that named it rather than from a di
 
 Take the run id from a surface that named it — a refusal, the `autopilot:` row of
 `/zensu:doctor`, the `--autopilot-status` stderr disclosure, or the `## Autopilot run`
-section of a `/zensu:session-trail` takeover or handoff brief. Do not list `.zensu/state/` to
+section of a `/session-hub:session-trail` takeover or handoff brief. Do not list `.zensu/state/` to
 find one: a run id is an ordinary filename there, and a naming surface is what ties the id to
 the working tree the run holds, which is the tree this skill has to be run from (or one
 containing it or inside it). A relocation is the exception: it runs only from the moved tree

@@ -150,7 +150,7 @@ worktree in which it FINDS another live session — never that it refuses wherev
 works, because the probe does not see where a session edits. No remedy names the recorded root,
 because a command aimed at it stages into the wrong worktree. The parser's
 `OPT_IN_NOTE` stays LAST and names `hooks.bashWriteGate`, never the escape prefix
-(`skills/session-trail` asserts that shape; W121, W121c and W163c pin it), `denies again` stays in
+(the companion's `/session-hub:session-trail` asserts that shape; W121, W121c and W163c pin it), `denies again` stays in
 the designation arm (W163), and W204 pins the operand arm. `test-session-reanchor.sh`
 drives its `git add` and admission checks with the gate opted in through `gate-on-config.json`,
 because at the default the gate allows every one of them. `P5b` in

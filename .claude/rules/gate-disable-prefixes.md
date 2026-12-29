@@ -34,23 +34,21 @@ tolerance as the pattern it validates (the gates compare after shell quote remov
 and an EMPTY derivation is a FAIL rather than a skip — a swallowed `grep -r` failure reads
 as agreement while the control block still prints PASS.
 
-**Not every member of this set is a gate.** `ZENSU_SESSION_LINEAGE=off` (`skills/session-trail/scripts/trail.mjs`)
-refuses every session-lineage ledger write and is a PRIVACY control: it disables no gate,
-widens no capability, and deliberately records **no** bypass-ledger entry — the ledger
-exists so that everything rendered under "Gates bypassed" is a gate that was escaped, and
-adding this would make that line false. It is in `ESCAPE_STEMS` because the set is derived
-mechanically from every `ZENSU_*=off` literal under `hooks/`, `docs/` and `skills/`, and
-because G12's own purpose — a prompt carrier must never TEACH one of these spellings —
-applies to it exactly as it does to the gates. So membership here says something about the
-SPELLING, never about what the variable does.
+**Not every member of this set is a gate.** The set is derived mechanically from every
+`ZENSU_*=off` literal under `hooks/`, `docs/` and `skills/`, and G12's own purpose — a prompt
+carrier must never TEACH one of these spellings — applies to a spelling that disables no gate
+exactly as it does to the gates. So membership here says something about the SPELLING, never
+about what the variable does. `ZENSU_SESSION_LINEAGE`, the privacy switch of the session-lineage
+ledger, left the set with PLM's session-trail: the `session-hub@zensu` companion reads it, and no
+file under those three directories spells its `=off` form.
 
-**State the two counts, because they are NOT the same number and the gap is the point.**
-`ESCAPE_STEMS` holds ELEVEN stems; `ZENSU_BYPASS_GATE_ALLOWLIST` in
+**State the two counts, because they are NOT the same list and the gap is the point.**
+`ESCAPE_STEMS` holds TEN stems; `ZENSU_BYPASS_GATE_ALLOWLIST` in
 `hooks/lib/zensu-tdd-phase.sh` holds TEN escape names plus the consented gap `acceptance-partial`,
 which is no `ZENSU_*=off` spelling and so no stem, and `docs/configuration.md` §"Visible opt-outs"
-stays the authoritative ledger roster. TWO stems are therefore in the set and not in the
-ledger: `ZENSU_SESSION_LINEAGE`, and `ZENSU_AUTOPILOT`, whose escape is recorded as an
-audited `BLOCKED` transition rather than as a ledger entry. Do not "reconcile" the two
+stays the authoritative ledger roster. ONE stem is therefore in the set and not in the
+ledger: `ZENSU_AUTOPILOT`, whose escape is recorded as an audited `BLOCKED` transition rather
+than as a ledger entry. Do not "reconcile" the two
 lists — they answer different questions, and a reader
 who makes them agree has either ledgered something that escapes no gate or stopped G12
 from covering a spelling a skill must not teach. ONE name runs the other way:
@@ -110,10 +108,9 @@ notice or a value position, never for text the model reads as advice.
 **Vocabulary, and what it leaves to the gate suites.** The names are `ZENSU_*_GATE`, `ZENSU_CHAIN`,
 `ZENSU_SECRET_SCAN`, `ZENSU_TEST_WITNESS` and the two `evidence.*Gate` keys. `ZENSU_AUTOPILOT` is not
 among them, because the same word opens the Autopilot protocol lines (`ZENSU_AUTOPILOT
-PLAN_APPROVED …`), and neither is `ZENSU_SESSION_LINEAGE`, a privacy control session-trail offers
-the user. `W9` holds the vocabulary against `ESCAPE_STEMS` of `test-gauntlet-loop-skill.sh`: every
-stem there is a name here or one of those two named exclusions, and an exclusion that is no stem
-any more fails. A config-key switch-off and an unnamed description of an escape are not matched, so
+PLAN_APPROVED …`). `W9` holds the vocabulary against `ESCAPE_STEMS` of
+`test-gauntlet-loop-skill.sh`: every stem there is a name here or that named exclusion, and an
+exclusion that is no stem any more fails. A config-key switch-off and an unnamed description of an escape are not matched, so
 the suite of the gate that carried one pins its absence: `W5b` and `W218` in
 `test-bash-source-write-gate.sh` the `hooks.bashWriteGate` switch-off, `B19b`, `B37b`, `B40y` and
 `B61b` in `test-bash-zensu-gate.sh` the CLI gate's unnamed descriptions ("the per-command gate

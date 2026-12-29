@@ -60,7 +60,7 @@ segment does. The encoded project root must fill the whole name, so a sibling
 prefixes may be followed by another `-` segment, so the scratchpad of another project
 under `$HOME` renders as `~-IdeaProjects-x`. The encoding, its 200-character cut and
 the three host directories are Claude Code's, copied by hand here and in `normSlug` of
-`skills/session-trail/scripts/trail.mjs`; nothing pins either copy against the host, so
+`plugins/session-hub/skills/session-trail/scripts/trail.mjs`; nothing pins either copy against the host, so
 a change there silently stops both. R82-R85 pin the rules and their bounds.
 
 **Secret NAMES are never redacted** — a name grants no access and this repo's own

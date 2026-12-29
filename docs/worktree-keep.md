@@ -155,10 +155,11 @@ git worktree add .claude/worktrees/<slug> <recorded branch>
 ```
 
 If git reports the branch as checked out elsewhere, add `-b <recorded branch>-cont`.
-`/zensu:session-trail` renders its own continuation recipe for the same situation and picks a
-different directory name and a different branch policy; follow one of them, not both. Work and
-commit in that nested worktree and push with `git push origin HEAD:<recorded branch>`. Never
-switch the shared directory back: that pulls it out from under the session that took it.
+`/session-hub:session-trail`, the skill of the `session-hub@zensu` companion, renders its own
+continuation recipe for the same situation and picks a different directory name and a different
+branch policy; follow one of them, not both. Work and commit in that nested worktree and push
+with `git push origin HEAD:<recorded branch>`. Never switch the shared directory back: that
+pulls it out from under the session that took it.
 
 If a Zensu review chain is armed in the session, close it in the shared directory first: the
 chain's completion gate, its edit-landing audit and its run log are anchored on the session
@@ -166,17 +167,18 @@ record's root, which is the directory that was taken, not the nested worktree.
 
 ## Releasing a session whose work moved away
 
-A session whose work another session took over, for example with `/zensu:session-trail` after an
-account switch, often ends without a SessionEnd hook ageing its anchor. The anchor then stays
+A session whose work another session took over, for example with `/session-hub:session-trail`
+after an account switch, often ends without a SessionEnd hook ageing its anchor. The anchor then stays
 live for the rest of its idle window, and the marker stays with it. Measured on 2026-09-29: two
 sessions archived after a session-trail takeover still had live anchors days later, and Claude
 Desktop logged `[WorktreePool] <name> has .worktree-keep; leaving on disk` when it archived them.
 Read in the code of Claude Desktop 2.19675.0 and not run: the agent tool `delete_session`
 refuses a worktree that carries the marker.
 
-`/zensu:session-trail release <selector>`, run from the session that continues the work, lifts
-that protection on the old session's behalf, and so does `/session-hub:session-trail release
-<selector>` of the `session-hub@zensu` companion, which carries a byte-identical copy of the module. `retireAnchors` in `hooks/lib/worktree-keep-v1.js`
+`/session-hub:session-trail release <selector>`, run from the session that continues the work,
+lifts that protection on the old session's behalf. The command needs the `session-hub@zensu`
+companion, which carries a byte-identical copy of the module; Zensu itself has no `release`
+command. `retireAnchors` in `hooks/lib/worktree-keep-v1.js`
 ends the old session's live anchor the way SessionEnd would have: it sets `endedAt` and keeps the
 record as the branch baseline. `reconcileKeep`, the one owner of the marker's lifecycle, then
 removes the marker when nothing else holds it. `retireAnchors` acts only inside an app-managed

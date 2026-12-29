@@ -16,9 +16,8 @@ paths:
 
 # Session-Trail Plan Card (`planCard` in `plugins/session-hub/skills/session-trail/scripts/trail.mjs`)
 
-**One copy.** Only the companion's `/session-hub:session-trail` carries the plan pass. PLM's frozen
-`/zensu:session-trail` takes fixes only (`.claude/rules/session-hub-companion.md`), so its `takeover` has no
-`--plan` and its `references/takeover.md` keeps the flow of before.
+**One copy.** The companion's `/session-hub:session-trail` carries the plan pass. PLM's
+`/zensu:session-trail` is a stub that names the companion (`.claude/rules/session-hub-companion.md`).
 
 **Why it exists: the wait before the plan confirmation was model time, not script time.** Measured on
 2026-11-25 on one Mac over the 127 takeover runs of the 30 days before that reached an `AskUserQuestion`:
@@ -108,7 +107,7 @@ caution names as the boundary. Above it:
 
 - `planCardStatusPaths` asks `git status` once more when the first answer listed nothing, and the card
   prints `not measured` when that call does not answer. `gitState` folds a failed or timed-out status into
-  zero paths, and `H16` holds `gitState` equal in both copies, so the card measures beside it.
+  zero paths, so the card measures beside it.
 - `planCardRecord` names the state in which the forced run writes no record: no `CLAUDE_CODE_SESSION_ID`,
   the running session selected, or `ZENSU_SESSION_LINEAGE=off`.
 - `planCardVerdict` names `FREE` for its no-hazard sentence and the two `PROBABLY_FREE` cases for theirs;
@@ -164,9 +163,7 @@ fits, and about 10,800 for that fixture at the last level.
   write, so the return sits below them.
 - A text plan pass, `--plan` without `--json`, takes the `NOTE` lines `resolve` printed out of the output
   buffer for the card header and skips `gitDiffText`, whose four reads the card never prints. A `--json` run
-  reads no plan folder, because `planDocSelection` runs only without `--json`, as PLM's copy calls
-  `findPlanDocs` only after its `--json` return; otherwise an unlistable plan folder would raise `skipped` in
-  one copy's payload alone.
+  reads no plan folder, because `planDocSelection` runs only without `--json`.
 - `parseArgs`, `COMMAND_FLAGS` and `refuseForeignFlags` each name the flag; `L66d` compares the parse count
   with the scope count.
 
@@ -180,7 +177,7 @@ fits, and about 10,800 for that fixture at the last level.
 - `planCardRunRoute` words the route classes of `.claude/rules/session-trail-autopilot-runs.md`: an inner
   chain, a layout or a work-order run that keeps its worktree, and an own-tree run with and without an
   offered move route. `planCardStage` renders the text of `stageText`, which `autopilot-runs-v1.mjs` keeps
-  private and H4 holds byte for byte to PLM's module, so a change to that wording moves both.
+  private, so a change to that wording moves both.
 - `planCardRecord` mirrors the reasons for which `recordTakeoverEdge` writes nothing.
 - The `--force` refusal for a missing `--linked-start` names item 6 of the plan card beside the Linked
   sessions section of the plan brief.
@@ -195,7 +192,6 @@ fits, and about 10,800 for that fixture at the last level.
 - Flow 5 of `references/handoff.md` keeps `takeover <selector> --all --no-record` as its plan pass, which
   `T23` pins, and its step 3 says that the card's bound on checks before the question does not apply to it;
   the bound sentence of `SKILL.md` names workflow 3 for the same reason.
-- The four `H16` allowlist reasons in `tests/structure/test-session-hub-plugin.sh` name the plan pass.
 
 **Constraints on the renderer, each held by an existing check.**
 
@@ -213,7 +209,6 @@ fits, and about 10,800 for that fixture at the last level.
   the withdrawal bullet of `references/gotchas.md` names the card among the readers of the prompt listing.
 - No new `export` statement (`T24h`) and no new module: four sandboxes stage `trail.mjs` with its siblings by
   name.
-- The new top-level names exist in the companion's copy alone, so `H16` compares none of them.
 
 **Pins.** `PC1` to `PC16` in the PC family of `tests/structure/test-session-trail-verdict.sh` and `PC17` and
 `PC18` in its AP family, which holds the Autopilot fixture, drive the card:
@@ -277,7 +272,7 @@ with ten planted controls.
   the tool's lists come ahead of the verbatim sections, so the plan-document check and item 6 meet the real
   list first; a verbatim section can still imitate a list that follows it.
 - **A plan pass still runs one `git diff`,** the `--stat` of `gitState`, whose output the card does not
-  print. `gitState` is shared with PLM's frozen copy, so the plan pass skips only `gitDiffText`.
+  print; the plan pass skips only `gitDiffText`.
 - **A clean old worktree costs a second `git status`,** because `gitState` cannot say whether its own call
   answered.
 - **`briefPath` clips a path at 200 characters,** so the card cuts a longer record path of an Autopilot run.
@@ -286,7 +281,7 @@ with ten planted controls.
   level, the block the tool renders took about 5,500 characters, and the 8,000-character cut of `PC14` fell
   in the task list. Because the measured sections come first, a hard cut drops the verbatim text before
   them, and the brief after the yes prints it.
-- **The flow of PLM's frozen copy and of handoff flow 5 is unchanged.** Flow 5 keeps its own checks before
+- **The flow of handoff flow 5 is unchanged.** Flow 5 keeps its own checks before
   its question, and its step 3 says that the card's bound does not apply there. Moving flow 5 onto
   `takeover --plan`, so the skill has one plan pass, is open: it re-points `T23` and handoff steps 2 to 4.
 - **Every measured request ran at effort `max`**, an environment setting of the measuring machine. The

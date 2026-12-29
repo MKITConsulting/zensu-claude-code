@@ -778,8 +778,7 @@ case "$T9_DEFAULT" in
 esac
 T9_OK=true
 [ -n "$T9_WORD" ] || T9_OK=false
-for t9_file in skills/session-trail/scripts/autopilot-runs-v1.mjs \
-  plugins/session-hub/skills/session-trail/scripts/autopilot-runs-v1.mjs \
+for t9_file in plugins/session-hub/skills/session-trail/scripts/autopilot-runs-v1.mjs \
   plugins/session-hub/skills/session-trail/scripts/trail.mjs; do
   grep -qF "quiet for the release window, $T9_WORD hours by default" "$PLUGIN_DIR/$t9_file" || T9_OK=false
 done

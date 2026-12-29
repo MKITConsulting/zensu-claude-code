@@ -387,15 +387,14 @@
       "summary": "Dispatcher-controlled values reach workflow run scripts only through env or a trusted runner variable."
     },
     {
-      "path": "tests/structure/worktree-advice-v1.test.js", "registered": 67, "skips": {"win32": 2},
+      "path": "tests/structure/worktree-advice-v1.test.js", "registered": 66, "skips": {"win32": 2},
       "guards": [
-        "the briefShellArg carrier population is derived, and a twelfth carrier fails here",
         "the companion's briefShellArg carrier population is derived, and a sixth carrier fails here",
         "the create route and the move alternative are not in the same paste unit",
         "the move alternative states its stop condition before the command"
       ],
       "runs": [{ "driver": "tests/structure/test-session-trail-verdict.sh" }],
-      "summary": "The companion's session-trail takeover destination advice: every arm on both legs, the carry-over recipe and the move alternative, plus the briefShellArg carrier census of both trail.mjs copies."
+      "summary": "The companion's session-trail takeover destination advice: every arm on both legs, the carry-over recipe and the move alternative, plus its briefShellArg carrier census."
     },
     {
       "path": "tests/structure/worktree-keep-v1.test.js", "registered": 102,
