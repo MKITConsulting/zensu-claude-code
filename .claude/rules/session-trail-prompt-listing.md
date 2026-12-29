@@ -27,6 +27,11 @@ those two fields: the `show` timeline and its withdrawn section, the takeover br
 counts the withdrawn prompts without listing them. A renderer that re-derived prompts from the
 transcript would disagree with the others about which prompts were withdrawn.
 
+**The last instruction of the companion's plan call is no prompt section and has a reader of its own,**
+`readRemainingWork` in `remaining-work-v1.mjs`. It answers one question, what the session was told last, so it
+reads the whole transcript from its end where this listing scans a head and a tail, names the author, and takes
+a prompt that still waits in the queue. It lists no withdrawn prompt and judges none.
+
 **Withdrawn prompts get their own section and never a place in the timeline.** A prompt that
 the queue records show as queued and then taken back before the session received it is listed
 under `WITHDRAWN_HEADING`, with `WITHDRAWN_HEDGE` beside it. The judgement comes from queue

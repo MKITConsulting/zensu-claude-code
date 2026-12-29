@@ -53,6 +53,13 @@ forbidden needle is the LONGER `add <path> -b claude/`, because its own prose le
 offers `-b claude/<name>-cont` as the remedy when git reports the branch already checked
 out somewhere.
 
+**Two states have no worktree to offer, and the companion alone measures them.** A folder that lies in no
+git repository has nothing to create a worktree from, and a repository without a commit gives one nothing to
+start from, so the companion's plan call and takeover brief send the taker into that folder itself
+(`SAME_FOLDER_ADVICE` in its `trail.mjs`, `.claude/rules/session-trail-plan-card.md`). Neither is an arm of
+`worktreeAdvice`, which `H16` holds equal in both copies: `show`, `handoff`, `adopt` and PLM's copy still advise a
+worktree there.
+
 **The release closes the takeover before the old session's remaining work, never after it.** A
 release worded as the last step is read as the last step of the work. Measured on 2026-11-24 in
 one takeover under PLM 0.41.0: `takeover --force` at 10:34:22, the carry-over at 10:34:54, the
@@ -83,7 +90,10 @@ four things hold together:
   `ARCHIVE` line is not relayed and its hints are not followed. The dry run measures the old tree
   in place, so what it names about that tree binds the create route: after a move nothing is left
   at the recorded path and `release` is ready at once (`WR12`), and the confirmation names a
-  nested repository or another live session there as a cost of the move. `release` refuses
+  nested repository or another live session there as a cost of the move. In the companion the plan call
+  starts that dry run itself and prints what it found without any of those lines
+  (`.claude/rules/session-trail-plan-card.md`), so the rules for reading one by hand bind flow 5 and
+  PLM's copy. `release` refuses
   `--receipt`, so step 0 names the verbs that ignore it. A blocker the dry run did not name, or one that takes time,
   costs no question either: the session names it, goes on with the work and runs the release
   again once it is settled.
@@ -228,6 +238,13 @@ question, and keying the route on any of them would withhold from the user a cho
 is theirs. A pid is a process, not an intention. **The rule above
 holds** — every arm returns a `git worktree add` line, which `WT8k` grades; the move is an
 alternative, never a replacement.
+
+**The companion's plan question withholds the move for what git or the tree says, never for what
+the other session does.** `planMoveBar` offers no move for a folder that git cannot move, for one
+that no longer has the session's branch, or for one whose Autopilot records have to stay
+(`.claude/rules/session-trail-plan-card.md`). A session that is still working bars nothing: the
+option names that cost instead. `MOVE_ALTERNATIVE` itself keeps no predicate, so the brief after
+the yes prints the route for every present folder of a repository.
 
 **THE COMMAND CARRIES NO `-C`, AND THAT IS THE STRONGEST GUARANTEE THIS ROUTE HAS.** Without
 `-C`, git resolves the repository from the READER's cwd instead of from inside the tree being
@@ -673,7 +690,8 @@ durable, so it has no ordering to hold.
 - **The rule is prose, not a gate.** Nothing stops a session working in another session's
   worktree; the opt-in source-write gate, when it is on, only refuses a COMMIT outside the
   anchor, which is the other axis, and at its default (off) nothing refuses even that. Every
-  rendered recommendation points at the taker's own worktree — nothing enforces one.
+  rendered recommendation points at the taker's own worktree, or in the companion at the old folder
+  itself when that folder lies in no repository or in one without a commit, and nothing enforces either.
 - **The carry-over's untracked half carries a hazard no git flag touches**, and it is
   a RUNNABLE loop rather than a sentence. `ls-files --others --exclude-standard` reports a
   SYMLINK by name like any other path, so a copy follows it out of the worktree — in a

@@ -11,10 +11,15 @@ paths:
 
 **Every git call in `trail.mjs` goes through `git()`, and `git()` prepends `READ_ONLY_GIT`.**
 `gitState` and `gitDiffText` run in the SOURCE session's worktree on every `takeover`, `show`
-and `handoff`, and that session may still be live. The prefix is `--no-optional-locks`,
+and `handoff`, and `gitState` with the reads of `release` on every `plan` of the companion, and that
+session may still be live. The prefix is `--no-optional-locks`,
 `-c core.fsmonitor=false` and `-c diff.autoRefreshIndex=false`. It also applies to calls in the
 caller's own tree, because every call in the file is a read. A git call that bypasses `git()`
-loses all three, so add new calls through the helper.
+loses all three, so add new calls through the helper. The companion has one sibling, `gitListing`, for a list
+that can outgrow the 1 MiB `execFileSync` keeps by default, the index `holdsSubmodules` reads and the changes in the
+other folder a session last worked in (`lastFolderOf`): it takes the same prefix, the same environment and the same
+8 s, and up to 256 MiB. `PV28` in the verdict suite holds every direct
+start of git in that copy to the prefix and the environment.
 
 **`git()` also runs every call in `scrubGitEnvironment(process.env)` from
 `hooks/lib/git-environment-v1.js`**, which deletes `GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE`
@@ -47,6 +52,12 @@ gives the verdicts of the run without them. The case `gitEnvironment and its scr
 from git-environment-v1.js, …` in `tests/structure/worktree-keep-v1.test.js` pins the
 re-exported identity, the built-ins-only requires and `gitChildEnvironment`'s wiring.
 
+**The companion's plan call keeps git off the network as well.** `cmdPlan` sets `GIT_NO_LAZY_FETCH=1` for its
+own git runs and for the `release` dry run it starts, because the `diff --stat` of `gitState` reads file
+contents, and a partial clone fetches a missing one from its remote. `PV15` in the verdict suite runs the call
+in a clone that lacks an object of that comparison and requires that nothing reaches the remote, with a control
+that drops the variable. `takeover`, `show` and `handoff` do not set it.
+
 **MEASURED against git 2.51.0**, with a stat-dirty tracked file, the index mtime set to a fixed
 past time and a `core.fsmonitor` hook that logs each run:
 
@@ -58,8 +69,8 @@ past time and a `core.fsmonitor` hook that logs each run:
   `--no-optional-locks`. Only `diff.autoRefreshIndex=false` stops it, and a stat-only change
   still prints nothing. The first two flags alone therefore leave `takeover` rewriting the
   index. Do not drop the third flag.
-- `rev-parse`, `rev-list`, `log`, `symbolic-ref`, `worktree list` and a `base...HEAD` diff
-  touch neither the index nor the hook.
+- `rev-parse`, `rev-list`, `log`, `symbolic-ref`, `for-each-ref`, `ls-files --stage`, `worktree list` and a
+  `base...HEAD` diff touch neither the index nor the hook.
 
 **Pins.** `RO1` in `tests/structure/test-session-trail-verdict.sh` runs `takeover --json`,
 `show` and `handoff` against such a fixture. It fails when the index mtime moved, when the hook

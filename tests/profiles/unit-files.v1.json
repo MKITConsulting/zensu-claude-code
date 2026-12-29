@@ -186,6 +186,15 @@
       "summary": "The release workflow run_step wrapper, executed: the annotation, the stderr replay, the exit status and temp-file cleanup."
     },
     {
+      "path": "tests/structure/remaining-work-v1.test.js", "registered": 24,
+      "guards": [
+        "no list and a cleared list read as empty, and a list that could not be told reads as unreadable with its reason, never as empty",
+        "the last instruction is the newest text the user typed, during a turn as well, and never one of another origin"
+      ],
+      "runs": [{ "driver": "tests/structure/test-session-trail-verdict.sh" }],
+      "summary": "The remaining work of another session: the transcript scan from its end, the task lists of update_plan with wrap_up, TodoWrite and TaskCreate, the last instruction with its author, and the short status of the Claude Desktop record."
+    },
+    {
       "path": "tests/structure/repo-conventions-v1.test.js", "registered": 23, "skips": {"win32": 2},
       "runs": [{ "driver": "tests/structure/test-vcs-detect.sh" }],
       "summary": "The repository-conventions probe: PR templates per forge, the checks a configured template and the .zensu/templates overrides pass, commitlint configs, the default-branch history sample, trailer counts and the contributing documents."
@@ -304,6 +313,16 @@
       "path": "tests/structure/subagent-shell-guard-v1.test.js", "registered": 27, "skips": {"win32": 2},
       "runs": [{ "driver": "tests/structure/test-reviewer-capability-gate.sh" }],
       "summary": "The subagent shell guard: the accident rules, the shell parser and command walker, the mention scan for other tools, the config layers that withdraw the grant, and Windows spellings."
+    },
+    {
+      "path": "tests/structure/takeover-plan-v1.test.js", "registered": 41,
+      "guards": [
+        "two points with one id differ only in the fields declared as moving, whatever changes in the measurement, and every such field does move",
+        "a text of the old session stands only in a text object marked session, and changes nothing the tool computes",
+        "a source that could not be read is unreadable with its reason, never empty, and what it did yield stays listed"
+      ],
+      "runs": [{ "driver": "tests/structure/test-session-trail-verdict.sh" }],
+      "summary": "The takeover plan a program reads: its sources, points and ids, the quotes marked as session text, the size bound, the error document, the form of the release answer and the plan question with its options."
     },
     {
       "path": "tests/structure/unit-registry.test.js", "registered": 30,

@@ -57,11 +57,14 @@ skills/session-trail/references/disclosure.md
 skills/session-trail/references/gotchas.md
 skills/session-trail/references/handoff.md
 skills/session-trail/references/limits.md
+skills/session-trail/references/plan-json.md
 skills/session-trail/references/takeover.md
 skills/session-trail/scripts/autopilot-runs-v1.mjs
 skills/session-trail/scripts/linked-sessions-v1.mjs
+skills/session-trail/scripts/remaining-work-v1.mjs
 skills/session-trail/scripts/session-lineage-v1.mjs
 skills/session-trail/scripts/session-release-v1.mjs
+skills/session-trail/scripts/takeover-plan-v1.mjs
 skills/session-trail/scripts/trail.mjs'
 
 if env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR git -C "$PLUGIN_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
@@ -956,10 +959,11 @@ trail_parity() {
     const [plmFile, hubFile, extra] = process.argv.slice(1);
     const allowed = new Map([
       ["parseArgs", "the --anchor flag of the write-anchor feature is gone, and --plan, the flag of the takeover plan pass, belongs to the companion alone"],
-      ["COMMAND_FLAGS", "the --anchor flag of the write-anchor feature is gone, and --plan, the flag of the takeover plan pass, belongs to the companion alone"],
+      ["COMMANDS", "the plan call, plan, belongs to the companion alone"],
+      ["COMMAND_FLAGS", "the --anchor flag of the write-anchor feature is gone, and --plan, the flag of the takeover plan pass, and the flags of the plan call belong to the companion alone"],
       ["refuseForeignFlags", "the --anchor flag of the write-anchor feature is gone, and --plan, the flag of the takeover plan pass, belongs to the companion alone"],
-      ["cmdShow", "show prints PLM_GATE_SHOW_LINES instead of the write-anchor and continuation lines, and its --json carries neither key"],
-      ["cmdTakeover", "the takeover brief carries plmGateCaution instead of writeAnchorCaution, its --json carries neither writes nor continuation, and with --plan it refuses --force, records nothing and returns the plan card ahead of the edge write; it computes the diffs only for a run that prints them, renders the plan documents of the brief from the selection the card shares, and its --force refusal names the plan card beside the plan brief"],
+      ["cmdShow", "show prints PLM_GATE_SHOW_LINES instead of the write-anchor and continuation lines, and its --json carries neither key and takes the task list from remaining-work-v1.mjs"],
+      ["cmdTakeover", "the takeover brief carries plmGateCaution instead of writeAnchorCaution, its --json carries neither writes nor continuation, and with --plan it refuses --force, records nothing and hands a text run to the plan call before it resolves anything; it takes the task list from remaining-work-v1.mjs, advises to continue in the folder itself when that is in no git repository, names the branch the session recorded with a warning when its folder has another one checked out, renders the plan documents of the brief from the selection the card shares, and its --force refusal names the plan card beside the plan brief"],
       ["cmdHandoff", "the handoff brief carries plmGateCaution instead of writeAnchorCaution"],
       ["canonicalPair", "paths go through hostPath, because the GATE probe of bash-source-write-parse.js is gone"],
       ["whereAdviceLines", "the branch for an unloaded GATE probe is gone with the probe"],
@@ -967,7 +971,7 @@ trail_parity() {
       ["cmdRelease", "its incomplete-tree refusal names worktree-keep-v1.js alone, because the Session Control core is gone, and it writes the release record of releaseRecord and prints it on its RECORD line and as record"],
       ["lineageForget", "it lists and removes the release records of session-release-v1.mjs beside the edges, and an unreadable releases directory refuses it too"],
       ["hostPath", "throws instead of exiting through fail, so an importer can catch a missing claude-path-v1.js and main reports it after its flush"],
-      ["main", "resolves the roots inside the dispatch guard, so a throw from hostPath is reported like a handler throw"],
+      ["main", "resolves the roots inside the dispatch guard, so a throw from hostPath is reported like a handler throw, opens the JSON report of the plan call before it parses the arguments, and waits for the one asynchronous handler before it flushes"],
     ]);
     if (extra) allowed.set(extra, "planted");
     const strip = (t) => {

@@ -1577,7 +1577,7 @@ reset_ledger
 # between the two reads them.
 TDZ_TREE="$(mktemp -d -t zensu-tdz-XXXXXX)"
 mkdir -p "$TDZ_TREE/skills/session-trail/scripts"
-cp "$PLUGIN_DIR/plugins/session-hub/skills/session-trail/scripts/trail.mjs" "$PLUGIN_DIR/plugins/session-hub/skills/session-trail/scripts/session-lineage-v1.mjs" "$PLUGIN_DIR/plugins/session-hub/skills/session-trail/scripts/linked-sessions-v1.mjs" "$PLUGIN_DIR/plugins/session-hub/skills/session-trail/scripts/autopilot-runs-v1.mjs" "$PLUGIN_DIR/plugins/session-hub/skills/session-trail/scripts/session-release-v1.mjs" "$TDZ_TREE/skills/session-trail/scripts/" 2>/dev/null
+cp "$PLUGIN_DIR/plugins/session-hub/skills/session-trail/scripts/trail.mjs" "$PLUGIN_DIR/plugins/session-hub/skills/session-trail/scripts/session-lineage-v1.mjs" "$PLUGIN_DIR/plugins/session-hub/skills/session-trail/scripts/linked-sessions-v1.mjs" "$PLUGIN_DIR/plugins/session-hub/skills/session-trail/scripts/autopilot-runs-v1.mjs" "$PLUGIN_DIR/plugins/session-hub/skills/session-trail/scripts/session-release-v1.mjs" "$PLUGIN_DIR/plugins/session-hub/skills/session-trail/scripts/remaining-work-v1.mjs" "$PLUGIN_DIR/plugins/session-hub/skills/session-trail/scripts/takeover-plan-v1.mjs" "$TDZ_TREE/skills/session-trail/scripts/" 2>/dev/null
 TDZ_OUT="$( CLAUDE_CONFIG_DIR="$TDZ_TREE/cfg" HOME="$TDZ_TREE" USERPROFILE="$TDZ_TREE" node "$TDZ_TREE/skills/session-trail/scripts/trail.mjs" lineage --all 2>&1 )"
 case "$TDZ_OUT" in *ReferenceError*) check "L46 a tree without hooks/lib does not crash before its own diagnostic" FAIL ;; *) check "L46 a tree without hooks/lib does not crash before its own diagnostic" PASS ;; esac
 case "$TDZ_OUT" in *"plugin tree is incomplete"*) check "L46a and the authored diagnostic is what the user actually sees" PASS ;; *) check "L46a the authored diagnostic is what the user sees (got ${TDZ_OUT:-<empty>})" FAIL ;; esac
@@ -3273,7 +3273,7 @@ fi
 # and keeping it would leave the three ordering rules load-bearing forever. Neither half is
 # reachable from a fixture: the refusal needs an ADVICE_LEADS cell to be missing, and every
 # arm/leg pair is populated. Pinned at SOURCE for that reason.
-MAIN_SRC="$(awk '/^function main\(/{f=1} f{print} f && /^\}$/{exit}' "$TRAIL_MJS")"
+MAIN_SRC="$(awk '/^async function main\(/{f=1} f{print} f && /^\}$/{exit}' "$TRAIL_MJS")"
 ADVICE_SRC="$(awk '/^function worktreeAdvice\(/{f=1} f{print} f && /^\}$/{exit}' "$TRAIL_MJS")"
 L70M_MISS=""
 if [ -z "$MAIN_SRC" ] || [ -z "$ADVICE_SRC" ]; then

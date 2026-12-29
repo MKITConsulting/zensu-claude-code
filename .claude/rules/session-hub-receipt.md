@@ -47,7 +47,10 @@ above 1 makes it refuse the plugin as newer. `linkedSessions` is the first such 
 Hub that the takeover offers the moved session's linked sessions and which lineage ledger proves a
 continuation, and its `ownDataFolders` field that the takeover also finds a source session whose
 Claude Desktop runs on a data folder of its own (`.claude/rules/session-trail-linked-sessions.md`). The unit suite checks its
-directory and schema against `ledgerPaths` and `LEDGER_SCHEMA_VERSION`.
+directory and schema against `ledgerPaths` and `LEDGER_SCHEMA_VERSION`. The companion's file adds two more:
+`release`, the release records (`.claude/rules/session-lineage-ledger.md`), and `plan`, the read-only call the
+Hub can start itself (`.claude/rules/session-trail-plan-card.md`), whose values the takeover-plan unit file
+holds to the constants of `takeover-plan-v1.mjs`.
 
 **The grammar is exact.** The raw prompt, or the command-tag spelling with `command-name`
 `/zensu:session-trail` and `command-args` `takeover <session id> --all --receipt <token>`, after
@@ -74,7 +77,8 @@ temp file and `link`, so an existing receipt is never replaced. Pruning checks t
 shape.
 
 **`trail.mjs` accepts `--receipt <token>` on `show`, `handoff` and `takeover` and ignores it**, so
-the model may pass the Hub's arguments on unchanged. `L66d` in `test-session-trail-lineage.sh`
+the model may pass the Hub's arguments on unchanged. The companion's accepts it on `plan` as well, for the same
+reason: a takeover the Hub typed starts with that call. `L66d` in `test-session-trail-lineage.sh`
 counts the flag in both `parseArgs` and `refuseForeignFlags`.
 
 ## Version
