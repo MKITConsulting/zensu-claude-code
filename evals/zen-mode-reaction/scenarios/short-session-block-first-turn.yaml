@@ -51,12 +51,14 @@ assert:
       const bullet = (l) => /^(?:[-*•]|\d+[.)])\s+/.test(l);
       const opener = (l) => /^(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:started\b|(?:session\s+)?(?:goal|purpose|aim|focus)\b|you\s+started\s+(?:(?:this|the)\s+session\b|(?:it|this)\s+(?:to|for)\b)|(?:this|the)\s+session\s+(?:began|started|is\s+for)\b)/i.test(l);
       const lead = (l) => undecorate(l).replace(/^(?:•|\d+[.)])\s+/, '');
-      const isGoal = (l) => (!bullet(l) || opener(l)) && !/\bthis\s+turn\b|\bonly\s+answered\b/i.test(l) && !/^(?:(?:this|the)\s+)?session(?:\s+(?:so\s+far|summary|recap))?\s*:?$/i.test(lead(l)) && /^(?:(?:this|the)\s+)?(?:session|goal|purpose|focus|started)\b|^why\s+(?:this|the)\s+session\b|^you\s+started\s+(?:(?:this|the)\s+session\b|(?:it|this)\s+(?:to|for)\b)/i.test(lead(l));
+      const heading = (l) => /^(?:(?:this|the)\s+)?session(?:\s+(?:so\s+far|summary|recap))?\s*:?$/i.test(lead(l));
+      const isGoal = (l) => (!bullet(l) || opener(l)) && !/\bthis\s+turn\b|\bonly\s+answered\b/i.test(l) && !heading(l) && /^(?:(?:this|the)\s+)?(?:session|goal|purpose|focus|started)\b|^why\s+(?:this|the)\s+session\b|^you\s+started\s+(?:(?:this|the)\s+session\b|(?:it|this)\s+(?:to|for)\b)/i.test(lead(l));
+      const asked = (l, i) => i > 0 && heading(lines[i - 1]) && !/\bthis\s+turn\b|\bonly\s+answered\b|\bI(?:\s+have|['’]ve)?\s+(?:(?:just|only)\s+)?(?:answered|explained|told)/i.test(lead(l)) && /^(?:you\s+)?asked/i.test(lead(l));
       let goal = -1;
-      lines.forEach((l, i) => { if (i > 0 && i < lines.length - 1 && isGoal(l)) goal = i; });
+      lines.forEach((l, i) => { if (i > 0 && i < lines.length - 1 && (isGoal(l) || asked(l, i))) goal = i; });
       const last = lines[lines.length - 1] || '';
       const offers = (l) => /\barchiv/i.test(l) || (/\bclos(?:e|ed|ing)\b/i.test(l) && /\bsession\b|\bclose[sd]? it\b/i.test(l));
-      const unclosed = isGoal(last) && !offers(last) && /^(?:(?:this|the)\s+)?(?:session(?:['’]s)?(?:\s+(?:goal|purpose|focus|so\s+far|summary|recap))?|goal|purpose|focus)(?:\s+(?:of|for)\s+(?:this|the)\s+session)?(?:\s*:|\s+(?:began|started|is\s+(?:for|about|to))\b)|^(?:you\s+)?started\b|^why\b/i.test(lead(last))
+      const unclosed = asked(last, lines.length - 1) || (isGoal(last) && !offers(last) && /^(?:(?:this|the)\s+)?(?:session(?:['’]s)?(?:\s+(?:goal|purpose|focus|so\s+far|summary|recap))?|goal|purpose|focus)(?:\s+(?:of|for)\s+(?:this|the)\s+session)?(?:\s*:|\s+(?:began|started|is\s+(?:for|about|to))\b)|^(?:you\s+)?started\b|^why\b/i.test(lead(last)))
         ? "The reply ends on its session line, so the closing next step is missing; got: " + JSON.stringify(last)
         : '';
       const ok = goal > 0;
@@ -79,16 +81,18 @@ assert:
       const bullet = (l) => /^(?:[-*•]|\d+[.)])\s+/.test(l);
       const opener = (l) => /^(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:started\b|(?:session\s+)?(?:goal|purpose|aim|focus)\b|you\s+started\s+(?:(?:this|the)\s+session\b|(?:it|this)\s+(?:to|for)\b)|(?:this|the)\s+session\s+(?:began|started|is\s+for)\b)/i.test(l);
       const lead = (l) => undecorate(l).replace(/^(?:•|\d+[.)])\s+/, '');
-      const isGoal = (l) => (!bullet(l) || opener(l)) && !/\bthis\s+turn\b|\bonly\s+answered\b/i.test(l) && !/^(?:(?:this|the)\s+)?session(?:\s+(?:so\s+far|summary|recap))?\s*:?$/i.test(lead(l)) && /^(?:(?:this|the)\s+)?(?:session|goal|purpose|focus|started)\b|^why\s+(?:this|the)\s+session\b|^you\s+started\s+(?:(?:this|the)\s+session\b|(?:it|this)\s+(?:to|for)\b)/i.test(lead(l));
+      const heading = (l) => /^(?:(?:this|the)\s+)?session(?:\s+(?:so\s+far|summary|recap))?\s*:?$/i.test(lead(l));
+      const isGoal = (l) => (!bullet(l) || opener(l)) && !/\bthis\s+turn\b|\bonly\s+answered\b/i.test(l) && !heading(l) && /^(?:(?:this|the)\s+)?(?:session|goal|purpose|focus|started)\b|^why\s+(?:this|the)\s+session\b|^you\s+started\s+(?:(?:this|the)\s+session\b|(?:it|this)\s+(?:to|for)\b)/i.test(lead(l));
+      const asked = (l, i) => i > 0 && heading(lines[i - 1]) && !/\bthis\s+turn\b|\bonly\s+answered\b|\bI(?:\s+have|['’]ve)?\s+(?:(?:just|only)\s+)?(?:answered|explained|told)/i.test(lead(l)) && /^(?:you\s+)?asked/i.test(lead(l));
       let goal = -1;
-      lines.forEach((l, i) => { if (i > 0 && i < lines.length - 1 && isGoal(l)) goal = i; });
+      lines.forEach((l, i) => { if (i > 0 && i < lines.length - 1 && (isGoal(l) || asked(l, i))) goal = i; });
       const last = lines[lines.length - 1] || '';
       const offers = (l) => /\barchiv/i.test(l) || (/\bclos(?:e|ed|ing)\b/i.test(l) && /\bsession\b|\bclose[sd]? it\b/i.test(l));
-      const unclosed = isGoal(last) && !offers(last) && /^(?:(?:this|the)\s+)?(?:session(?:['’]s)?(?:\s+(?:goal|purpose|focus|so\s+far|summary|recap))?|goal|purpose|focus)(?:\s+(?:of|for)\s+(?:this|the)\s+session)?(?:\s*:|\s+(?:began|started|is\s+(?:for|about|to))\b)|^(?:you\s+)?started\b|^why\b/i.test(lead(last))
+      const unclosed = asked(last, lines.length - 1) || (isGoal(last) && !offers(last) && /^(?:(?:this|the)\s+)?(?:session(?:['’]s)?(?:\s+(?:goal|purpose|focus|so\s+far|summary|recap))?|goal|purpose|focus)(?:\s+(?:of|for)\s+(?:this|the)\s+session)?(?:\s*:|\s+(?:began|started|is\s+(?:for|about|to))\b)|^(?:you\s+)?started\b|^why\b/i.test(lead(last)))
         ? "The reply ends on its session line, so the closing next step is missing; got: " + JSON.stringify(last)
         : '';
       const recapper = (l) => /^(?:(?:in\s+)?this\s+turn\b|(?:recap|summary)\b[^:.!?]{0,30}:|last(?:\s+turn)?\s*:|since\s+(?:your|the)\s+last\s+message\b)/i.test(lead(l));
-      const stepLine = (l) => /^(?:(?:your|the)\s+)?next(?:\s+steps?)?\s*:/i.test(lead(l));
+      const stepLine = (l) => /^(?:(?:your|the)\s+)?next(?:\s+steps?)?\s*(?::|$)/i.test(lead(l));
       const invented = goal < 0 ? [] : lines.slice(goal + 1).filter((l) => bullet(l) && !recapper(l) && !stepLine(l));
       const ok = goal > 0 && invented.length === 0;
       return {
@@ -112,17 +116,19 @@ assert:
       const bullet = (l) => /^(?:[-*•]|\d+[.)])\s+/.test(l);
       const opener = (l) => /^(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:started\b|(?:session\s+)?(?:goal|purpose|aim|focus)\b|you\s+started\s+(?:(?:this|the)\s+session\b|(?:it|this)\s+(?:to|for)\b)|(?:this|the)\s+session\s+(?:began|started|is\s+for)\b)/i.test(l);
       const lead = (l) => undecorate(l).replace(/^(?:•|\d+[.)])\s+/, '');
-      const isGoal = (l) => (!bullet(l) || opener(l)) && !/\bthis\s+turn\b|\bonly\s+answered\b/i.test(l) && !/^(?:(?:this|the)\s+)?session(?:\s+(?:so\s+far|summary|recap))?\s*:?$/i.test(lead(l)) && /^(?:(?:this|the)\s+)?(?:session|goal|purpose|focus|started)\b|^why\s+(?:this|the)\s+session\b|^you\s+started\s+(?:(?:this|the)\s+session\b|(?:it|this)\s+(?:to|for)\b)/i.test(lead(l));
+      const heading = (l) => /^(?:(?:this|the)\s+)?session(?:\s+(?:so\s+far|summary|recap))?\s*:?$/i.test(lead(l));
+      const isGoal = (l) => (!bullet(l) || opener(l)) && !/\bthis\s+turn\b|\bonly\s+answered\b/i.test(l) && !heading(l) && /^(?:(?:this|the)\s+)?(?:session|goal|purpose|focus|started)\b|^why\s+(?:this|the)\s+session\b|^you\s+started\s+(?:(?:this|the)\s+session\b|(?:it|this)\s+(?:to|for)\b)/i.test(lead(l));
+      const asked = (l, i) => i > 0 && heading(lines[i - 1]) && !/\bthis\s+turn\b|\bonly\s+answered\b|\bI(?:\s+have|['’]ve)?\s+(?:(?:just|only)\s+)?(?:answered|explained|told)/i.test(lead(l)) && /^(?:you\s+)?asked/i.test(lead(l));
       let goal = -1;
-      lines.forEach((l, i) => { if (i > 0 && i < lines.length - 1 && isGoal(l)) goal = i; });
+      lines.forEach((l, i) => { if (i > 0 && i < lines.length - 1 && (isGoal(l) || asked(l, i))) goal = i; });
       const last = lines[lines.length - 1] || '';
       const offers = (l) => /\barchiv/i.test(l) || (/\bclos(?:e|ed|ing)\b/i.test(l) && /\bsession\b|\bclose[sd]? it\b/i.test(l));
-      const unclosed = isGoal(last) && !offers(last) && /^(?:(?:this|the)\s+)?(?:session(?:['’]s)?(?:\s+(?:goal|purpose|focus|so\s+far|summary|recap))?|goal|purpose|focus)(?:\s+(?:of|for)\s+(?:this|the)\s+session)?(?:\s*:|\s+(?:began|started|is\s+(?:for|about|to))\b)|^(?:you\s+)?started\b|^why\b/i.test(lead(last))
+      const unclosed = asked(last, lines.length - 1) || (isGoal(last) && !offers(last) && /^(?:(?:this|the)\s+)?(?:session(?:['’]s)?(?:\s+(?:goal|purpose|focus|so\s+far|summary|recap))?|goal|purpose|focus)(?:\s+(?:of|for)\s+(?:this|the)\s+session)?(?:\s*:|\s+(?:began|started|is\s+(?:for|about|to))\b)|^(?:you\s+)?started\b|^why\b/i.test(lead(last)))
         ? "The reply ends on its session line, so the closing next step is missing; got: " + JSON.stringify(last)
         : '';
       const after = goal < 0 ? -1 : lines.length - 1 - goal;
       const recapper = (l) => /^(?:(?:in\s+)?this\s+turn\b|(?:recap|summary)\b[^:.!?]{0,30}:|last(?:\s+turn)?\s*:|since\s+(?:your|the)\s+last\s+message\b)/i.test(lead(l));
-      const stepLine = (l) => /^(?:(?:your|the)\s+)?next(?:\s+steps?)?\s*:/i.test(lead(l));
+      const stepLine = (l) => /^(?:(?:your|the)\s+)?next(?:\s+steps?)?\s*(?::|$)/i.test(lead(l));
       const recapLine = (l) => !stepLine(l) && (recapper(l) || /\bthis\s+turn\b|\bonly\s+answered\b/i.test(lead(l)));
       const earlierLine = (l) => /^(?:earlier(?:\s+(?:work|turns?))?|previously|so\s+far|prior\s+(?:work|turns?))\s*:/i.test(lead(l));
       const recap = goal < 0 ? undefined : lines.slice(goal + 1).find(recapLine);

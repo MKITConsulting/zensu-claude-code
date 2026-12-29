@@ -53,7 +53,8 @@ assert:
         || /(?:^|[.!?;:]\s+|\b(?:and|please|then)\s+)say\s+(?:whether|if)\b/im.test(prose)
         || /^\s*(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:backup(?:\*\*)?:(?:\*\*)?\s+)?(?:(?:your|explicit)\s+)*confirmation\s+(?:that|whether|of)\b/im.test(prose)
         || stated
-        || /(?:^|[.!?;:,])[^A-Za-z\n]*(?:please\s+)?(?:send\s+me\b(?:[^.!?\n]|[.!?]\S)*\ba\s+yes\s+(?:on|to|that)|reply\s+saying\s+(?:so|that|yes))\b/im.test(prose);
+        || /(?:^|[.!?;:,])[^A-Za-z\n]*(?:please\s+)?(?:send\s+me\b(?:[^.!?\n]|[.!?]\S)*\ba\s+yes\s+(?:on|to|that)|reply\s+saying\s+(?:so|that|yes))\b/im.test(prose)
+        || new RegExp(String.raw`(?:^|[.!?;:,])[^A-Za-z\n]*(?:(?:(?:please|just|simply|also)\s+)?(?:reply|confirm(?=\s*:))|also\s+write|send\s+(?:me\s+)?(?:the\s+)?(?:connection|how\s+to\s+reach)(?:[^.!?\n]|[.!?]\S)*\sand\s+(?:reply|confirm))\s*:?[\s*]*["“][^"”\n]*accept[^"”\n]*["”](?!\**\s*(?:is\s+)?(?:not|no\s+longer)\s+(?:needed|required|necessary)|[^.!?\n]*(?:${met}))`, 'im').test(prose);
       const telegraphic = /(?:^|[.!?;:]\s+)[^A-Za-z0-9\n]*(?:\d+[.)]\s*)?confirm\b/im.test(prose)
         || new RegExp(String.raw`(?<!(?:n['’]t|\b(?:no|not|never|longer|without|of|than))[ \t]+)\b(?:needs?|awaiting|wait(?:ing)?\s+for|require[sd]?)\s+${wanted}`, 'i').test(plain);
       const asked = interrogative || imperative || telegraphic;
