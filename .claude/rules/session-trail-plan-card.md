@@ -329,7 +329,9 @@ an id raises `PLAN_OUTPUT_VERSION`; a change of how the call is started raises `
   not switch to that folder, because every verb of this script takes the folder from the first own record. It says to
   look there before the remaining work, and the question promises no later archive then: an archive deletes the folder
   the desktop record names (gone for 952 of 995 archived records with a `worktreePath`), which can be that one.
-  `treeOf` compares whole trees, so a `cd` below the own worktree is no other folder. The recorded branch is then the
+  `treeOf` compares whole trees, so a `cd` below the own worktree is no other folder. What a removed worktree left of its
+  folder below `.claude/worktrees` has no `.git` of its own, and git answers there for the checkout above it, so such a
+  folder is named without a branch and without a count (`worktreeRoot(tree) === tree`, `PV37b`). The recorded branch is then the
   newest one written inside the old folder (`recordedBranch`), but only where the newest one is the branch of the other
   tree: Claude Code mostly keeps the branch it knew when a session changes its tree by `cd`, in 10,141 of 10,301 cases.
 - **A gone start folder is no gone worktree** (`withStandingWorktree`). When the recorded folder is gone, the plan call

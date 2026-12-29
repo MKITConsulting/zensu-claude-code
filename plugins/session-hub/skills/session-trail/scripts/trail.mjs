@@ -5115,7 +5115,7 @@ function lastFolderOf(r) {
   const newest = newestOwnRecord(r);
   const tree = newest && newest.folder ? treeOf(newest.folder) : null;
   if (tree === null || isOldFolder(r, tree)) return null;
-  const repository = worktreeRoot(tree) !== null;
+  const repository = worktreeRoot(tree) === tree;
   const ref = repository ? git(tree, ['symbolic-ref', '--quiet', 'HEAD']) : null;
   const listed = repository ? gitListing(tree, ['status', '--porcelain']) : null;
   return {
@@ -5188,7 +5188,7 @@ function sessionBranch(r, g, sameFolder, last) {
 
 function lastFolderNote(last) {
   const branch = last.branch === null ? '' : `, branch \`${briefPath(last.branch)}\``;
-  const unread = last.repository ? 'whether it holds uncommitted changes could not be told' : 'in no git repository';
+  const unread = last.repository ? 'whether it holds uncommitted changes could not be told' : 'not a git worktree';
   return `\`${briefPath(last.path)}\`${branch}, ${last.uncommitted === null ? unread : `${last.uncommitted} changed or untracked path(s)`}`;
 }
 

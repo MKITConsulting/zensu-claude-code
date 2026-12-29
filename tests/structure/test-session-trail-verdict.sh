@@ -10605,9 +10605,37 @@ pv_mutant pv-any-other-path trail.mjs '[["  const tree = newest && newest.folder
 if [ -n "$PV_MUT" ]; then
   PV_GOT="$(pv_last_folders "$PV_MUT")"
   case "$PV_GOT" in
-    (*'|last-folder:D/docs/claude/pv-first/0 claude/pv-first/same') check "PV37-control2 a copy that compares the recorded paths alone calls a folder below the same worktree another one and fails that check" PASS ;;
+    (*'|last-folder:D/docs// claude/pv-first/same') check "PV37-control2 a copy that compares the recorded paths alone calls a folder below the same worktree another one and fails that check" PASS ;;
     (*) check "PV37-control2 a copy that compares the recorded paths alone reports $PV_GOT" FAIL ;;
   esac
+fi
+PV_BAD=""
+PC_BAD=""
+PV_REMAINS=d5d5d5d5-0000-4000-8000-000000000040
+mkdir -p "$PV_REPO/.claude/worktrees/removed/.zensu"
+printf 'left\n' > "$PV_REPO/.claude/worktrees/removed/.zensu/left.txt"
+node -e '
+const fs = require("node:fs"), path = require("node:path");
+const [projects, from, to, folder] = process.argv.slice(1);
+const dir = fs.readdirSync(projects).map((name) => path.join(projects, name)).find((full) => fs.existsSync(path.join(full, `${from}.jsonl`)));
+const lines = fs.readFileSync(path.join(dir, `${from}.jsonl`), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+const newest = lines.findLastIndex((line) => line.cwd);
+fs.writeFileSync(path.join(dir, `${to}.jsonl`), lines.map((line, at) => JSON.stringify({ ...line, sessionId: to, ...(at === newest ? { cwd: folder, gitBranch: "main" } : {}) })).join("\n") + "\n");
+' "$PV_HOME/.claude/projects" "$PV_NESTED" "$PV_REMAINS" "$PV_REPO/.claude/worktrees/removed"
+pv_remains() { pv_run "$1" "$PV_SELF" plan "$PV_REMAINS" --all --json > "$PV_DIR/remains.json" 2>/dev/null; pv_eval "$PV_DIR/remains.json" "$PV_LAST_FOLDER"; }
+PV_GOT="$(pv_remains "$TRAIL_MJS")"
+[ "$PV_GOT" = 'last-folder:D/removed// main/same' ] || PV_BAD="$PV_BAD answers=$PV_GOT"
+pv_plan plan "$PV_REMAINS" --all > "$PV_DIR/remains.md" 2>/dev/null
+pc_split "$PV_DIR/remains.md"
+pc_ask remains "  - Its last step ran in another folder, \`$PV_REPO/.claude/worktrees/removed\`. I look there for its own work before I start."
+pc_state remains-folder "- last folder: \`$PV_REPO/.claude/worktrees/removed\`, not a git worktree"
+[ -z "$PV_BAD$PC_BAD" ] && check "PV37b what a removed worktree left of its folder is named as the last folder without a branch and without a count, because git answers there for the checkout above it" PASS || check "PV37b remainder of a removed worktree:$PV_BAD$PC_BAD" FAIL
+pv_mutant pv-last-folder-of-any-tree trail.mjs '[["  const repository = worktreeRoot(tree) === tree;\n", "  const repository = worktreeRoot(tree) !== null;\n"]]'
+if [ -n "$PV_MUT" ]; then
+  PV_GOT="$(pv_remains "$PV_MUT")"
+  [ "$PV_GOT" = 'last-folder:D/removed/main/1 main/same' ] \
+    && check "PV37b-control a copy that asks git in such a folder gives it the branch and the changes of the checkout above it and fails that check" PASS \
+    || check "PV37b-control a copy that asks git in such a folder reports $PV_GOT" FAIL
 fi
 
 PV_BAD=""
