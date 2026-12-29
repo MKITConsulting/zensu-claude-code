@@ -82,7 +82,7 @@ INVOCATIONS="$(if cd -P -- "${CLAUDE_PLUGIN_ROOT}/hooks/lib" 2>/dev/null; then Z
   let reader = null;
   try {
     const loaded = require(process.env.ZCW || "");
-    if ([loaded.commandWords, loaded.commandNoun, loaded.commandVerb, loaded.isGroup, loaded.isLeaf, loaded.leafVerb, loaded.helpRequested].every((f) => typeof f === "function")) reader = loaded;
+    if ([loaded.commandWords, loaded.commandNoun, loaded.commandVerb, loaded.isGroup, loaded.isLeaf, loaded.leafVerb, loaded.readFlag, loaded.helpRequested].every((f) => typeof f === "function")) reader = loaded;
   } catch (_) {}
   let backend = null;
   function lib() {
@@ -96,7 +96,7 @@ INVOCATIONS="$(if cd -P -- "${CLAUDE_PLUGIN_ROOT}/hooks/lib" 2>/dev/null; then Z
     if (w.indexOf(OPQ) !== -1) return true;
     return w !== "" && w[0] !== "-" && !/^[0-9]*[<>]/.test(w) && /[^0-9]/.test(w) && w.indexOf("/") === -1;
   }
-  const NO_REQUEST = new Set(["ai-work\trecover", "auth\ttoken", "update"]);
+  const NO_REQUEST = new Set(["ai-work\trecover", "auth\ttoken", "codex\ttrust", "update"]);
   const NO_REQUEST_VERBS = new Set(Array.from(NO_REQUEST, (form) => form.split("\t").pop()));
   function sendsNoRequest(rest) {
     if (!reader) return rest.some((word) => NO_REQUEST_VERBS.has(lib().unquoted(word)));
@@ -181,7 +181,8 @@ INVOCATIONS="$(if cd -P -- "${CLAUDE_PLUGIN_ROOT}/hooks/lib" 2>/dev/null; then Z
     const verb = (found[1] || "").split(/[\t\r\n]/)[0], third = (found[2] || "").split(/[\t\r\n]/)[0];
     if (ps && verb.indexOf(OPQ) !== -1) { out.add(UNJ + "the verb of a zensu call is built at run time"); continue; }
     if (ps && third.indexOf(OPQ) !== -1 && reader.isGroup(noun, verb)) { out.add(UNJ + "the subcommand of a zensu call is built at run time"); continue; }
-    out.add(noun + "\t" + reader.commandVerb(noun, verb) + "\t" + third.split(OPQ).join(""));
+    const named = reader.commandVerb(noun, verb), flag = reader.readFlag(noun, named, rest);
+    out.add(noun + "\t" + named + (flag !== "" && plainCall(rest) ? " " + flag : "") + "\t" + third.split(OPQ).join(""));
   }
   if (!reader && [...out].some((line) => line.startsWith(UNJ))) out.add(UNR + "the word reader hooks/lib/zensu-cli-words-v1.js could not be loaded");
   if (modeled === 0 && invocations.every((c) => !c.exact) && [...out].some((line) => line.indexOf("__") !== 0)) out.add("__textonly__");
@@ -406,6 +407,8 @@ if zensu_is_credential_tool "$DENY_TOOL"; then
 elif zensu_is_human_decision_tool "$DENY_TOOL"; then
   if [ "$DENY_TOOL" = update_cli ]; then
     REASON="Zensu command zensu update (maps to '${DENY_TOOL}') was blocked. It replaces the installed zensu CLI, through Homebrew or by swapping its binary, which changes the toolchain of every session on this machine, so the person decides when it runs and runs it, not an agent and not a skill. Do not run it, with or without a prefix. zensu update --check only reports whether a newer release exists, and it is not blocked when it runs as a command of its own, with --check right after update and no word the shell builds at run time."
+  elif [ "$DENY_TOOL" = trust_codex_hooks ]; then
+    REASON="Zensu command zensu codex trust (maps to '${DENY_TOOL}') was blocked. It approves the pending Zensu hooks of the Codex plugin, which can then run outside the Codex sandbox in every project of that Codex home, so the person reviews the release and approves it at a terminal, not an agent and not a skill. Do not run it, with or without a prefix. zensu codex trust --preview only shows the changes and the pending hooks, and zensu codex trust --json prints the same as JSON; neither writes an approval, and neither is blocked when it runs as a command of its own, with the flag right after trust and no word the shell builds at run time."
   else
     REASON="Zensu command (maps to '${DENY_TOOL}') was blocked. It records a decision that the person makes, so the person runs it, not an agent and not a skill. Do not run it, with or without a prefix."
   fi

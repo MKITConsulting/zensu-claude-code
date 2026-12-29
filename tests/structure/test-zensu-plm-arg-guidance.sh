@@ -84,6 +84,7 @@ work|event|
 work|ask|
 work|followup|
 update||
+codex|trust|
 ci|commits|
 ci|coverage|
 ci|pull-request|"

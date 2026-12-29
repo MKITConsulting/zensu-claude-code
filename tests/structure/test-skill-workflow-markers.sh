@@ -54,7 +54,7 @@ check() {
   else echo "  FAIL  $label"; FAIL=$((FAIL+1)); fi
 }
 
-for t in get_feature list_features search_knowledge suggest_workflow analyze_journey_health validate_feature_security ghost_get_candidates pulse_start_session pulse_end_session pulse_session_summary analyze_feature_security generate_threat_model generate_claude_md list_mocks get_mock get_design_context get_automation_policy list_product_repositories list_work_plan_followups scaffold_agent check_cli_update; do
+for t in get_feature list_features search_knowledge suggest_workflow analyze_journey_health validate_feature_security ghost_get_candidates pulse_start_session pulse_end_session pulse_session_summary analyze_feature_security generate_threat_model generate_claude_md list_mocks get_mock get_design_context get_automation_policy list_product_repositories list_work_plan_followups scaffold_agent check_cli_update preview_codex_hooks; do
   if zensu_is_read_tool "$t" 2>/dev/null && ! zensu_is_mutation_tool "$t" 2>/dev/null; then
     check "T-read $t -> read, not mutation" PASS
   else
@@ -62,7 +62,7 @@ for t in get_feature list_features search_knowledge suggest_workflow analyze_jou
   fi
 done
 
-for t in set_security_classification create_feature complete_security_review link_test ghost_apply apply_bootstrap update_feature bootstrap_from_vision create_mock update_journey_step delete_journey_step approve_work_plan set_automation_policy ask_work_order_question push_work_plan update_cli upload_ci_commits upload_ci_coverage upload_ci_pull_request; do
+for t in set_security_classification create_feature complete_security_review link_test ghost_apply apply_bootstrap update_feature bootstrap_from_vision create_mock update_journey_step delete_journey_step approve_work_plan set_automation_policy ask_work_order_question push_work_plan update_cli trust_codex_hooks upload_ci_commits upload_ci_coverage upload_ci_pull_request; do
   if zensu_is_mutation_tool "$t" 2>/dev/null && ! zensu_is_read_tool "$t" 2>/dev/null; then
     check "T-mut $t -> mutation, not read" PASS
   else

@@ -58,7 +58,7 @@ test('the search returns at most three plain words, in input order, for any inpu
 test('a noun is canonical or empty, and every alias names a canonical noun', () => {
   assert.deepEqual([...words.NOUNS], [
     'products', 'features', 'subfeatures', 'roadmap', 'tiers', 'security', 'journeys', 'mocks', 'design', 'link',
-    'ci', 'ghost', 'wiki', 'doc', 'knowledge', 'pulse', 'ai-work', 'work', 'plan', 'meta', 'org', 'auth',
+    'ci', 'ghost', 'wiki', 'doc', 'knowledge', 'pulse', 'ai-work', 'work', 'plan', 'meta', 'org', 'auth', 'codex',
   ]);
   assert.deepEqual({ ...words.NOUN_ALIASES }, {
     product: 'products',
@@ -121,7 +121,7 @@ test('update is the one top-level leaf the gates read, under its own name, and n
   }
 });
 
-test('a leaf call reads as its read flag only when pflag is certain to set that flag to true', () => {
+test('a leaf call and a call of a verb with read flags read as such a flag only when pflag is certain to set that flag to true', () => {
   const cases = [
     [['update'], ''],
     [['update', '--check'], '--check'],
@@ -144,6 +144,9 @@ test('a leaf call reads as its read flag only when pflag is certain to set that 
     [['update', '--checks'], ''],
     [['update', '--check='], ''],
     [['update', '-check'], ''],
+    [['--json', '--api-url', 'update', '--check'], ''],
+    [['--json', 'x', 'update', '--check'], '--check'],
+    [['update', '--json', '--api-url', 'https://h', '--check'], '--check'],
     [[], ''],
   ];
   for (const value of ['1', 't', 'T', 'TRUE', 'true', 'True']) cases.push([['update', `--check=${value}`], '--check']);
@@ -155,6 +158,46 @@ test('a leaf call reads as its read flag only when pflag is certain to set that 
   }
   for (const noun of ['features', 'auth', '', 'Update', undefined]) {
     assert.equal(words.leafVerb(noun, ['update', '--check']), '', String(noun));
+  }
+  assert.deepEqual(JSON.parse(JSON.stringify(words.READ_FLAGS)), { codex: { trust: ['--preview', '--json'] } });
+  const trustCases = [
+    [[], ''],
+    [['--preview'], '--preview'],
+    [['--json'], '--json'],
+    [['--preview', '--json'], '--preview'],
+    [['--json', '--preview'], '--json'],
+    [['--preview=true'], '--preview'],
+    [['--preview', '--json=false'], '--preview'],
+    [['--json', '--preview=false'], '--json'],
+    [['--from', '0.13.0', '--preview'], '--preview'],
+    [['--from=0.13.0', '--json'], '--json'],
+    [['--diff', '--from', '0.13.0', '--preview'], '--preview'],
+    [['--preview=false'], ''],
+    [['--preview', '--preview=0'], ''],
+    [['--preview=false', '--json=false'], ''],
+    [['--from', '--preview'], ''],
+    [['--diff'], ''],
+    [['--diff', '--preview'], ''],
+    [['--', '--preview'], ''],
+    [['--preview', '--', '--preview=false'], ''],
+    [['--previews'], ''],
+    [['-preview'], ''],
+  ];
+  for (const [flags, expected] of trustCases) {
+    const args = ['codex', 'trust', ...flags], before = args.slice();
+    assert.equal(words.readFlag('codex', 'trust', args), expected, JSON.stringify(args));
+    assert.deepEqual(args, before, JSON.stringify(args));
+  }
+  for (const [args, expected] of [
+    [['codex', '--diff', '--api-url', 'trust', '--preview'], ''],
+    [['--diff', '--api-url', 'codex', 'trust', '--json'], ''],
+    [['codex', '--preview=true', 'trust'], '--preview'],
+    [['--api-url', 'https://h', 'codex', 'trust', '--json'], '--json'],
+  ]) {
+    assert.equal(words.readFlag('codex', 'trust', args), expected, JSON.stringify(args));
+  }
+  for (const [noun, verb] of [['codex', ''], ['codex', undefined], ['codex', 'Trust'], ['codex', 'constructor'], ['features', 'create'], ['update', ''], ['', 'trust'], ['constructor', 'trust'], ['__proto__', 'toString'], [undefined, undefined]]) {
+    assert.equal(words.readFlag(noun, verb, ['codex', 'trust', '--preview', '--json']), '', `${noun} ${verb}`);
   }
 });
 
@@ -187,6 +230,11 @@ test('a help word counts as help only where cobra is certain to read it as one: 
     [['ai-work', 'recover', '-h', '--', '-hh=false'], false],
     [['auth', 'token', '--help', '-p', 'x'], true],
     [['auth', 'token', '--helps'], false],
+    [['ai-work', '--archive', 'd', '--confirm', '--api-url', 'recover', '--help'], false],
+    [['auth', '--api-url', 'https://h', 'token', '--help'], true],
+    [['ai-work', 'recover', '--json', '--session', 'k', '--help'], true],
+    [['wiki', 'images', '--json', '--api-url', 'upload', '--help'], false],
+    [['wiki', 'images', 'upload', '--json', '--api-url', 'https://h', '--help'], true],
     [['auth', 'token'], false],
     [[], false],
   ];
@@ -198,11 +246,13 @@ test('a help word counts as help only where cobra is certain to read it as one: 
 });
 
 test('the tables are frozen, so no caller can widen or narrow the rule', () => {
-  for (const table of [words.NOUNS, words.LEAVES, words.NOUN_ALIASES, words.VERB_ALIASES, words.VERB_ALIASES.work, words.GROUPS, words.GROUPS.work, words.GROUPS.plan, words.GROUPS.wiki]) {
+  for (const table of [words.NOUNS, words.LEAVES, words.NOUN_ALIASES, words.VERB_ALIASES, words.VERB_ALIASES.work, words.GROUPS, words.GROUPS.work, words.GROUPS.plan, words.GROUPS.wiki, words.READ_FLAGS, words.READ_FLAGS.codex, words.READ_FLAGS.codex.trust]) {
     assert.ok(Object.isFrozen(table));
   }
   assert.throws(() => { words.NOUN_ALIASES.wo = 'work'; }, TypeError);
   assert.equal(words.commandNoun('wo'), '');
   assert.throws(() => { words.LEAVES.upgrade = '--dry-run'; }, TypeError);
   assert.equal(words.isLeaf('upgrade'), false);
+  assert.throws(() => { words.READ_FLAGS.codex.trust.push('--diff'); }, TypeError);
+  assert.equal(words.readFlag('codex', 'trust', ['codex', 'trust', '--diff']), '');
 });
