@@ -38,12 +38,7 @@ PLM_RECEIPT="$(node -e '
   const keys = Object.keys(doc).join(",");
   if (keys !== "hooks") bad.push("top-level-keys=" + keys);
   for (const [event, groups] of Object.entries(doc.hooks || {})) {
-    for (const group of groups || []) {
-      for (const hook of group.hooks || []) {
-        const text = [hook.command, ...(hook.args || [])].join(" ");
-        if (text.includes("session-hub-receipt")) bad.push("registered:" + event);
-      }
-    }
+    if (JSON.stringify(groups).includes("session-hub-receipt")) bad.push("registered:" + event);
   }
   for (const rel of ["hooks/user-prompt-session-hub-receipt.sh", "hooks/lib/session-hub-receipt-v1.mjs"]) {
     if (fs.existsSync(path.join(root, rel))) bad.push("present:" + rel);
