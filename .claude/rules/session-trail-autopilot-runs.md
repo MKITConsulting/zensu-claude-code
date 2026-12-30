@@ -56,6 +56,26 @@ record checks, and keeps each nonterminal claim in `claims` whatever its owner, 
 the old session owns it: an interrupted relocation can leave the claim as the only copy of its run,
 so freeing its tree could delete the run.
 
+**A session that moved can have left its run behind, so its start folder is read as well.** A record does not move when
+Claude Desktop starts the session in another worktree or the session enters one. `autopilotRunsOf` therefore reads the
+folder of the first own record and its worktree (`startTreeOf`, `.claude/rules/session-trail-fork-anchor.md`) in a read
+of its own, with a byte budget of its own, and adds what concerns this session, marked `inStartFolder`: its runs, the
+claims it owns, every run and claim of another session that works in this session's own worktree (`drivesTree`), and
+every record it could not read. The other runs and claims there are left out, because that folder is not the one the
+takeover works in or releases, and naming them would bar a release they have nothing to do with. That holds for a
+session that went back to the main checkout too: the worktree it left lies below its own folder and is another tree. One
+that drives the own worktree has to bar it: the release would free the tree under an unfinished run. When the first read
+could not attribute the runs, the second is not made. Measured on 2026-12-29: none of the moved sessions of 21 days on
+one Mac had an unfinished run in its start folder.
+
+**Every text about such a record says where it lies and leaves that folder in place.** No step of a takeover moves or
+releases the start folder, and another session can work in it by now. So the brief and the release blocker tell the
+reader to continue an own-tree run from a session rooted there instead of moving the worktree, the plan call routes it
+as `stays-in-its-folder` and names the folder, and the paragraphs for claims, unreadable records and runs of others name
+that folder instead of the old session's tree (`byPlace`, `unreadPlaces`). A release blocker from there carries
+`inStartFolder`, because a move of the session's own worktree does not lift it: the question offers no move as the way
+out. `MV5` to `MV5f` in the verdict suite and three cases of `tests/structure/autopilot-runs-v1.test.js` pin it.
+
 **Classification.** A run is `own-tree` when its `workspaceRoot` is absent or equals its
 `projectRoot`; `project-root-in-worktree` when its project root lies strictly inside its working
 tree, as for a session recorded in a subdirectory of its worktree, and then `tree` names that
@@ -169,8 +189,9 @@ which imports the companion's copy and whose `registered` count and win32 skip c
 
 **Known gaps, accepted and named:**
 
-- The folders come from the transcript. A session re-anchored to a sibling worktree, or one whose
-  tree moved before the takeover ran, keeps its run where this reader does not look, and the
+- The folders are the session's own and the one it started in. A session re-anchored to a sibling
+  worktree by its project root alone, one that passed through a third worktree in between, or one
+  whose tree moved before the takeover ran, keeps its run where this reader does not look, and the
   carriers then say nothing. A tree that is gone holds no readable run either.
 - A relocation claim lies in the tree that already moved, so it is named only when a folder the
   transcript records holds it, as for the session that ran the interrupted adoption from inside that
@@ -179,7 +200,8 @@ which imports the companion's copy and whose `registered` count and win32 skip c
 - The record lives in a session-writable directory, so a planted record can make a carrier name a
   run or make `release` refuse. The adopt verb re-validates everything before it moves anything.
 - The section tells the reader which route carries a run; nothing verifies that the route was
-  taken. `release` is the backstop for a run that stayed behind in the old worktree only.
+  taken. `release` is the backstop for a run that stayed behind in the old worktree or in the folder the
+  session started in.
 - `adopt`, the route that records a takeover after the fact, renders the step 4 destination advice
   but not the run section, so a takeover recorded only through `adopt` names the run when `release`
   stops for it, not before.

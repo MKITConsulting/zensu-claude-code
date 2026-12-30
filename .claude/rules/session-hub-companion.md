@@ -66,7 +66,8 @@ write-anchor removal (`parseArgs`, `COMMAND_FLAGS`, `refuseForeignFlags`, `cmdSh
 `cmdTakeover`, `cmdHandoff`, of which `parseArgs`, `COMMAND_FLAGS`, `refuseForeignFlags` and `cmdTakeover`
 also carry the companion's plan pass, `cmdShow` and `cmdTakeover` its task-list reader, and `cmdTakeover` the
 folder states its brief measures: a folder in no repository or in one without a commit, one with another branch or
-on a commit without one, a gone start folder in a standing worktree and another folder the session last worked in,
+on a commit without one, a gone recorded folder in a standing worktree and another folder the session last worked in or
+left with changes in it,
 `.claude/rules/session-trail-plan-card.md`), the plan call itself (`COMMANDS`), the GATE-probe removal (`canonicalPair`, `whereAdviceLines`), the
 core removal (`worktreeKeepModules`, `cmdRelease`), the release record (`cmdRelease`, which writes
 and prints it, and `lineageForget`, which lists and removes it), `hostPath`, which throws so an importer can

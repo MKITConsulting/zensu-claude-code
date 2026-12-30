@@ -2868,11 +2868,13 @@ release_timing_sites() {
   done
   printf '%s\n' "$code" | grep -qxF -- "    const alsoEnd = otherNotes('would also end', null);" || bad="$bad trail-dry-run-note-call"
   printf '%s\n' "$code" | grep -qF -- '${verb} the keep anchor of session ${sessionTag(a.sessionId)}, which is not running`' || bad="$bad trail-dry-run-note-text"
-  { printf '%s\n' "$code" | grep -qxF -- '      ...alsoEnd,' && printf '%s\n' "$code" | grep -qxF -- '      releasableHint(pad, alsoEnd, opts.force),'; } || bad="$bad trail-dry-run-hint-call"
+  { printf '%s\n' "$code" | grep -qxF -- '      ...alsoEnd,' && printf '%s\n' "$code" | grep -qxF -- '      releasableHint(pad, alsoEnd, opts.force, elsewhere),'; } || bad="$bad trail-dry-run-hint-call"
   printf '%s\n' "$code" | grep -qxF -- "  const apply = force ? '--apply --force' : '--apply';" || bad="$bad trail-dry-run-hint-apply"
   printf '%s\n' "$code" | grep -qxF -- '  return alsoEnd.length > 0' || bad="$bad trail-dry-run-hold-condition"
-  printf '%s\n' "$code" | grep -qxF -- '    ? `${pad}Hold the release until the work of each session whose keep anchor it would also end is carried over or the user leaves it behind, and only then run release again with ${apply}. It then tells you that the old session can be archived or removed.`' || bad="$bad trail-dry-run-hold-hint"
-  printf '%s\n' "$code" | grep -qxF -- '    : `${pad}Run release again with ${apply}. It then tells you that the old session can be archived or removed.`;' || bad="$bad trail-dry-run-plain-hint"
+  printf '%s\n' "$code" | grep -qxF -- '    ? `${pad}Hold the release until the work of each session whose keep anchor it would also end is carried over or the user leaves it behind, and only then run release again with ${apply}. ${then}`' || bad="$bad trail-dry-run-hold-hint"
+  printf '%s\n' "$code" | grep -qxF -- '    : `${pad}Run release again with ${apply}. ${then}`;' || bad="$bad trail-dry-run-plain-hint"
+  printf '%s\n' "$code" | grep -qxF -- "    : 'It then tells you that the old session can be archived or removed.';" || bad="$bad trail-dry-run-hint-end"
+  { printf '%s\n' "$code" | grep -qxF -- '  const then = elsewhere' && printf '%s\n' "$code" | grep -qxF -- "    ? \`It then says not to archive or remove the old session yet, because Claude Desktop's own record of it names another worktree, \${flatPath(elsewhere)}, which an archive deletes and this release does not look into.\`"; } || bad="$bad trail-dry-run-hint-elsewhere"
   printf '%s\n' "$code" | grep -qF -- "known ? (known.live ? 'live-session' : 'ended-session') : 'unattributed';" || bad="$bad trail-json-anchor-owner"
   printf '%s\n' "$code" | grep -qF -- "anchors.push({ key: entry.key, owner, sessionId: ownerId, state: 'live', lastSeenAt: new Date(entry.record.lastSeenAt).toISOString(), action: ends ? 'end' : 'keep' });" || bad="$bad trail-json-anchor-entry"
   printf '%s\n' "$code" | grep -qxF -- '    anchors,' || bad="$bad trail-json-anchor-key"
@@ -2920,6 +2922,8 @@ for spec in \
   "hold-condition|=trail-dry-run-hold-condition|a script whose releasable dry run never picks its hold hint" \
   "plain-hint|=trail-dry-run-plain-hint|a script whose releasable dry run rewords its plain hint" \
   "hint-call|=trail-dry-run-hint-call|a script whose releasable dry run picks its hint without the would-also-end lines it printed" \
+  "hint-end|=trail-dry-run-hint-end|a script whose releasable hint ends in other words" \
+  "hint-elsewhere|=trail-dry-run-hint-elsewhere|a script whose releasable hint promises an archive that would delete another worktree" \
   "hint-apply|=trail-dry-run-hint-apply|a script whose releasable hint drops the --force its dry run took"; do
   mode="${spec%%|*}"; rest="${spec#*|}"; want="${rest%%|*}"; what="${rest#*|}"
   T41_ERR="$(node -e '
@@ -2967,7 +2971,9 @@ for spec in \
     if (mode === "hold-hint") s = swap(s, "? `${pad}Hold the release until the work of each session whose keep anchor it would also end", "? `${pad}Wait for the sessions named above");
     if (mode === "hold-condition") s = swap(s, "\n  return alsoEnd.length > 0\n", "\n  return false\n");
     if (mode === "plain-hint") s = swap(s, ": `${pad}Run release again with ${apply}", ": `${pad}Apply the release with ${apply}");
-    if (mode === "hint-call") s = swap(s, "releasableHint(pad, alsoEnd, opts.force)", "releasableHint(pad, [], opts.force)");
+    if (mode === "hint-call") s = swap(s, "releasableHint(pad, alsoEnd, opts.force, elsewhere)", "releasableHint(pad, [], opts.force, elsewhere)");
+    if (mode === "hint-end") s = swap(s, ": \x27It then tells you that the old session can be", ": \x27It then tells you the old session may be");
+    if (mode === "hint-elsewhere") s = swap(s, "? `It then says not to archive or remove the old session yet, because", "? `It then tells you that the old session can be archived or removed, although");
     if (mode === "hint-apply") s = swap(s, "const apply = force ? \x27--apply --force\x27 : \x27--apply\x27;", "const apply = \x27--apply\x27;");
     fs.writeFileSync(dir + "/takeover.md", t);
     fs.writeFileSync(dir + "/trail.mjs", s);
@@ -3197,12 +3203,15 @@ plan_pass_sites() {
     'Apart from those quotes, everything above that heading holds only what the tool computed or bounded at the source' \
     "for each Autopilot run its id, cut to $runmax characters, its stage and its pull-request number, each bounded by shape where it is read" \
     'Every path of an Autopilot run record, the working tree it names included, the pending stage, blocked code and next action of each run, a session id that does not have the shape of one and a pull-request address on another host are printed below that heading.' \
+    'the other folders its newest record was written in and it started in, each with the branch there, the folder an Autopilot run is recorded in when that is the one it started in, and the worktree the record of Claude Desktop names when that is another one' \
     'Below it the sections the tool measured, its lists, come ahead of the four sections of verbatim text, so the first list of each kind is the tool'"'"'s.'; do
     case "$line" in (*"$n"*) ;; (*) bad="$bad [disclosure:$n]" ;; esac
   done
   grep -qF 'Use `plan` for the plan pass of a takeover, which records only after the user confirms, and `--no-record` for an inspection you do not want recorded and for the plan pass of handoff flow 5' "$ds" || bad="$bad disclosure-ledger-bullet-names-the-old-plan-pass"
   line="$(grep -F '**`plan --json` discloses less than `takeover --json`, and it separates what it quotes.**' "$ds" | head -1)"
   for n in 'It carries no prompt history, no diff, no chip or report body, no account and no path of the transcript.' \
+    'the other folders its newest record was written in and it started in, each with the branch and the number of changes there; the worktree the record of Claude Desktop names when that is another one' \
+    'the Autopilot runs in its tree and in the folder it started in, those of other sessions included, with that folder' \
     'Every text it quotes from the session or its records is an object with `from` set to `session`, and every sentence of the tool one with `from` set to `tool`'; do
     case "$line" in (*"$n"*) ;; (*) bad="$bad [disclosure-json:$n]" ;; esac
   done

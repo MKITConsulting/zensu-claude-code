@@ -256,6 +256,14 @@ function normSlug(s) {
   return s.replace(/[^A-Za-z0-9]/g, '-');
 }
 
+const PROJECT_NAME_MAX = 200;
+
+function projectNameFits(dir, folder) {
+  if (!path.isAbsolute(folder)) return false;
+  const name = normSlug(folder);
+  return name === dir || (name.length > PROJECT_NAME_MAX && dir.startsWith(`${name.slice(0, PROJECT_NAME_MAX)}-`));
+}
+
 // The repository IDENTITY of one directory, and nothing else. `repoContext` answers a
 // larger question — it also spawns `worktree list --porcelain` to build a `worktrees`
 // Set that four listing call sites consume — and `continuationPlan` needed only `.root`
@@ -1156,6 +1164,8 @@ function ccdAppEntry(o, accountUuid) {
     effort: o.effort || null,
     permissionMode: o.permissionMode || null,
     lastFocusedAt: o.lastFocusedAt || null,
+    cwd: typeof o.cwd === 'string' && o.cwd ? o.cwd : null,
+    worktreePath: typeof o.worktreePath === 'string' && o.worktreePath ? o.worktreePath : null,
   };
 }
 
@@ -3039,9 +3049,10 @@ function indexScope(opts) {
   const scope = {
     live,
     ctx,
-    prefix: ctx ? normSlug(ctx.root) : null,
+    prefix: ctx ? normSlug(ctx.root).slice(0, PROJECT_NAME_MAX) : null,
     cutoff: opts.days > 0 ? Date.now() - opts.days * 86400000 : 0,
     inventory: null,
+    files: new Map(),
     rows: new Map(),
   };
   SCOPE_CACHE.set(key, scope);
@@ -3068,7 +3079,9 @@ function transcriptInventory(scope) {
       const file = path.join(full, f);
       let fst;
       try { fst = fs.statSync(file); } catch { continue; }
-      inventory.push({ dir, file, fst, sessionId: f.replace(/\.jsonl$/, '') });
+      const item = { dir, file, fst, sessionId: f.replace(/\.jsonl$/, '') };
+      inventory.push(item);
+      scope.files.set(item.sessionId, [...(scope.files.get(item.sessionId) || []), item]);
     }
   }
   return inventory;
@@ -3083,11 +3096,71 @@ function worktreeOfCwd(cwd) {
   return (dirExists(cwd) && worktreeRoot(cwd)) || cwd;
 }
 
+const CWD_PROBE_BYTES = 64 * 1024;
+const CWD_SCAN_CHUNK = 1024 * 1024;
+const CWD_VALUES = /"cwd":"((?:[^"\\]|\\.)*)"/g;
+
+function recordAt(fd, size, at) {
+  let start = at;
+  while (start > 0) {
+    const from = Math.max(0, start - FORK_READ_CHUNK);
+    const nl = readRange(fd, size, from, start - from).lastIndexOf(0x0a);
+    start = from + nl + 1;
+    if (nl !== -1) break;
+  }
+  return parsedLine(readRange(fd, size, start, lineEndAt(fd, size, at) - start).toString('utf8'));
+}
+
+function cwdNamed(file, dir) {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const { size } = fs.fstatSync(fd);
+    const sessionId = transcriptSessionId(file);
+    const others = new Set();
+    for (let end = size; end > 0; end -= CWD_SCAN_CHUNK) {
+      const start = Math.max(0, end - CWD_SCAN_CHUNK);
+      const text = readRange(fd, size, start, end - start + CWD_PROBE_BYTES).toString('latin1');
+      for (const found of [...text.matchAll(CWD_VALUES)].reverse()) {
+        if (found.index >= end - start || others.has(found[1])) continue;
+        const folder = unescapeJson(Buffer.from(found[1], 'latin1').toString('utf8'));
+        if (!projectNameFits(dir, folder)) {
+          others.add(found[1]);
+          continue;
+        }
+        const record = recordAt(fd, size, start + found.index);
+        if (inheritedRecord(record, sessionId)) return null;
+        if (record && record.sessionId === sessionId && record.cwd === folder) return folder;
+      }
+    }
+    return null;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function ownFolder(item, s, registryCwd, appOf) {
+  const fits = (folder) => Boolean(folder) && projectNameFits(item.dir, folder);
+  if (fits(s.cwd)) return s.cwd;
+  const recorded = fits(s.cwdLast) ? cwdNamed(item.file, item.dir) : null;
+  if (recorded) return recorded;
+  if (fits(registryCwd)) return registryCwd;
+  const app = appOf(item.sessionId) || {};
+  return [app.cwd, app.worktreePath].find(fits) || cwdNamed(item.file, item.dir) || s.cwd || registryCwd;
+}
+
 function indexRow(scope, item, appOf) {
   if (scope.rows.has(item.file)) return scope.rows.get(item.file);
   const row = buildIndexRow(scope, item, appOf);
   scope.rows.set(item.file, row);
   return row;
+}
+
+function newestFirst(a, b) {
+  return activityMs(b) - activityMs(a) || b.mtime - a.mtime;
+}
+
+function sessionRow(scope, item, appOf) {
+  return scope.files.get(item.sessionId).map((file) => indexRow(scope, file, appOf)).filter(Boolean).sort(newestFirst)[0] || null;
 }
 
 function buildIndexRow(scope, item, appOf) {
@@ -3105,7 +3178,8 @@ function buildIndexRow(scope, item, appOf) {
   // and the `cwd` repair is what made that value newly reachable in a runnable
   // `cd` line. `cmdInstances` already guards the same field this way.
   const registryCwd = (live.get(sessionId) || {}).cwd;
-  const cwd = s.cwd || (typeof registryCwd === 'string' && registryCwd ? registryCwd : null) || null;
+  let cwd;
+  try { cwd = ownFolder(item, s, typeof registryCwd === 'string' && registryCwd ? registryCwd : null, appOf); } catch { SKIPPED += 1; return null; }
   if (!cwd) return null;
   if (ctx && !inRepo(cwd, ctx)) return null;
   const wt = worktreeOfCwd(cwd);
@@ -3133,6 +3207,7 @@ function buildIndexRow(scope, item, appOf) {
     // `printResume` rendered `cd -- ''` and `cmdHandoff` called
     // `path.basename(null)`.
     cwd,
+    cwdStart: s.cwd,
     app,
   };
   if (!row.title && app && app.title) row.title = app.title;
@@ -3144,12 +3219,12 @@ function buildIndexRow(scope, item, appOf) {
 function buildIndexUncached(opts) {
   const scope = indexScope(opts);
   const { live, ctx } = scope;
-  const rows = [];
+  const found = new Set();
   for (const item of transcriptInventory(scope)) {
-    const row = indexRow(scope, item, (sessionId) => ccdIndex().get(sessionId));
-    if (row) rows.push(row);
+    const row = sessionRow(scope, item, (sessionId) => ccdIndex().get(sessionId));
+    if (row) found.add(row);
   }
-  rows.sort((a, b) => activityMs(b) - activityMs(a));
+  const rows = [...found].sort(newestFirst);
   if (opts.live) return { rows: rows.filter((r) => r.live), ctx, live };
   return { rows, ctx, live };
 }
@@ -3164,16 +3239,15 @@ function matchesSessionIdPrefix(id, sel) {
 
 function idCandidateRows(opts, sel) {
   const scope = indexScope(opts);
-  const rows = [];
+  const rows = new Set();
   for (const item of transcriptInventory(scope)) {
     if (!matchesSessionId(item.sessionId, sel) && !matchesSessionIdPrefix(item.sessionId, sel)) continue;
-    const row = indexRow(scope, item, ccdApp);
-    if (row) rows.push(row);
+    const row = sessionRow(scope, item, ccdApp);
+    if (row) rows.add(row);
   }
-  return rows.sort((a, b) => activityMs(b) - activityMs(a));
+  return [...rows].sort(newestFirst);
 }
 
-const CWD_PROBE_BYTES = 64 * 1024;
 const CWD_KEY = Buffer.from('"cwd":"');
 
 function firstCwdOf(file) {
@@ -3189,6 +3263,27 @@ function firstCwdOf(file) {
   }
   const m = /"cwd":"((?:[^"\\]|\\.)*)"/y.exec(buf.toString('utf8', at, end));
   return m && m[1] ? unescapeJson(m[1]) || null : null;
+}
+
+function lastCwdOf(file) {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const { size } = fs.fstatSync(fd);
+    const last = lastMatch(readRange(fd, size, Math.max(0, size - CWD_PROBE_BYTES), CWD_PROBE_BYTES).toString('utf8'), CWD_VALUES);
+    return last ? unescapeJson(last) : null;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function mayWorkIn(item, wt) {
+  const first = firstCwdOf(item.file);
+  if (!first) return true;
+  if (projectNameFits(item.dir, first)) return worktreeOfCwd(first) === wt;
+  let last;
+  try { last = lastCwdOf(item.file); } catch { return true; }
+  if (last && projectNameFits(item.dir, last)) return worktreeOfCwd(last) === wt;
+  return worktreeOfCwd(first) === wt || item.dir.startsWith(normSlug(wt).slice(0, PROJECT_NAME_MAX));
 }
 
 function inRepo(cwd, ctx) {
@@ -3400,7 +3495,7 @@ function resolve(opts, selectorRaw, selfRemedy = SELF_REMEDY) {
     if (!t.length) continue;
     if (selfSkipped) noteSelfSkipped(self, sel, selfRemedy);
     if (t.length === 1) return select(t[0]);
-    if (tier.collapse && tier.collapse(t)) return select(t.sort((a, b) => activityMs(b) - activityMs(a))[0]);
+    if (tier.collapse && tier.collapse(t)) return select(t.sort(newestFirst)[0]);
     print(`ambiguous selector "${sel}" — ${t.length} candidates:\n`);
     for (const r of t) print(`  ${sessionTag(r.sessionId)}  ${statusOf(r).padEnd(4)}  ${flatPath(r.worktree)}  "${oneLine(flatPath(r.title || r.lastPrompt), 70)}"${selfMark(r)}`);
     flush();
@@ -3419,8 +3514,8 @@ function resolve(opts, selectorRaw, selfRemedy = SELF_REMEDY) {
 // the row, and that object always carries a `cwd` key which is null for a session
 // whose working directory only the live registry knows. A blind spread therefore
 // re-introduces exactly the null `buildIndex` had already resolved. Keep the two in
-// step — a row's `cwd` is whatever the deep read found, falling back to what the
-// index resolved, never null-because-the-transcript-did-not-say.
+// step — a row's `cwd` is the one the index resolved, never the first record's and
+// never null-because-the-transcript-did-not-say.
 function hydrate(row) {
   let st;
   try { st = fs.statSync(row.transcript); } catch { return row; }
@@ -3431,7 +3526,7 @@ function hydrate(row) {
     // custom-title record, and `buildIndex` resolves a desktop-app title
     // before pushing the row. Without this the app title showed in `list` and
     // `(none)` in `show`, and both briefs fell back to a directory name in their H1.
-    const deep = { ...row, ...s, size: st.size, mtime: st.mtimeMs, cwd: s.cwd || row.cwd, title: s.title || row.title };
+    const deep = { ...row, ...s, size: st.size, mtime: st.mtimeMs, cwd: row.cwd, title: s.title || row.title };
     return { ...deep, lastActivity: new Date(activityMs(deep)).toISOString() };
   } catch { SKIPPED += 1; return row; }
 }
@@ -3448,13 +3543,11 @@ function siblings(opts, row) {
   const scope = indexScope(opts);
   const found = [];
   for (const item of transcriptInventory(scope)) {
-    if (item.sessionId === row.sessionId || !transcriptAdmitted(scope, item)) continue;
-    const cwd = firstCwdOf(item.file);
-    if (cwd && worktreeOfCwd(cwd) !== row.wt) continue;
-    const candidate = indexRow(scope, item, ccdApp);
-    if (candidate && candidate.wt === row.wt) found.push(candidate);
+    if (item.sessionId === row.sessionId || !transcriptAdmitted(scope, item) || !mayWorkIn(item, row.wt)) continue;
+    const candidate = sessionRow(scope, item, ccdApp);
+    if (candidate && candidate.wt === row.wt && !found.includes(candidate)) found.push(candidate);
   }
-  return found.sort((a, b) => activityMs(b) - activityMs(a));
+  return found.sort(newestFirst);
 }
 
 // The ONE recipe every arm ends in, hoisted to module scope with its rationale
@@ -5054,7 +5147,9 @@ function cmdShow(opts) {
   // consumer added anywhere below it inherits the answer instead of re-deriving it.
   const wtLeg = adviceLeg(r);
   print(`WORKTREE ${flatPath(r.wt)}${wtLeg === 'present' ? '' : '   !! MISSING'}`);
-  if (r.cwd !== r.wt) print(`CWD      ${flatPath(r.cwd)}   (session started in a subdirectory)`);
+  if (r.cwd !== r.wt) print(`CWD      ${flatPath(r.cwd)}   (the folder it runs in, below its worktree)`);
+  const startTree = startTreeOf(r);
+  if (startTree) print(`STARTED  ${flatPath(startTree)}${dirExists(startTree) ? '' : '   !! MISSING'}   (the session moved from there to its worktree above)`);
   print(`BRANCH   ${oneLine(flatPath((g && g.branch) || r.branch), 120) || '?'}`);
   const lastActive = activityMs(r);
   const laterWrite = r.mtime - lastActive >= 60000 ? `   (file last written ${ago(r.mtime)} ago)` : '';
@@ -5750,6 +5845,7 @@ function cmdTakeover(opts) {
     L.push(`- an authorization was recorded at ${new Date().toISOString()} by passing \`--force\` to the command that generated this file. It is bounded to that moment and to whoever gave it — this brief cannot carry it forward, so a session that opens it later re-measures and confirms its own plan with its own user before editing.`);
   }
   L.push(`- worktree: \`${briefPath(r.wt)}\`${r.cwdExists ? '' : '  **MISSING**'}`);
+  L.push(...startTreeLines(r));
   L.push(writeAnchorCaution(r.wt));
   L.push(`- branch: \`${briefPath((g && g.branch) || r.branch || '?')}\``);
   const lastActive = activityMs(r);
@@ -5972,6 +6068,7 @@ function cmdHandoff(opts) {
   const liveSuffix = r.live ? `, pid ${livePid(r.live)}, ${briefPath(r.live.entrypoint)}` : '';
   L.push(`- session: \`${briefPath(r.sessionId)}\` (${statusOf(r)}${liveSuffix})`);
   L.push(`- worktree: \`${briefPath(r.wt)}\`${r.cwdExists ? '' : '  **MISSING**'}`);
+  L.push(...startTreeLines(r));
   L.push(writeAnchorCaution(r.wt));
   L.push(`- branch: \`${briefPath((g && g.branch) || r.branch || '?')}\``);
   L.push(`- transcript: \`${briefPath(r.transcript)}\``);
@@ -6445,7 +6542,27 @@ function autopilotRunsOf(r) {
     if (modules === undefined) modules = worktreeKeepModules();
     return modules ? keepKeyOf(modules.core, sessionId) : null;
   };
-  return readAutopilotRuns(new Set([r.cwd, r.wt]), () => keyOf(r.sessionId), () => keyOf(selfSessionId()));
+  const read = (folders) => readAutopilotRuns(folders, () => keyOf(r.sessionId), () => keyOf(selfSessionId()));
+  const own = read(new Set([r.cwd, r.wt]));
+  const tree = own.measured ? startTreeOf(r) : null;
+  if (tree === null) return own;
+  const start = read(new Set([r.cwdStart, tree]));
+  const ofSession = (run) => run.owned || drivesTree(r.wt, run.workspaceRoot);
+  const found = (runs) => runs.map((run) => ({ ...run, inStartFolder: true }));
+  return {
+    ...own,
+    measured: start.measured,
+    reason: start.reason,
+    ...(start.measured ? {} : { unattributedInStartFolder: true }),
+    ...(start.truncated ? { truncatedInStartFolder: start.truncated } : {}),
+    directories: [...own.directories, ...start.directories],
+    runs: [...own.runs, ...found(start.runs)],
+    foreign: [...own.foreign, ...found(start.foreign.filter(ofSession))],
+    claims: [...own.claims, ...found(start.claims.filter(ofSession))],
+    unreadable: [...own.unreadable, ...found(start.unreadable)],
+    terminal: own.terminal + start.terminal,
+    truncated: own.truncated + start.truncated,
+  };
 }
 
 function pathSpellings(p) {
@@ -6488,6 +6605,25 @@ function innermostManagedRoot(p) {
   return null;
 }
 
+function drivesTree(tree, folder) {
+  return insideOrSame(tree, folder) && insideOrSame(innermostManagedRoot(folder) || worktreeOfCwd(folder), tree);
+}
+
+function startTreeOf(r) {
+  if (!r.cwdStart || r.cwdStart === r.cwd || !path.isAbsolute(r.cwdStart) || NETWORK_PATH.test(r.cwdStart)) return null;
+  const managed = innermostManagedRoot(r.cwdStart);
+  const tree = managed || worktreeOfCwd(r.cwdStart);
+  const own = path.resolve(r.wt);
+  const plain = !managed && (!dirExists(tree) || worktreeRoot(tree) === null);
+  return insideOrSame(own, tree) && (plain || insideOrSame(tree, own)) ? null : tree;
+}
+
+function startTreeLines(r) {
+  const tree = startTreeOf(r);
+  if (tree === null || worktreeRoot(tree) !== tree) return [];
+  return [`- it started in \`${briefPath(tree)}\` and moved from there later: look there for uncommitted work it left behind, because nothing here measures that folder`];
+}
+
 function releaseSubject(recordedWorktree, recordedCwd, keep) {
   const recorded = recordedWorktree || recordedCwd || null;
   const own = recordedCwd ? innermostManagedRoot(recordedCwd) : null;
@@ -6504,6 +6640,26 @@ function releaseSubject(recordedWorktree, recordedCwd, keep) {
   return { layout: 'gone', root: null, managed: false, recorded };
 }
 
+function startAnchorOf(r, { keep, core }, now, hoursLeft) {
+  const tree = startTreeOf(r);
+  const managed = tree ? keep.managedWorktree(tree) : null;
+  if (!managed) return null;
+  const folder = managed.worktreeRoot;
+  const key = keepKeyOf(core, r.sessionId);
+  const listing = keep.listAnchors(folder, now, keep.idleMsFromHours());
+  const held = key ? listing.live.find((entry) => entry.key === key) : null;
+  if (held) return { folder, hoursLeft: hoursLeft(held.record) };
+  return !key || !listing.ok || listing.rejected.some((entry) => entry.key === key) ? { folder, hoursLeft: null } : null;
+}
+
+function startAnchorLines(anchor) {
+  if (anchor === null) return [];
+  const folder = flatPath(anchor.folder);
+  return [anchor.hoursLeft === null
+    ? `Whether the old session still holds a keep anchor in the folder it started in, ${folder}, could not be read.`
+    : `The old session still holds a keep anchor in the folder it started in, ${folder}. This release does not end that one, and it goes on protecting that folder for about ${anchor.hoursLeft} h.`];
+}
+
 function keepOwners(core, opts, wanted) {
   const owners = new Map();
   const live = liveRegistry();
@@ -6511,7 +6667,7 @@ function keepOwners(core, opts, wanted) {
   for (const item of transcriptInventory(scope)) {
     const key = keepKeyOf(core, item.sessionId);
     if (!key || !wanted.has(key)) continue;
-    const row = indexRow(scope, item, ccdApp);
+    const row = sessionRow(scope, item, ccdApp);
     if (row) owners.set(key, { sessionId: row.sessionId, live: live.has(row.sessionId) });
   }
   for (const sid of live.keys()) {
@@ -6545,31 +6701,43 @@ function selfStore() {
   return listed ? listed.store : null;
 }
 
-function releaseArchiveLines(r, subject, v, state, others) {
+function archivedElsewhere(r, subject) {
+  const named = r.app && r.app.worktreePath ? trimDir(r.app.worktreePath) : null;
+  if (!named || !path.isAbsolute(named) || NETWORK_PATH.test(named) || !dirExists(named) || worktreeRoot(named) !== named) return null;
+  const own = subject.root || subject.recorded;
+  return own && insideOrSame(own, named) && insideOrSame(named, own) ? null : named;
+}
+
+function releaseArchiveLines(r, subject, v, state, others, elsewhere) {
   const tag = sessionTag(r.sessionId);
   const archived = r.app ? r.app.archived === true : null;
   const plural = (n, one, many) => (n === 1 ? one : many);
   const lines = [];
   const linked = subject.layout === 'linked';
+  const own = flatPath(subject.root || subject.recorded || '(unknown)');
+  const goesAlong = !elsewhere || insideOrSame(elsewhere, subject.root);
   const ignored = linked && Array.isArray(state.ignored) ? state.ignored : [];
-  if (linked && state.dirty > 0) {
+  if (elsewhere) {
+    lines.push(`${archived ? `The old session ${tag} is already archived, but do not remove it yet:` : `Do not archive or remove the old session ${tag} yet:`} Claude Desktop's own record of it names another worktree, ${flatPath(elsewhere)}, and an archive deletes that one${goesAlong ? ` together with ${own}, which lies inside it` : ''}. This release looked only into ${own}, so check the other one for uncommitted, unpushed, ignored and nested work first.`);
+    if (linked && state.dirty !== 0) lines.push(state.dirty === null ? `The status of ${own} could not be read, so run git status there.` : `${own} itself still holds ${state.dirty} uncommitted ${plural(state.dirty, 'change', 'changes')}, so carry over what you still need.`);
+  } else if (linked && state.dirty > 0) {
     lines.push(`${archived ? `The old session ${tag} is already archived.` : `The old session ${tag} can now be archived.`} Removing it would also delete the ${state.dirty} uncommitted ${plural(state.dirty, 'change', 'changes')} left in its worktree, so carry over what you still need first.`);
   } else if (linked && state.dirty === null) {
     lines.push(`${archived ? `The old session ${tag} is already archived.` : `The old session ${tag} can now be archived.`} Its worktree status could not be read, so run git status there before you remove the session.`);
   } else {
     lines.push(archived ? `The old session ${tag} is already archived and can now be removed.` : `The old session ${tag} can now be archived or removed.`);
   }
-  if (subject.layout === 'gone') lines.push(`Nothing is left at its recorded worktree ${flatPath(subject.recorded)}, so an archive has no worktree there to remove.`);
-  if (subject.layout === 'main-checkout') lines.push(`It ran in the main checkout ${flatPath(subject.root)} rather than in a worktree of its own, so an archive has no worktree to remove.`);
-  if (subject.layout === 'not-a-worktree') lines.push(`Its recorded directory ${flatPath(subject.root)} is not a git worktree, so an archive has no worktree to remove.`);
-  if (linked && archived) lines.push('Claude Desktop kept its worktree on disk when it was archived; removing the session lets the app clean that worktree up now.');
-  if (linked && state.unpushed > 0) lines.push(`Its branch has ${state.unpushed} ${plural(state.unpushed, 'commit', 'commits')} on no remote yet; push ${plural(state.unpushed, 'it', 'them')} first if you still need ${plural(state.unpushed, 'it', 'them')}.`);
+  if (subject.layout === 'gone' && !elsewhere) lines.push(`Nothing is left at its recorded worktree ${flatPath(subject.recorded)}, so an archive has no worktree there to remove.`);
+  if (subject.layout === 'main-checkout' && !elsewhere) lines.push(`It ran in the main checkout ${flatPath(subject.root)} rather than in a worktree of its own, so an archive has no worktree to remove.`);
+  if (subject.layout === 'not-a-worktree' && !elsewhere) lines.push(`Its recorded directory ${flatPath(subject.root)} is not a git worktree, so an archive has no worktree to remove.`);
+  if (linked && archived && !elsewhere) lines.push('Claude Desktop kept its worktree on disk when it was archived; removing the session lets the app clean that worktree up now.');
+  if (linked && state.unpushed > 0) lines.push(`${elsewhere ? `The branch of ${own}` : 'Its branch'} has ${state.unpushed} ${plural(state.unpushed, 'commit', 'commits')} on no remote yet; push ${plural(state.unpushed, 'it', 'them')} first if you still need ${plural(state.unpushed, 'it', 'them')}.`);
   if (ignored.length > 0) {
     const shown = ignored.slice(0, 8).map((p) => flatPath(p)).join(', ');
     const more = ignored.length > 8 ? ` and ${ignored.length - 8} more` : '';
-    lines.push(`Its worktree also holds ${ignored.length} ignored ${plural(ignored.length, 'path', 'paths')} that git status does not list and an archive deletes with it: ${shown}${more}. Copy what you still need first.`);
+    lines.push(`${elsewhere ? own : 'Its worktree'} also holds ${ignored.length} ignored ${plural(ignored.length, 'path', 'paths')} that git status does not list${goesAlong ? ' and an archive deletes with it' : ''}: ${shown}${more}. Copy what you still need first.`);
   }
-  for (const other of others) {
+  for (const other of goesAlong ? others : []) {
     lines.push(`Session ${sessionTag(other)} also worked in this worktree recently and is not running; once the old session is archived, resuming ${sessionTag(other)} finds its directory gone.`);
   }
   if (r.live && !archived) lines.push(`Its process is still registered — measured: ${flatPath(v.measuredReason)} Archiving stops it, so do not type in that window before you archive it.`);
@@ -6593,11 +6761,14 @@ function releaseArchiveLines(r, subject, v, state, others) {
   return lines;
 }
 
-function releasableHint(pad, alsoEnd, force) {
+function releasableHint(pad, alsoEnd, force, elsewhere) {
   const apply = force ? '--apply --force' : '--apply';
+  const then = elsewhere
+    ? `It then says not to archive or remove the old session yet, because Claude Desktop's own record of it names another worktree, ${flatPath(elsewhere)}, which an archive deletes and this release does not look into.`
+    : 'It then tells you that the old session can be archived or removed.';
   return alsoEnd.length > 0
-    ? `${pad}Hold the release until the work of each session whose keep anchor it would also end is carried over or the user leaves it behind, and only then run release again with ${apply}. It then tells you that the old session can be archived or removed.`
-    : `${pad}Run release again with ${apply}. It then tells you that the old session can be archived or removed.`;
+    ? `${pad}Hold the release until the work of each session whose keep anchor it would also end is carried over or the user leaves it behind, and only then run release again with ${apply}. ${then}`
+    : `${pad}Run release again with ${apply}. ${then}`;
 }
 
 function cmdRelease(opts) {
@@ -6634,6 +6805,7 @@ function cmdRelease(opts) {
     const hours = Number.isInteger(record.idleHours) ? record.idleHours : keep.DEFAULT_IDLE_HOURS;
     return Math.max(1, Math.ceil((record.lastSeenAt + hours * 3600000 - now) / 3600000));
   };
+  const startAnchor = startAnchorOf(r, mods, now, hoursLeft);
   if (subject.layout === 'linked') {
     const root = subject.root;
     const callers = [process.cwd(), process.env.ZENSU_PROJECT_ROOT, process.env.CLAUDE_PROJECT_DIR];
@@ -6731,7 +6903,8 @@ function cmdRelease(opts) {
     const app = ccdApp(sid);
     return !(app && app.archived === true);
   });
-  const archiveLines = releaseArchiveLines(r, subject, v, state, unarchivedOthers);
+  const elsewhere = archivedElsewhere(r, subject);
+  const archiveLines = releaseArchiveLines(r, subject, v, state, unarchivedOthers, elsewhere);
   const archiveText = archiveLines.map((line, i) => `${i === 0 ? 'ARCHIVE'.padEnd(11) : pad}${line}`);
   const endedNoun = (n) => `${n} keep ${n === 1 ? 'anchor' : 'anchors'}`;
   const blockedText = (endedCount) => [
@@ -6744,6 +6917,7 @@ function cmdRelease(opts) {
   const otherNotes = (verb, keys) => endedOthers
     .filter((a) => keys === null || keys.includes(a.key))
     .map((a) => `${pad}${verb} the keep anchor of session ${sessionTag(a.sessionId)}, which is not running`);
+  const startLines = startAnchorLines(startAnchor).map((line) => `${pad}${line}`);
   const needsWrite = subject.layout === 'linked' && subject.managed && (toEnd.length > 0 || markerBefore === keep.MARKER_STATES.OURS);
   let verdict;
   let lines;
@@ -6758,7 +6932,7 @@ function cmdRelease(opts) {
   } else if (!needsWrite) {
     verdict = 'ready';
     const why = subject.layout === 'linked' ? `no keep marker of this plugin holds ${where}` : 'there is no keep protection to lift';
-    lines = [head('READY'), `${pad}${why}`, ...archiveText];
+    lines = [head('READY'), `${pad}${why}`, ...startLines, ...archiveText];
   } else if (!opts.apply) {
     verdict = 'releasable';
     const alsoEnd = otherNotes('would also end', null);
@@ -6766,7 +6940,8 @@ function cmdRelease(opts) {
       `${head('RELEASABLE')}   ${where}`,
       `${pad}would end ${endedNoun(toEnd.length)} and remove the ${keep.KEEP_FILENAME} marker; nothing was changed`,
       ...alsoEnd,
-      releasableHint(pad, alsoEnd, opts.force),
+      ...startLines,
+      releasableHint(pad, alsoEnd, opts.force, elsewhere),
     ];
   } else {
     const result = keep.retireAnchors(subject.root, toEnd, now, idleMs);
@@ -6782,6 +6957,7 @@ function cmdRelease(opts) {
         `${head('RELEASED')}   ${where}`,
         `${pad}ended ${endedNoun(ended.length)}; the ${keep.KEEP_FILENAME} marker is gone`,
         ...otherNotes('also ended', ended),
+        ...startLines,
         ...archiveText,
       ];
     } else {
@@ -6813,6 +6989,7 @@ function cmdRelease(opts) {
       recordedWorktree: subject.recorded,
       worktree: subject.root,
       layout: subject.layout,
+      desktopWorktree: elsewhere,
       managed: subject.managed,
       archived: r.app ? r.app.archived === true : null,
       accountUuid: r.app && r.app.accountUuid ? r.app.accountUuid : null,
@@ -6824,6 +7001,7 @@ function cmdRelease(opts) {
     nested: nested ? { ok: nested.ok, reason: nested.reason || null, entries: nested.entries, repositories: nested.nested } : null,
     anchors,
     ended,
+    startAnchor,
     marker: { before: markerBefore, after: markerAfter },
     worktreeState: state,
     selfSkipped: SELF_SKIPPED_ID,

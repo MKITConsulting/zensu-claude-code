@@ -17,7 +17,7 @@ session may still be live. The prefix is `--no-optional-locks`,
 caller's own tree, because every call in the file is a read. A git call that bypasses `git()`
 loses all three, so add new calls through the helper. The companion has one sibling, `gitListing`, for a list
 that can outgrow the 1 MiB `execFileSync` keeps by default, the index `holdsSubmodules` reads and the changes in the
-other folder a session last worked in (`lastFolderOf`): it takes the same prefix, the same environment and the same
+other folders a session last worked in and started in (`measuredFolder`): it takes the same prefix, the same environment and the same
 8 s, and up to 256 MiB. `PV28` in the verdict suite holds every direct
 start of git in that copy to the prefix and the environment.
 

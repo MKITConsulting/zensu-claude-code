@@ -26,7 +26,7 @@ Cross-instance session tracking. Every Claude Code session process on this machi
 | `<config root>/zensu/session-lineage/v1/releases/*.json` | the release records: one per `release --apply` that ended `RELEASED` or `READY` beside a confirmed edge, with both session ids, the verdict, three counts and the time. The Zensu Session Hub reads them to show that a moved session was released. Machine-wide and append-only like the ledger, and removed with it by `lineage --forget <session>` |
 | the process ancestry | which `Claude.app` process owns a session — an account runs one, and the CLI session is its descendant. The independent second route to "which window", used when the desktop store is unreachable. |
 | the worktree itself | branch, ahead/behind, uncommitted files, commits, diffstat |
-| `<session folder>/.zensu/state/autopilot-run-*.json` | durable Autopilot run records that Zensu PLM (`zensu@zensu`) keeps in the session's own tree: the nonterminal runs it owns, with stage, next action, pull request and layout. Read bounded, regular files only, for the *Autopilot run* section of both briefs, the `AUTOPILOT` line of `show` and the `release` blocker |
+| `<session folder>/.zensu/state/autopilot-run-*.json` | durable Autopilot run records that Zensu PLM (`zensu@zensu`) keeps in the session's own tree and in the folder it started in: the nonterminal runs it owns, with stage, next action, pull request and layout. Read bounded, regular files only, for the *Autopilot run* section of both briefs, the `AUTOPILOT` line of `show` and the `release` blocker |
 
 ## The tool
 

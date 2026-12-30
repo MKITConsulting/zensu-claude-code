@@ -270,8 +270,20 @@ function stageText(run) {
   return `\`${run.stage}\`${blocked}${next}`;
 }
 
+const OWN_PLACE = Object.freeze({ holds: "The old session's tree", where: "the old session's tree", tree: 'that tree', root: 'that tree', short: 'its tree' });
+const START_PLACE = Object.freeze({ holds: 'The folder the old session started in', where: 'the folder the old session started in', tree: "the old session's own worktree", root: 'that folder', short: 'the folder it started in' });
+
+function byPlace(entries) {
+  return [[OWN_PLACE, entries.filter((entry) => !entry.inStartFolder)], [START_PLACE, entries.filter((entry) => entry.inStartFolder)]].filter(([, held]) => held.length);
+}
+
+function unreadPlaces(state) {
+  const start = state.truncatedInStartFolder || 0;
+  return [[OWN_PLACE, state.unreadable.filter((entry) => !entry.inStartFolder), state.truncated - start], [START_PLACE, state.unreadable.filter((entry) => entry.inStartFolder), start]].filter(([, held, cut]) => held.length + cut);
+}
+
 function cancelText(run, pathText) {
-  const moving = run.layout === 'nested-workspace'
+  const moving = run.layout === 'nested-workspace' || run.inStartFolder
     ? ''
     : ', and only before that worktree moves, because `/zensu:autopilot-release` no longer reaches the run once it has';
   return `\`/zensu:autopilot-release\` from a session whose project root is \`${pathText(run.folder)}\`, other than the old session${moving}`;
@@ -306,6 +318,9 @@ function carryText(run, pathText) {
   if (run.workOrder) {
     return `its record lives in the worktree \`${pathText(run.folder)}\`, and it is a work-order run, whose plan lives in the \`.zensu/plans\` of that worktree, so \`/zensu:autopilot-adopt\` does not carry it into another project. Do not move that worktree. Continue the run from a session whose project root is \`${pathText(run.folder)}\` by running \`/zensu:autopilot-adopt\` there; a session rooted anywhere else cannot take it over. To cancel it instead, run ${cancelText(run, pathText)}.`;
   }
+  if (run.inStartFolder) {
+    return `its record lives in \`${pathText(run.folder)}\`, the folder the old session started in and moved away from later, so it does not come along with the old session's own worktree. Do not move that folder: another session can work there by now. Continue the run from a session whose project root is \`${pathText(run.folder)}\` by running \`/zensu:autopilot-adopt\` there. Until then the run stays with the old session, and \`release\` refuses while it does: say so in the plan confirmation. To cancel it instead, run ${cancelText(run, pathText)}.`;
+  }
   return `its record lives in the worktree \`${pathText(run.folder)}\` and moves with that tree. To continue the run here, take the move route of the worktree advice: move that worktree into this session's project root with \`git worktree move\`, then run \`/zensu:autopilot-adopt\` with the moved worktree as its working directory. Its report says the run moves into this project; once the user agrees, the run continues under this session from its stage. After the move the old session no longer reaches the run, so while its last turn lies inside the owner-activity window of that skill, one hour by default, the report refuses and names the window, and the adoption waits until it has passed. The create route leaves the run with the old session: say so in the plan confirmation, and expect \`release\` to refuse to free that worktree while the run is still in it. To cancel the run instead, run ${cancelText(run, pathText)}.`;
 }
 
@@ -315,7 +330,8 @@ export function autopilotRunLines(state, options = {}) {
   if (state.measured && !state.runs.length && !state.claims.length && !state.unreadable.length && !state.truncated && !state.foreign.length) return [];
   const L = ['## Autopilot run'];
   if (!state.measured) {
-    L.push(`_Not attributed: ${state.reason}. The old session's tree holds Autopilot run records, so ask the user whether one of them belongs to the old session before that tree is moved or released._`);
+    const place = state.unattributedInStartFolder ? START_PLACE : OWN_PLACE;
+    L.push(`_Not attributed: ${state.reason}. ${place.holds} holds Autopilot run records, so ask the user whether one of them belongs to the old session before ${place.tree} is moved or released._`);
     return L;
   }
   const n = state.runs.length;
@@ -331,57 +347,64 @@ export function autopilotRunLines(state, options = {}) {
     L.push(`- record: \`${pathText(run.record)}\``);
     L.push(`- route: ${routeText(run, pathText)}`);
   }
-  const claims = state.claims.length;
-  if (claims) {
+  for (const [place, held] of byPlace(state.claims)) {
+    const claims = held.length;
     L.push('');
-    L.push(`**${claims === 1 ? 'A move of a durable Autopilot run was' : `Moves of ${claims} durable Autopilot runs were`} interrupted in the old session's tree**, so ${claims === 1 ? 'its relocation claim may be the only copy of that run' : 'each relocation claim may be the only copy of its run'}. Name ${claims === 1 ? 'it' : 'them'} in the plan confirmation, finish the move ${when}, and move or release that tree only after it has finished.`);
-    for (const run of state.claims) {
+    L.push(`**${claims === 1 ? 'A move of a durable Autopilot run was' : `Moves of ${claims} durable Autopilot runs were`} interrupted in ${place.where}**, so ${claims === 1 ? 'its relocation claim may be the only copy of that run' : 'each relocation claim may be the only copy of its run'}. Name ${claims === 1 ? 'it' : 'them'} in the plan confirmation, finish the move ${when}, and move or release ${place.tree} only after it has finished.`);
+    for (const run of held) {
       L.push(`- \`${run.runId}\` at ${stageText(run)}: the claim \`${pathText(run.record)}\` waits for \`/zensu:autopilot-adopt\` from a session whose project root contains \`${pathText(run.folder)}\`, standing inside \`${pathText(run.folder)}\``);
     }
   }
-  const unread = state.unreadable.length + state.truncated;
-  if (unread) {
+  for (const [place, held, cut] of unreadPlaces(state)) {
+    const unread = held.length + cut;
     L.push('');
-    L.push(`**${unread === 1 ? 'One Autopilot run record' : `${unread} Autopilot run records`} in the old session's tree could not be read**, so a run it still owns may be among them. Name ${unread === 1 ? 'it' : 'them'} in the plan confirmation, and move or release that tree only after the user has looked at ${unread === 1 ? 'it' : 'them'}.`);
-    for (const entry of state.unreadable) L.push(`- \`${pathText(entry.file)}\` is **unreadable**: ${entry.reason}`);
-    if (state.truncated) L.push(`- ${state.truncated} further run record(s) were not read, past the read budget of ${RUN_READ_BUDGET_BYTES / RUN_RECORD_MAX_BYTES} MiB of run records; once the records of finished runs that are no longer needed are removed from that state directory, the rest are read`);
+    L.push(`**${unread === 1 ? 'One Autopilot run record' : `${unread} Autopilot run records`} in ${place.where} could not be read**, so a run it still owns may be among them. Name ${unread === 1 ? 'it' : 'them'} in the plan confirmation, and move or release ${place.tree} only after the user has looked at ${unread === 1 ? 'it' : 'them'}.`);
+    for (const entry of held) L.push(`- \`${pathText(entry.file)}\` is **unreadable**: ${entry.reason}`);
+    if (cut) L.push(`- ${cut} further run record(s) were not read, past the read budget of ${RUN_READ_BUDGET_BYTES / RUN_RECORD_MAX_BYTES} MiB of run records; once the records of finished runs that are no longer needed are removed from that state directory, the rest are read`);
   }
-  const foreign = state.foreign.length;
-  if (foreign) {
+  for (const [place, held] of byPlace(state.foreign)) {
+    const foreign = held.length;
+    const drives = place === START_PLACE ? `${foreign === 1 ? 'drives' : 'drive'} the old session's own worktree and ` : '';
     L.push('');
-    L.push(`**${foreign === 1 ? 'One further unfinished Autopilot run' : `${foreign} further unfinished Autopilot runs`} in the old session's tree ${foreign === 1 ? 'names' : 'name'} another session than the old one as ${foreign === 1 ? 'its' : 'their'} owner**, for example an earlier id of the old session after a fork or a resume. This takeover does not carry ${foreign === 1 ? 'it' : 'them'}, and \`release\` refuses to free that tree while ${foreign === 1 ? 'it is' : 'they are'} there and names ${foreign === 1 ? 'it' : 'each'}. Say so in the plan confirmation, and move or release that tree only after the user has said which session drives ${foreign === 1 ? 'it' : 'them'}.${state.foreign.some((run) => run.pr) ? ` ${foreign === 1 ? 'Its pull request is recorded, so it ends' : 'A run among them whose pull request is recorded ends'} without a question through \`/zensu:autopilot-settle\` with that tree as its argument, once the forge reports that pull request merged.` : ''}`);
+    L.push(`**${foreign === 1 ? 'One further unfinished Autopilot run' : `${foreign} further unfinished Autopilot runs`} in ${place.where} ${drives}${foreign === 1 ? 'names' : 'name'} another session than the old one as ${foreign === 1 ? 'its' : 'their'} owner**, for example an earlier id of the old session after a fork or a resume. This takeover does not carry ${foreign === 1 ? 'it' : 'them'}, and \`release\` refuses to free ${place.tree} while ${foreign === 1 ? 'it is' : 'they are'} there and names ${foreign === 1 ? 'it' : 'each'}. Say so in the plan confirmation, and move or release ${place.tree} only after the user has said which session drives ${foreign === 1 ? 'it' : 'them'}.${held.some((run) => run.pr) ? ` ${foreign === 1 ? 'Its pull request is recorded, so it ends' : 'A run among them whose pull request is recorded ends'} without a question through \`/zensu:autopilot-settle\` with ${place.root} as its argument, once the forge reports that pull request merged.` : ''}`);
   }
   return L;
 }
 
 export function autopilotShowLine(state) {
   if (!state.measured) return `AUTOPILOT not attributed: ${state.reason}; run takeover or handoff before moving or releasing its tree`;
-  const runs = state.runs.map((run) => `${run.runId} at ${run.stage}${run.pr ? ` (PR #${run.pr.number})` : ''}`);
+  const runs = state.runs.map((run) => `${run.runId} at ${run.stage}${run.pr ? ` (PR #${run.pr.number})` : ''}${run.inStartFolder ? `, recorded in ${START_PLACE.short}` : ''}`);
   const unread = state.unreadable.length + state.truncated;
-  const foreign = state.foreign.length;
-  const claims = state.claims.map((run) => `${run.runId} at ${run.stage}`);
-  if (!runs.length && !unread && !foreign && !claims.length) return null;
+  if (!runs.length && !unread && !state.foreign.length && !state.claims.length) return null;
   const parts = [];
   if (runs.length === 1) parts.push(`the session shown owns the durable Autopilot run ${runs[0]}`);
   else if (runs.length) parts.push(`the session shown owns ${runs.length} durable Autopilot runs: ${runs.join(', ')}`);
-  if (claims.length) parts.push(`an interrupted move left the relocation claim of ${claims.length === 1 ? `the Autopilot run ${claims[0]}` : `${claims.length} Autopilot runs: ${claims.join(', ')}`} in its tree as what may be the only copy, which release refuses to leave behind`);
-  if (unread) parts.push(`${unread} Autopilot run record(s) in its tree could not be read`);
-  if (foreign) parts.push(`${foreign} unfinished Autopilot run(s) of another session sit in its tree, which release refuses to leave behind`);
-  const carried = runs.length + claims.length;
+  for (const [place, held] of byPlace(state.claims)) {
+    const claims = held.map((run) => `${run.runId} at ${run.stage}`);
+    parts.push(`an interrupted move left the relocation claim of ${claims.length === 1 ? `the Autopilot run ${claims[0]}` : `${claims.length} Autopilot runs: ${claims.join(', ')}`} in ${place.short} as what may be the only copy, which release refuses to leave behind`);
+  }
+  for (const [place, held, cut] of unreadPlaces(state)) parts.push(`${held.length + cut} Autopilot run record(s) in ${place.short} could not be read`);
+  for (const [place, held] of byPlace(state.foreign)) parts.push(`${held.length} unfinished Autopilot run(s) of another session sit in ${place.short}${place === START_PLACE ? ' and drive its worktree' : ''}, which release refuses to leave behind`);
+  const carried = runs.length + state.claims.length;
   const route = carried || unread ? `; takeover or handoff names the route that carries ${carried === 1 && !unread ? 'it' : 'each'} over` : '';
   return `AUTOPILOT ${parts.join('; ')}${route}`;
+}
+
+function placed(inStartFolder) {
+  return inStartFolder ? { inStartFolder: true } : {};
 }
 
 export function autopilotReleaseBlockers(state, pathText = (value) => String(value)) {
   const blockers = [];
   if (!state.measured) {
-    blockers.push({ code: 'autopilot-unattributed', text: `The old session's tree holds Autopilot run records that could not be attributed (${state.reason}), so release cannot rule out a run it still owns.` });
+    const place = state.unattributedInStartFolder ? START_PLACE : OWN_PLACE;
+    blockers.push({ code: 'autopilot-unattributed', ...placed(state.unattributedInStartFolder), text: `${place.holds} holds Autopilot run records that could not be attributed (${state.reason}), so release cannot rule out a run it still owns.` });
     return blockers;
   }
   for (const run of state.runs) {
     let where;
     let route;
-    const moving = run.layout === 'nested-workspace' ? '' : ', before that worktree moves';
+    const moving = run.layout === 'nested-workspace' || run.inStartFolder ? '' : ', before that worktree moves';
     const cancel = `cancel it with /zensu:autopilot-release from a session whose project root is ${pathText(run.folder)}, other than the old session${moving}`;
     if (run.layout === 'nested-workspace') {
       where = `Its record lives in the project root ${pathText(run.folder)}, and the run stays tied to the old session until it is adopted or cancelled.`;
@@ -392,32 +415,41 @@ export function autopilotReleaseBlockers(state, pathText = (value) => String(val
     } else if (run.workOrder) {
       where = `Its record lives in the worktree ${pathText(run.folder)}, so freeing that worktree would let Claude Desktop delete the run with it.`;
       route = `It is a work-order run, so moving that worktree does not carry it over: continue it with /zensu:autopilot-adopt from a session whose project root is ${pathText(run.folder)}, or ${cancel}, then run release again.`;
+    } else if (run.inStartFolder) {
+      route = `Do not move that folder: continue the run with /zensu:autopilot-adopt from a session whose project root is ${pathText(run.folder)}, or ${cancel}, then run release again.`;
     } else {
       where = `Its record lives in the worktree ${pathText(run.folder)}, so freeing that worktree would let Claude Desktop delete the run with it.`;
       route = `Carry it over first: move that worktree into your project root and run /zensu:autopilot-adopt from inside it, or ${cancel}, then run release again.`;
     }
+    if (run.inStartFolder) where = `Its record lives in ${pathText(run.folder)}, the folder the old session started in and moved away from later, and the run stays tied to the old session until it is adopted or cancelled.`;
     if (run.innerChain) route = `Its inner build chain is still running, so adoption refuses it: let the old session finish that chain, or ${cancel}, then run release again.`;
     if (run.pr) route = `${settleBlockerText(run, pathText)}${route}`;
-    blockers.push({ code: 'autopilot-run', text: `The old session still owns the durable Autopilot run ${run.runId} at stage ${run.stage}. ${where} ${route}` });
+    blockers.push({ code: 'autopilot-run', ...placed(run.inStartFolder), text: `The old session still owns the durable Autopilot run ${run.runId} at stage ${run.stage}. ${where} ${route}` });
   }
   for (const run of state.claims) {
-    blockers.push({ code: 'autopilot-claim', text: `The old session's tree holds the relocation claim of the durable Autopilot run ${run.runId} at stage ${run.stage}, which an interrupted move left there as what may be the only copy of that run, so freeing that tree could let Claude Desktop delete the run with it. Finish the move with /zensu:autopilot-adopt from a session whose project root contains ${pathText(run.folder)}, standing inside ${pathText(run.folder)}, then run release again.` });
+    const place = run.inStartFolder ? START_PLACE : OWN_PLACE;
+    const loss = run.inStartFolder ? '' : ', so freeing that tree could let Claude Desktop delete the run with it';
+    blockers.push({ code: 'autopilot-claim', ...placed(run.inStartFolder), text: `${place.holds} holds the relocation claim of the durable Autopilot run ${run.runId} at stage ${run.stage}, which an interrupted move left there as what may be the only copy of that run${loss}. Finish the move with /zensu:autopilot-adopt from a session whose project root contains ${pathText(run.folder)}, standing inside ${pathText(run.folder)}, then run release again.` });
   }
-  const unread = state.unreadable.length + state.truncated;
-  if (unread) {
-    const first = state.unreadable[0];
+  for (const [place, held, cut] of unreadPlaces(state)) {
+    const unread = held.length + cut;
+    const first = held[0];
     const named = first ? ` (${pathText(first.file)}: ${first.reason})` : '';
-    const budget = state.truncated
-      ? ` ${state.truncated} of them lie past the read budget of ${RUN_READ_BUDGET_BYTES / RUN_RECORD_MAX_BYTES} MiB of run records; once the records of finished runs that are no longer needed are removed from that state directory, release reads the rest.`
+    const budget = cut
+      ? ` ${cut} of them lie past the read budget of ${RUN_READ_BUDGET_BYTES / RUN_RECORD_MAX_BYTES} MiB of run records; once the records of finished runs that are no longer needed are removed from that state directory, release reads the rest.`
       : '';
-    blockers.push({ code: 'autopilot-unreadable', text: `${unread} Autopilot run record(s) in the old session's tree could not be read${named}, so release cannot rule out a run it still owns.${budget} Look at ${unread === 1 ? 'it' : 'them'}, then run release again.` });
+    blockers.push({ code: 'autopilot-unreadable', ...placed(place === START_PLACE), text: `${unread} Autopilot run record(s) in ${place.where} could not be read${named}, so release cannot rule out a run it still owns.${budget} Look at ${unread === 1 ? 'it' : 'them'}, then run release again.` });
   }
   for (const run of state.foreign) {
     const carry = run.innerChain
       ? `Its inner build chain is still running, so adoption refuses it: let the session that drives that chain finish it, or cancel the run with /zensu:autopilot-release from a session whose project root is ${pathText(run.folder)}, then run release again.`
       : `Ask the user which session drives it, then continue it with /zensu:autopilot-adopt from a session whose project root is ${pathText(run.folder)}, or cancel it with /zensu:autopilot-release from such a session, then run release again.`;
     const route = run.pr ? `${settleBlockerText(run, pathText)}${carry}` : carry;
-    blockers.push({ code: 'autopilot-foreign-run', text: `The old session's tree holds the durable Autopilot run ${run.runId} at stage ${run.stage}, whose record names another session than the old one as its owner, so freeing that tree would let Claude Desktop delete the run with it. ${route}` });
+    const place = run.inStartFolder ? START_PLACE : OWN_PLACE;
+    const loss = run.inStartFolder
+      ? ' and which drives the old session\'s own worktree, so freeing that worktree would take its tree from under the run'
+      : ', so freeing that tree would let Claude Desktop delete the run with it';
+    blockers.push({ code: 'autopilot-foreign-run', ...placed(run.inStartFolder), text: `${place.holds} holds the durable Autopilot run ${run.runId} at stage ${run.stage}, whose record names another session than the old one as its owner${loss}. ${route}` });
   }
   return blockers;
 }

@@ -3742,11 +3742,11 @@ else
 fi
 
 # W17 — `buildIndex`'s live-registry cwd fallback must survive its own row literal.
-# The row computes `const cwd = s.cwd || (live.get(sessionId) || {}).cwd || null;`
-# and then places `cwd` BEFORE `...s`. `summarize()` always emits a `cwd` key, so
-# for exactly the rows the fallback exists to serve — a live session whose
-# transcript carries no `"cwd":"…"` match — the registry value is written and then
-# immediately overwritten with null.
+# The row takes its `cwd` from `ownFolder`, which falls back to the registry entry of a
+# live session, and the defect was a literal that placed `cwd` BEFORE `...s`.
+# `summarize()` always emits a `cwd` key, so for exactly the rows the fallback exists
+# to serve — a live session whose transcript carries no `"cwd":"…"` match — the
+# registry value is written and then immediately overwritten with null.
 #
 # `r.wt` is unaffected (computed before the literal, and `summarize` has no `wt`
 # key), which is why nothing noticed: only the carriers that read `r.cwd` break.
@@ -6841,17 +6841,36 @@ else
 fi
 
 TWIN2_SID=7b2b0001-0000-0000-0000-0000000000d3
+RIVAL_SID=7b2b0002-0000-0000-0000-0000000000d4
 TWIN2_OLD="$FAKE/work/twin2-old"
 TWIN2_NEW="$FAKE/work/twin2-new"
+RIVAL_CWD="$FAKE/work/rival-title"
 fix "$TWIN2_SID" "$DEAD_PID" 240 end_turn none "$TWIN2_OLD" "Twin exact probe"
-fix "$TWIN2_SID" "$DEAD_PID" 45 end_turn none "$TWIN2_NEW" "Twin exact probe renamed"
-SEL21_OUT="$(selrun "" show "twin exact probe" --all --no-git --json 2>/dev/null)"
-SEL21_RC=$?
-SEL21_CWD="$(printf '%s' "$SEL21_OUT" | json_get cwd)"
-if [ "$SEL21_RC" = "0" ] && [ "$SEL21_CWD" = "$TWIN2_NEW" ]; then
-  check "SEL21 an exact title in one transcript ranks the whole session, so its newer, retitled transcript still wins the collapse" PASS
+fix "$TWIN2_SID" "$DEAD_PID" 45 end_turn none "$TWIN2_NEW" "Named anew since the move"
+fix "$RIVAL_SID" "$DEAD_PID" 50 end_turn none "$RIVAL_CWD" "Twin exact probe, second part"
+sel21_cwd() { local TRAIL_MJS="$1"; selrun "" show "$2" --all --no-git --json 2>/dev/null | json_get cwd; }
+SEL21_GOT="$(sel21_cwd "$TRAIL_MJS" "twin exact probe")|$(sel21_cwd "$TRAIL_MJS" "named anew since the move")"
+if [ "$SEL21_GOT" = "$RIVAL_CWD|$TWIN2_NEW" ]; then
+  check "SEL21 the title in the transcript a session left behind neither selects nor ranks it, and its present title does" PASS
 else
-  check "SEL21 per-session exact-title rank (rc=$SEL21_RC cwd='$SEL21_CWD', want $TWIN2_NEW)" FAIL
+  check "SEL21 title of a transcript left behind (got '$SEL21_GOT', want $RIVAL_CWD|$TWIN2_NEW)" FAIL
+fi
+SEL21_MUT="$(mutant_path sel-left-behind)"
+if node -e '
+const fs = require("node:fs");
+const [from, to] = [".filter(Boolean).sort(newestFirst)[0] || null;", ".filter(Boolean).sort(newestFirst).pop() || null;"];
+const text = fs.readFileSync(process.argv[1], "utf8");
+if (text.split(from).length !== 2) process.exit(1);
+fs.writeFileSync(process.argv[2], text.replace(from, () => to));
+' "$TRAIL_MJS" "$SEL21_MUT"; then
+  SEL21_GOT="$(sel21_cwd "$SEL21_MUT" "twin exact probe")"
+  if [ "$SEL21_GOT" = "$TWIN2_OLD" ]; then
+    check "SEL21-control a copy that reads the older transcript of a session selects it by a title it no longer has" PASS
+  else
+    check "SEL21-control a copy that reads the older transcript of a session: got '$SEL21_GOT', want $TWIN2_OLD" FAIL
+  fi
+else
+  check "SEL21-control the copy that reads the older transcript could not be built" FAIL
 fi
 
 V21R_SID=3e7a000a-0000-0000-0000-0000000000ba
@@ -10135,7 +10154,7 @@ PV_GOT="$(pv_same_folder "$TRAIL_MJS")"
 [ "$PV_GOT" = "1/0/0" ] && grep -qF 'The path below is the folder of the session you are taking over, and the place to' "$PV_DIR/outside-brief.md" \
   && check "PV20 the brief of a session whose folder is in no git repository says to continue in that folder and names no command that creates or moves a worktree, in its text and in its --json payload" PASS \
   || check "PV20 brief for a folder in no repository: $PV_GOT" FAIL
-pv_mutant pv-brief-worktree trail.mjs '[["  const sameFolder = sameFolderCause(r, g);\n  const last = lastFolderOf(r);\n  const branch = sessionBranch(r, g, sameFolder, last);\n  const wtAdvice", "  const sameFolder = null;\n  const last = lastFolderOf(r);\n  const branch = sessionBranch(r, g, sameFolder, last);\n  const wtAdvice"]]'
+pv_mutant pv-brief-worktree trail.mjs '[["  const sameFolder = sameFolderCause(r, g);\n  const last = lastFolderOf(r);\n  const start = startFolderOf(r, last);\n  const branch = sessionBranch(r, g, sameFolder, last);\n  const wtAdvice", "  const sameFolder = null;\n  const last = lastFolderOf(r);\n  const start = startFolderOf(r, last);\n  const branch = sessionBranch(r, g, sameFolder, last);\n  const wtAdvice"]]'
 if [ -n "$PV_MUT" ]; then
   case "$(pv_same_folder "$PV_MUT")" in
     (0/[1-9]*/[1-9]*) check "PV20-control a copy that does not measure that state orders a worktree and fails that check" PASS ;;
@@ -10378,6 +10397,18 @@ if [ -n "$PV_MUT" ]; then
     || check "PV35-control a copy that looks in the gone start folder reports $PV_GOT" FAIL
 fi
 rm -f "$PV_DEEP_ROOT/.zensu/state/autopilot-run-run_pvbroken.json"
+pv_started() { pv_run "$1" "$PV_SELF" show "$PV_DEEP" --all 2>/dev/null | awk '/^WORKTREE /{ tree = $NF } /^STARTED /{ started = " started" } END { print tree started }'; }
+PV_GOT="$(pv_started "$TRAIL_MJS")"
+[ "$PV_GOT" = MISSING ] \
+  && check "PV35b show names no start folder for a session that never moved, although its own folder is gone and the worktree around that folder still stands" PASS \
+  || check "PV35b start folder of a session that never moved: $PV_GOT" FAIL
+pv_mutant pv-start-of-a-gone-folder trail.mjs '[["!r.cwdStart || r.cwdStart === r.cwd || ", "!r.cwdStart || "]]'
+if [ -n "$PV_MUT" ]; then
+  PV_GOT="$(pv_started "$PV_MUT")"
+  [ "$PV_GOT" = 'MISSING started' ] \
+    && check "PV35b-control a copy that does not ask whether the session moved names the worktree around its own folder as the start and fails that check" PASS \
+    || check "PV35b-control a copy that does not ask whether the session moved reports $PV_GOT" FAIL
+fi
 
 case "$(uname -s 2>/dev/null)" in
   MINGW*|MSYS*|CYGWIN*) skip "PV27 PV30 a git wrapper on PATH does not exist on this host" ;;
@@ -11521,6 +11552,746 @@ else
   [ "$(wr_json "$FK_OUT" 'o.wt + ":" + o.cwd')" = "$FK_BIG_WT:$FK_BIG_WT" ] || FK_BAD="$FK_BAD wt-cwd=$(wr_json "$FK_OUT" 'o.wt + ":" + o.cwd')"
   [ "$(wr_json "$FK_OUT" 'o.cwdLast + ":" + o.branch')" = "$FK_BIG_WT/.claude/worktrees/nested:claude/nested" ] || FK_BAD="$FK_BAD last=$(wr_json "$FK_OUT" 'o.cwdLast + ":" + o.branch')"
   [ -z "$FK_BAD" ] && check "FK9 a fork past the full-read limit, whose first own record lies in the unread middle and spans more than one read chunk, resolves to that record's worktree, not to the nested worktree its tail shows or to its parent's" PASS || check "FK9 large fork:$FK_BAD" FAIL
+fi
+
+MV_HOME="$(cd "$FAKE" && pwd -P)/moved-home"
+MV_OUT="$FAKE/moved-out"
+MV_REPO="$MV_HOME/repo"
+MV_WTS="$MV_REPO/.claude/worktrees"
+MV_START="$MV_WTS/start-wt"
+MV_OWN="$MV_WTS/own-wt"
+MV_VISITED="$MV_WTS/visited-wt"
+MV_BROKEN="$MV_WTS/broken-wt"
+MV_TAKER_WT="$MV_WTS/taker-wt"
+MV_SELF=a0000000-0000-4000-8000-0000000000a0
+MV_MOVED=a1000000-0000-4000-8000-0000000000a1
+MV_VISITOR=a2000000-0000-4000-8000-0000000000a2
+MV_BESIDE=a3000000-0000-4000-8000-0000000000a3
+MV_STAYED=a4000000-0000-4000-8000-0000000000a4
+MV_MAIN=a5000000-0000-4000-8000-0000000000a5
+MV_CLEAN=a6000000-0000-4000-8000-0000000000a6
+MV_GONE=a7000000-0000-4000-8000-0000000000a7
+MV_OUTSIDE=a8000000-0000-4000-8000-0000000000a8
+MV_UNREAD=a9000000-0000-4000-8000-0000000000a9
+MV_RETURNED=aa000000-0000-4000-8000-0000000000aa
+MV_REMAINS=ac000000-0000-4000-8000-0000000000ac
+MV_ABOVE=ad000000-0000-4000-8000-0000000000ad
+MV_BACK=ae000000-0000-4000-8000-0000000000ae
+MV_BELOW=af000000-0000-4000-8000-0000000000af
+MV_DESKTOP=b0000000-0000-4000-8000-0000000000b0
+MV_BROUGHT=bh000000-0000-4000-8000-0000000000bh
+MV_NETWORK=bi000000-0000-4000-8000-0000000000bi
+MV_INNER=bj000000-0000-4000-8000-0000000000bj
+MV_ARCHIVED=bk000000-0000-4000-8000-0000000000bk
+MV_PLATFORM="$(node -p process.platform 2>/dev/null)"
+mkdir -p "$MV_HOME" "$MV_OUT"
+cat > "$MV_HOME/mkmoved.mjs" <<'MKMOVED'
+import fs from 'node:fs';
+import path from 'node:path';
+const [home, repo, livePid] = process.argv.slice(2);
+const cfg = path.join(home, '.claude');
+const store = path.join(home, 'store', 'aa000000-1111-2222-3333-444444444444', 'ws-0001');
+const now = Date.now();
+const iso = (min) => new Date(now - min * 60000).toISOString();
+const wt = (name) => path.join(repo, '.claude', 'worktrees', name);
+const plain = (...names) => { const dir = path.join(home, 'plain', ...names); fs.mkdirSync(dir, { recursive: true }); return dir; };
+const id = (tag) => `${tag}000000-0000-4000-8000-0000000000${tag}`;
+const turn = (sessionId, cwd, min, words = 'work') => {
+  const base = { isSidechain: false, cwd, sessionId, gitBranch: `claude/${path.basename(cwd)}` };
+  return [
+    { type: 'user', ...base, message: { role: 'user', content: words }, timestamp: iso(min) },
+    { type: 'assistant', ...base, message: { role: 'assistant', content: [{ type: 'text', text: 'done' }], stop_reason: 'end_turn' }, timestamp: iso(min - 1) },
+  ];
+};
+const nameOf = (folder) => { const name = folder.replace(/[^A-Za-z0-9]/g, '-'); return name.length > 200 ? `${name.slice(0, 200)}-k3x9ab` : name; };
+const write = (folder, tag, records, min) => {
+  const dir = path.join(cfg, 'projects', nameOf(folder));
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `${id(tag)}.jsonl`);
+  fs.writeFileSync(file, records.map((record) => (typeof record === 'string' ? record : JSON.stringify(record))).join('\n') + '\n');
+  const at = new Date(now - min * 60000);
+  fs.utimesSync(file, at, at);
+  return file;
+};
+const stays = (tag, list) => list.flatMap(([cwd, min], index) => turn(id(tag), cwd, min, `mv ${tag} ${index}`));
+const session = (tag, folder, list) => write(folder, tag, stays(tag, list), list[list.length - 1][1] - 1);
+fs.mkdirSync(path.join(cfg, 'sessions'), { recursive: true });
+fs.mkdirSync(store, { recursive: true });
+const register = (tag, cwd) => fs.writeFileSync(path.join(cfg, 'sessions', `${id(tag)}.json`), JSON.stringify({ sessionId: id(tag), cwd, pid: Number(livePid), startedAt: now - 3600000, entrypoint: 'claude-desktop', kind: 'interactive' }));
+const desktop = (tag, extra) => fs.writeFileSync(path.join(store, `local_${id(tag)}.json`), JSON.stringify({ sessionId: `local_${id(tag)}`, cliSessionId: id(tag), isArchived: false, title: `desktop ${tag}`, ...extra }));
+const own = wt('own-wt');
+session('a1', own, [[wt('start-wt'), 300], [own, 200]]);
+session('a2', wt('visited-wt'), [[wt('visited-wt'), 300], [wt('other-wt'), 190]]);
+session('a3', own, [[own, 180]]);
+session('a4', wt('start-wt'), [[wt('start-wt'), 170]]);
+session('a5', repo, [[repo, 160]]);
+session('a6', own, [[wt('clean-wt'), 290], [own, 150]]);
+session('a7', own, [[wt('gone-wt'), 290], [own, 140]]);
+session('a8', own, [[plain('outside'), 290], [own, 130]]);
+session('a9', own, [[wt('broken-wt'), 290], [own, 120]]);
+session('aa', own, [[wt('start-wt'), 310], [own, 210], [wt('start-wt'), 110]]);
+fs.mkdirSync(path.join(wt('removed-wt'), '.zensu'), { recursive: true });
+fs.writeFileSync(path.join(wt('removed-wt'), '.zensu', 'left.txt'), 'left');
+session('ac', wt('other-wt'), [[wt('removed-wt'), 290], [wt('other-wt'), 105]]);
+session('ad', wt('visited-wt'), [[repo, 290], [wt('visited-wt'), 104]]);
+session('ae', repo, [[wt('start-wt'), 290], [repo, 103]]);
+fs.mkdirSync(path.join(wt('visited-wt'), 'sub'), { recursive: true });
+session('af', wt('visited-wt'), [[path.join(wt('visited-wt'), 'sub'), 290], [wt('visited-wt'), 102]]);
+session('b0', wt('visited-wt'), [[wt('visited-wt'), 101]]);
+desktop('b0', { cwd: wt('visited-wt'), worktreePath: wt('clean-wt') });
+desktop('a2', { cwd: wt('visited-wt'), worktreePath: wt('visited-wt') });
+desktop('af', { cwd: wt('visited-wt'), worktreePath: wt('removed-wt') });
+const inner = path.join(wt('clean-wt'), '.claude', 'worktrees', 'inner-wt');
+session('bj', inner, [[inner, 108]]);
+desktop('bj', { cwd: inner, worktreePath: wt('clean-wt') });
+session('bk', wt('visited-wt'), [[wt('visited-wt'), 109]]);
+desktop('bk', { cwd: wt('visited-wt'), worktreePath: wt('clean-wt'), isArchived: true });
+const start = plain('start');
+const wrong = plain('wrong');
+session('b1', plain('reg'), [[start, 100]]);
+register('b1', plain('reg'));
+session('b2', plain('desk'), [[start, 100]]);
+desktop('b2', { cwd: plain('desk') });
+session('b3', plain('path'), [[start, 100]]);
+desktop('b3', { cwd: wrong, worktreePath: plain('path') });
+session('b4', path.join(home, 'plain', 'nowhere'), [[start, 100]]);
+register('b4', wrong);
+desktop('b4', { cwd: wrong, worktreePath: wrong });
+const middle = plain('middle');
+const long = (cwd, size) => JSON.stringify({ ...turn(id('b5'), cwd, 240)[0], message: { role: 'user', content: 'x'.repeat(size) } });
+const filler = (cwd, total) => {
+  const lines = [];
+  const base = long(cwd, 0).length + 1;
+  for (let left = total; left > 0;) {
+    const size = (left < 200000 ? left : 100000) - base;
+    lines.push(long(cwd, size));
+    left -= size + base;
+  }
+  return lines;
+};
+const found = JSON.stringify(turn(id('b5'), middle, 250)[1]);
+const cut = found.indexOf('"cwd":"') + '"cwd":"'.length + Math.floor(middle.length / 2);
+const mib = 1024 * 1024;
+const big = write(middle, 'b5', [...turn(id('b5'), start, 500), ...filler(start, 6 * mib), found, ...filler(wrong, cut + 3 * mib - found.length - 1)], 239);
+const text = fs.readFileSync(big, 'latin1');
+const at = text.indexOf(found);
+const premise = text.length > 8 * mib && at > 256 * 1024 && (text.length - at - cut) % mib === 0;
+if (process.platform !== 'win32') {
+  const deep = plain('n'.repeat(120), 'long');
+  session('b6', deep, [[start, 100], [deep, 90]]);
+  session('bi', own, [['//host/share/start', 270], [own, 107]]);
+}
+const left = plain('left');
+session('b7', left, [[left, 100]]);
+session('b7', plain('twin'), [[left, 100], [plain('twin'), 80]]);
+const tie = (tag, from, to) => {
+  write(from, tag, stays(tag, [[from, 100]]), 99);
+  write(to, tag, [...stays(tag, [[from, 100]]), { type: 'system', subtype: 'informational', isSidechain: false, cwd: to, sessionId: id(tag), gitBranch: 'claude/tie', content: 'x', timestamp: iso(60) }], 60);
+};
+tie('b8', plain('tie-a'), plain('tie-b'));
+tie('b9', plain('tie-b'), plain('tie-a'));
+const parent = plain('parent');
+const inherited = turn(id('bc'), parent, 400, 'parent work');
+write(parent, 'ba', [...inherited, { type: 'custom-title', customTitle: 'fork in the folder of its parent', sessionId: id('ba') }, ...stays('ba', [[plain('forked'), 95]])], 94);
+write(plain('fork-own'), 'bb', [...inherited, { type: 'custom-title', customTitle: 'fork that moved', sessionId: id('bb') }, ...stays('bb', [[plain('fork-first'), 95], [plain('fork-own'), 85]])], 84);
+write(parent, 'bc', inherited, 399);
+const called = (tag, cwd, min, input) => ({ ...turn(id(tag), cwd, min)[1], message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_mv', name: 'mcp__app__start_session', input }], stop_reason: 'end_turn' } });
+const forged = plain('forged');
+write(forged, 'be', [...stays('be', [[start, 100], [forged, 98], [wrong, 96]]), called('be', wrong, 94, { cwd: nameOf(forged) })], 93);
+write(plain('twin-dir'), 'bf', [...stays('bf', [[start, 100], [plain('twin-dir'), 98], [wrong, 96]]), called('bf', wrong, 94, { cwd: plain('twin', 'dir') })], 93);
+const spelled = path.join(home, 'plain', 'spelled');
+session('bg', spelled, [[start, 100]]);
+desktop('bg', { cwd: nameOf(spelled) });
+write(own, 'bh', stays('bh', [[wt('gone-wt'), 280], [own, 106]]).map((record) => ({ ...record, gitBranch: 'claude/brought' })), 105);
+process.stdout.write(premise ? 'premise-ok' : `premise-broken:${text.length}:${at}:${cut}`);
+MKMOVED
+cp "$TL_HOME/trace.mjs" "$MV_HOME/trace.mjs" 2>/dev/null
+MV_TRACE_URL="$(tl_url "$MV_HOME/trace.mjs")"
+mv_at() { (cd "$MV_TAKER_WT" && env -u CLAUDE_CONFIG_DIR -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR -u APPDATA -u LOCALAPPDATA -u XDG_CONFIG_HOME HOME="$MV_HOME" USERPROFILE="$MV_HOME" ZENSU_CCD_STORE="$MV_HOME/store" CLAUDE_CODE_SESSION_ID="$MV_SELF" "$@"); }
+mv_run() { local script="$1"; shift; mv_at node "$script" "$@" --all --config-dir "$MV_HOME/.claude"; }
+mv_table() {
+  mv_run "$1" list --json > "$MV_OUT/list.json" 2>/dev/null
+  node -e '
+const path = require("node:path");
+let doc;
+try { doc = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")); } catch { process.stdout.write("NOT_JSON"); process.exit(0); }
+const rows = new Map();
+for (const row of doc.rows) {
+  const tag = row.sessionId.slice(0, 2);
+  rows.set(tag, [...(rows.get(tag) || []), `${path.basename(row.wt)}<${path.basename(row.cwdStart || "none")}`]);
+}
+process.stdout.write([...rows].sort().map(([tag, list]) => `${tag}=${list.sort().join("+")}`).join(" "));
+' "$MV_OUT/list.json"
+}
+mv_diff() { node -e '
+const read = (text) => new Map(text.split(" ").filter(Boolean).map((entry) => entry.split("=")));
+const [want, got] = [read(process.argv[1]), read(process.argv[2])];
+process.stdout.write([...new Set([...want.keys(), ...got.keys()])].sort().filter((tag) => want.get(tag) !== got.get(tag)).map((tag) => `${tag}=${(got.get(tag) || "none").replace(/<[^+]*/g, "")}`).join(" "));
+' "$1" "$2"; }
+MV_LONG_ROW=" b6=long<start bi=own-wt<start"
+MV_LONG_FIRST=" b6=start"
+MV_NET_FIRST=" bi=start"
+MV_NET_READ=" bi"
+[ "$MV_PLATFORM" = win32 ] && { MV_LONG_ROW=""; MV_LONG_FIRST=""; MV_NET_FIRST=""; MV_NET_READ=""; }
+MV_TABLE="a1=own-wt<start-wt a2=visited-wt<visited-wt a3=own-wt<own-wt a4=start-wt<start-wt a5=repo<repo a6=own-wt<clean-wt a7=own-wt<gone-wt a8=own-wt<outside a9=own-wt<broken-wt aa=own-wt<start-wt ac=other-wt<removed-wt ad=visited-wt<repo ae=repo<start-wt af=visited-wt<sub b0=visited-wt<visited-wt b1=reg<start b2=desk<start b3=path<start b4=start<start b5=middle<start$MV_LONG_ROW b7=twin<left b8=tie-b<tie-a b9=tie-a<tie-b ba=forked<forked bb=fork-own<fork-first bc=parent<parent be=forged<start bf=twin-dir<start bg=start<start bh=own-wt<gone-wt bj=inner-wt<inner-wt bk=visited-wt<visited-wt"
+MV_OK=0
+MV_PREMISE=""
+if command -v git >/dev/null 2>&1 \
+  && git init -q "$MV_REPO" >/dev/null 2>&1 \
+  && printf '.zensu/\n.claude/\n' > "$MV_REPO/.gitignore" \
+  && git -C "$MV_REPO" add .gitignore >/dev/null 2>&1 \
+  && git -C "$MV_REPO" -c user.email=t@example.invalid -c user.name=t commit -q -m base >/dev/null 2>&1 \
+  && mkdir -p "$MV_WTS"; then
+  MV_OK=1
+  for mv_name in start-wt own-wt visited-wt other-wt clean-wt broken-wt taker-wt; do
+    git -C "$MV_REPO" worktree add -q "$MV_WTS/$mv_name" -b "claude/$mv_name" >/dev/null 2>&1 || MV_OK=0
+  done
+  git -C "$MV_WTS/clean-wt" worktree add -q "$MV_WTS/clean-wt/.claude/worktrees/inner-wt" -b claude/inner-wt >/dev/null 2>&1 || MV_OK=0
+  git -C "$MV_REPO" branch claude/brought >/dev/null 2>&1 || MV_OK=0
+  printf 'left behind\n' > "$MV_START/left.txt" || MV_OK=0
+  printf 'work in the main checkout\n' > "$MV_REPO/main.txt" || MV_OK=0
+  printf 'own work\n' > "$MV_OWN/own.txt" || MV_OK=0
+  printf 'x' > "$(git -C "$MV_BROKEN" rev-parse --absolute-git-dir)/index" || MV_OK=0
+  MV_PREMISE="$(node "$MV_HOME/mkmoved.mjs" "$MV_HOME" "$MV_REPO" "$LIVE_PID" 2>&1)"
+  [ "$MV_PREMISE" = premise-ok ] || MV_OK=0
+fi
+if ! command -v git >/dev/null 2>&1; then
+  skip "MV* git is not on PATH — the checks on a session's own folder need real worktrees and are unverified in this run"
+elif [ "$MV_OK" != 1 ]; then
+  check "MV-fixture the fixture of moved sessions (worktrees, transcripts under the name of another folder than their first record, a registry, desktop records) could not be built: ${MV_PREMISE:-<no premise output>}" FAIL
+else
+  for MV_COPY in "$HUB_TRAIL_MJS" "$PLM_TRAIL_MJS"; do
+    TRAIL_MJS="$MV_COPY"
+
+    MV_GOT="$(mv_diff "$MV_TABLE" "$(mv_table "$TRAIL_MJS")")"
+    [ -z "$MV_GOT" ] \
+      && check "MV1 every session has one row with the folder its transcript lies under: the one an own record names, a newest record elsewhere, a name longer than 200 characters, a record in the unread middle and a fork's later record included, else the one the live registry or the desktop record names, and the first own record where no path has that name, beside the folder it started in" PASS \
+      || check "MV1 own folders that differ: $MV_GOT" FAIL
+
+    MV_BAD=""
+    MV_JSON="$(mv_run "$TRAIL_MJS" show "$MV_MOVED" --json 2>/dev/null)"
+    [ "$(wr_json "$MV_JSON" '[o.wt, o.cwd, o.cwdStart, o.branch, o.git && o.git.branch, o.git && o.git.dirtyFiles.join()].join("|")')" = "$MV_OWN|$MV_OWN|$MV_START|claude/own-wt|claude/own-wt|?? own.txt" ] || MV_BAD="$MV_BAD show-json=$(wr_json "$MV_JSON" '[o.wt, o.cwd, o.cwdStart, o.branch, o.git && o.git.branch, o.git && o.git.dirtyFiles.join()].join("|")')"
+    mv_run "$TRAIL_MJS" show "$MV_MOVED" > "$MV_OUT/show.txt" 2>/dev/null
+    grep -qxF "WORKTREE $MV_OWN" "$MV_OUT/show.txt" || MV_BAD="$MV_BAD show-worktree"
+    grep -qxF "STARTED  $MV_START   (the session moved from there to its worktree above)" "$MV_OUT/show.txt" || MV_BAD="$MV_BAD show-started"
+    grep -q '^CWD ' "$MV_OUT/show.txt" && MV_BAD="$MV_BAD show-cwd-line"
+    grep -qxF "BRANCH   claude/own-wt" "$MV_OUT/show.txt" || MV_BAD="$MV_BAD show-branch"
+    grep -qxF "  cd -- '$MV_OWN' && claude --resume '$MV_MOVED'" "$MV_OUT/show.txt" || MV_BAD="$MV_BAD show-resume"
+    MV_JSON="$(mv_run "$TRAIL_MJS" takeover "$MV_MOVED" --no-record --json 2>/dev/null)"
+    [ "$(wr_json "$MV_JSON" '[o.wt, o.branch, o.git && o.git.branch].join("|")')" = "$MV_OWN|claude/own-wt|claude/own-wt" ] || MV_BAD="$MV_BAD takeover-json=$(wr_json "$MV_JSON" '[o.wt, o.branch, o.git && o.git.branch].join("|")')"
+    mv_run "$TRAIL_MJS" takeover "$MV_MOVED" --no-record > "$MV_OUT/takeover.md" 2>/dev/null
+    mv_run "$TRAIL_MJS" handoff "$MV_MOVED" > "$MV_OUT/handoff.md" 2>/dev/null
+    for mv_brief in takeover handoff; do
+      grep -qxF -- "- worktree: \`$MV_OWN\`" "$MV_OUT/$mv_brief.md" || MV_BAD="$MV_BAD $mv_brief-worktree"
+      grep -F -- '- ' "$MV_OUT/$mv_brief.md" | grep -F 'it started in' | grep -qF "\`$MV_START\`" || MV_BAD="$MV_BAD $mv_brief-start-folder"
+    done
+    MV_JSON="$(mv_run "$TRAIL_MJS" release "$MV_MOVED" --json --force 2>/dev/null)"
+    [ "$(wr_json "$MV_JSON" '[o.source.worktree, o.source.recordedWorktree, o.source.layout].join("|")')" = "$MV_OWN|$MV_OWN|linked" ] || MV_BAD="$MV_BAD release=$(wr_json "$MV_JSON" '[o.source.worktree, o.source.recordedWorktree, o.source.layout].join("|")')"
+    [ -z "$MV_BAD" ] \
+      && check "MV2 a session that moved into another worktree is shown, taken over, handed off and released from that worktree, its branch and its changes included, and show and both briefs name the folder it started in" PASS \
+      || check "MV2 moved session:$MV_BAD" FAIL
+
+    MV_BAD=""
+    MV_JSON="$(mv_run "$TRAIL_MJS" show "$MV_VISITOR" --json --no-git 2>/dev/null)"
+    [ "$(wr_json "$MV_JSON" '[o.wt, o.cwd, o.cwdLast].join("|")')" = "$MV_VISITED|$MV_VISITED|$MV_WTS/other-wt" ] || MV_BAD="$MV_BAD show-json=$(wr_json "$MV_JSON" '[o.wt, o.cwd, o.cwdLast].join("|")')"
+    mv_run "$TRAIL_MJS" show "$MV_VISITOR" --no-git > "$MV_OUT/visitor.txt" 2>/dev/null
+    grep -qxF "WORKTREE $MV_VISITED" "$MV_OUT/visitor.txt" || MV_BAD="$MV_BAD show-worktree"
+    grep -q '^STARTED ' "$MV_OUT/visitor.txt" && MV_BAD="$MV_BAD show-names-a-start-folder"
+    for mv_brief in takeover handoff; do
+      if [ "$mv_brief" = takeover ]; then mv_run "$TRAIL_MJS" takeover "$MV_VISITOR" --no-record > "$MV_OUT/visitor.md" 2>/dev/null; else mv_run "$TRAIL_MJS" handoff "$MV_VISITOR" > "$MV_OUT/visitor.md" 2>/dev/null; fi
+      grep -qxF -- "- worktree: \`$MV_VISITED\`" "$MV_OUT/visitor.md" || MV_BAD="$MV_BAD $mv_brief-worktree"
+      grep -qF 'it started in' "$MV_OUT/visitor.md" && MV_BAD="$MV_BAD $mv_brief-names-a-start-folder"
+    done
+    MV_JSON="$(mv_run "$TRAIL_MJS" release "$MV_VISITOR" --json --force 2>/dev/null)"
+    [ "$(wr_json "$MV_JSON" 'o.source.worktree')" = "$MV_VISITED" ] || MV_BAD="$MV_BAD release=$(wr_json "$MV_JSON" 'o.source.worktree')"
+    mv_run "$TRAIL_MJS" show "$MV_GONE" --no-git > "$MV_OUT/gone.txt" 2>/dev/null
+    grep -qxF "STARTED  $MV_WTS/gone-wt   !! MISSING   (the session moved from there to its worktree above)" "$MV_OUT/gone.txt" || MV_BAD="$MV_BAD gone-start-folder=$(grep '^STARTED' "$MV_OUT/gone.txt")"
+    mv_run "$TRAIL_MJS" show "$MV_REMAINS" --no-git 2>/dev/null | grep -qxF "STARTED  $MV_WTS/removed-wt   (the session moved from there to its worktree above)" || MV_BAD="$MV_BAD show-of-a-remainder"
+    mv_run "$TRAIL_MJS" handoff "$MV_REMAINS" > "$MV_OUT/remains.md" 2>/dev/null
+    { grep -qxF -- "- worktree: \`$MV_WTS/other-wt\`" "$MV_OUT/remains.md" && ! grep -qF 'it started in' "$MV_OUT/remains.md"; } || MV_BAD="$MV_BAD handoff-of-a-remainder"
+    [ -z "$MV_BAD" ] \
+      && check "MV3 a session that only visited another worktree by cd keeps its own in every verb and gets no start folder, show marks a start folder that is gone, and no brief sends its reader into what a removed worktree left of one" PASS \
+      || check "MV3 visiting session:$MV_BAD" FAIL
+
+    MV_BAD=""
+    mv_run "$TRAIL_MJS" list --json > "$MV_OUT/list.json" 2>/dev/null
+    for mv_pair in "$MV_BESIDE:own-wt" "$MV_STAYED:start-wt" "$MV_MAIN:repo"; do
+      mv_sid="${mv_pair%%:*}"
+      mv_at env TL_TRACE_NAME="trace-${mv_pair##*:}.json" node --import "$MV_TRACE_URL" "$TRAIL_MJS" show "$mv_sid" --no-git --all --config-dir "$MV_HOME/.claude" > "$MV_OUT/sib.txt" 2>/dev/null
+      MV_SIB="$(sed -n 's/^SIBLINGS \(.*\)  — same worktree, other sessions$/\1/p' "$MV_OUT/sib.txt" | sed 's/([A-Z]*)//g')"
+      MV_WANT="$(node -e '
+const doc = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+const own = doc.rows.find((row) => row.sessionId === process.argv[2]);
+process.stdout.write(doc.rows.filter((row) => row.wt === own.wt && row !== own).map((row) => row.sessionId.slice(0, 8)).join(" "));
+' "$MV_OUT/list.json" "$mv_sid")"
+      [ "$MV_SIB" = "$MV_WANT" ] || MV_BAD="$MV_BAD ${mv_pair##*:}[$MV_SIB|$MV_WANT]"
+      MV_READ="$(node -e '
+const reads = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).reads.filter((entry) => entry.startsWith("whole ")).map((entry) => entry.split(/[\\/]/).pop().slice(0, 2));
+process.stdout.write([...new Set(reads)].sort().join(" "));
+' "$MV_HOME/trace-${mv_pair##*:}.json" 2>/dev/null)"
+      case "${mv_pair##*:}:$MV_READ" in
+        ("own-wt:a1 a3 a6 a7 a8 a9 aa bh$MV_NET_READ"|'start-wt:a4 aa'|'repo:a5 aa ae') ;;
+        (*) MV_BAD="$MV_BAD ${mv_pair##*:}-reads[$MV_READ]" ;;
+      esac
+    done
+    mv_run "$TRAIL_MJS" show left --no-git > /dev/null 2> "$MV_OUT/left.err"; MV_RC=$?
+    { [ "$MV_RC" = 2 ] && grep -qF 'no session matched "left"' "$MV_OUT/left.err"; } || MV_BAD="$MV_BAD left-behind-file-selects(rc=$MV_RC)"
+    [ -z "$MV_BAD" ] \
+      && check "MV4 the SIBLINGS line lists a moved session beside the ones of its own worktree and not beside those of its start folder, equals the full index, reads no transcript of another worktree in full unless neither its first nor its last record settles where it belongs, and a transcript a session left behind selects nothing" PASS \
+      || check "MV4 siblings:$MV_BAD" FAIL
+  done
+  mv_started() { local sid out=""; for sid in "$MV_ABOVE" "$MV_BACK" "$MV_BELOW" "$MV_NETWORK"; do out="$out ${sid:0:2}=$(mv_run "$1" show "$sid" --no-git 2>/dev/null | sed -n 's/^STARTED  \(.*\)   (the session moved.*/\1/p')"; done; printf '%s' "$out"; }
+  MV_WANT_STARTED=" ad=$MV_REPO ae=$MV_START af= bi="
+  for MV_COPY in "$HUB_TRAIL_MJS" "$PLM_TRAIL_MJS"; do
+    MV_GOT="$(mv_started "$MV_COPY")"
+    [ "$MV_GOT" = "$MV_WANT_STARTED" ] \
+      && check "MV3b the main checkout above a worktree is another tree in both directions, a folder below the own worktree is not, and one on a network path is not named" PASS \
+      || check "MV3b start folders around the own tree: $MV_GOT" FAIL
+  done
+  TRAIL_MJS="$HUB_TRAIL_MJS"
+  pv_mutant mv-around trail.mjs '[["  return insideOrSame(own, tree) && (plain || insideOrSame(tree, own)) ? null : tree;\n", "  return insideOrSame(own, tree) || insideOrSame(tree, own) ? null : tree;\n"]]'
+  MV_AROUND="$PV_MUT"
+  if [ -n "$MV_AROUND" ]; then
+    MV_GOT="$(mv_started "$MV_AROUND")"
+    [ "$MV_GOT" = ' ad= ae= af= bi=' ] && check "MV3b-control a copy that takes every tree around the own one for the same loses the main checkout a session came from" PASS || check "MV3b-control a copy that takes every tree around the own one for the same: $MV_GOT" FAIL
+  fi
+  pv_mutant mv-every-start trail.mjs '[["  return insideOrSame(own, tree) && (plain || insideOrSame(tree, own)) ? null : tree;\n", "  return tree;\n"]]'
+  if [ -n "$PV_MUT" ]; then
+    MV_GOT="$(mv_started "$PV_MUT")"
+    [ "$MV_GOT" = " ad=$MV_REPO ae=$MV_START af=$MV_VISITED bi=" ] && check "MV3b-control2 a copy that compares nothing names the own worktree as the folder a session left" PASS || check "MV3b-control2 a copy that compares nothing: $MV_GOT" FAIL
+  fi
+  if [ "$MV_PLATFORM" = win32 ]; then
+    skip "MV3b-control3 a start folder on a network path is not measured on Windows, where asking for it would reach for the host"
+  else
+    pv_mutant mv-network-start trail.mjs '[[" || NETWORK_PATH.test(r.cwdStart)) return null;\n", ") return null;\n"]]'
+    if [ -n "$PV_MUT" ]; then
+      MV_GOT="$(mv_started "$PV_MUT")"
+      case "$MV_GOT" in
+        ("$MV_WANT_STARTED"*/host/share/start*) check "MV3b-control3 a copy that does not look for a network path names a folder nothing here measures" PASS ;;
+        (*) check "MV3b-control3 a copy that does not look for a network path: $MV_GOT" FAIL ;;
+      esac
+    fi
+  fi
+
+  mv_state() { node -e '
+const fs = require("node:fs"), path = require("node:path");
+const [lib, root, name, sid, extra] = process.argv.slice(1);
+const core = require(path.join(lib, "session-control-core-v1.js"));
+const dir = path.join(root, ".zensu", "state");
+fs.mkdirSync(dir, { recursive: true });
+fs.writeFileSync(path.join(dir, `${name}.json`), JSON.stringify({ schemaVersion: 1, runId: name.replace(/^autopilot-(?:run|relocating)-/, ""), projectRoot: root, workspaceRoot: root, ownerSessionId: core.sessionKey(sid), stage: "TEAM_REVIEW", nextActionCode: "RECONCILE_TEAM_REVIEW", ...JSON.parse(extra || "{}") }));
+' "$PLUGIN_DIR/hooks/lib" "$@"; }
+  mv_state "$MV_START" autopilot-run-mv_own "$MV_MOVED"
+  mv_state "$MV_START" autopilot-run-mv_foreign "$MV_STAYED"
+  mv_state "$MV_START" autopilot-relocating-mv_claim "$MV_STAYED"
+  mv_back() { wr_json "$(mv_run "$1" release "$MV_BACK" --json --force 2>/dev/null)" 'o.verdict + " " + o.source.layout + " " + [...new Set(o.blockers.map((entry) => entry.code))].join()'; }
+  MV_RUNS='[o.autopilotRuns.runs.map((run) => run.runId + "/" + run.inStartFolder).join(), o.autopilotRuns.foreign.length, o.autopilotRuns.claims.length].join(" ")'
+  for MV_COPY in "$HUB_TRAIL_MJS" "$PLM_TRAIL_MJS"; do
+    TRAIL_MJS="$MV_COPY"
+    MV_BAD=""
+    MV_GOT="$(wr_json "$(mv_run "$TRAIL_MJS" show "$MV_MOVED" --json --no-git 2>/dev/null)" "$MV_RUNS")"
+    [ "$MV_GOT" = 'mv_own/true 0 0' ] || MV_BAD="$MV_BAD show-json=$MV_GOT"
+    mv_run "$TRAIL_MJS" show "$MV_MOVED" --no-git 2>/dev/null | grep -q '^AUTOPILOT .*mv_own at TEAM_REVIEW' || MV_BAD="$MV_BAD show-line"
+    mv_run "$TRAIL_MJS" takeover "$MV_MOVED" --no-record > "$MV_OUT/runs.md" 2>/dev/null
+    grep -qxF '### Run `mv_own`' "$MV_OUT/runs.md" || MV_BAD="$MV_BAD brief-run"
+    grep -qF "$MV_START/.zensu/state/autopilot-run-mv_own.json" "$MV_OUT/runs.md" || MV_BAD="$MV_BAD brief-record"
+    grep -qE 'mv_foreign|mv_claim' "$MV_OUT/runs.md" && MV_BAD="$MV_BAD brief-names-a-run-of-others"
+    grep '^- route: ' "$MV_OUT/runs.md" | grep -F "\`$MV_START\`, the folder the old session started in" | grep -qF 'Do not move that folder' || MV_BAD="$MV_BAD brief-route"
+    grep '^- route: ' "$MV_OUT/runs.md" | grep -qF 'git worktree move' && MV_BAD="$MV_BAD brief-moves-the-start-folder"
+    MV_JSON="$(mv_run "$TRAIL_MJS" release "$MV_MOVED" --json --force 2>/dev/null)"
+    MV_GOT="$(wr_json "$MV_JSON" 'o.verdict + " " + o.blockers.map((entry) => entry.code + "/" + entry.inStartFolder).join()')"
+    [ "$MV_GOT" = 'blocked autopilot-run/true' ] || MV_BAD="$MV_BAD release=$MV_GOT"
+    MV_GOT="$(wr_json "$MV_JSON" 'o.blockers.map((entry) => ["the folder the old session started in", "Do not move that folder", "into your project root", "let Claude Desktop delete"].map((words) => entry.text.includes(words)).join()).join(" ")')"
+    [ "$MV_GOT" = 'true,true,false,false' ] || MV_BAD="$MV_BAD release-text=$MV_GOT"
+    MV_GOT="$(mv_back "$TRAIL_MJS")"
+    [ "$MV_GOT" = 'ready main-checkout ' ] || MV_BAD="$MV_BAD back-in-the-main-checkout=$MV_GOT"
+    [ -z "$MV_BAD" ] \
+      && check "MV5 an Autopilot run that a moved session left under the folder it started in is named by show and the brief and blocks its release, both say to leave that folder where it is, and the runs and interrupted moves of other sessions there do neither, for a session that went back to the main checkout around that folder as well" PASS \
+      || check "MV5 runs in the start folder:$MV_BAD" FAIL
+  done
+  TRAIL_MJS="$HUB_TRAIL_MJS"
+  pv_mutant mv-unmarked trail.mjs '[["  const found = (runs) => runs.map((run) => ({ ...run, inStartFolder: true }));\n", "  const found = (runs) => runs;\n"]]'
+  if [ -n "$PV_MUT" ]; then
+    mv_run "$PV_MUT" takeover "$MV_MOVED" --no-record 2>/dev/null | grep '^- route: ' | grep -qF 'git worktree move' \
+      && check "MV5-control3 a copy that does not mark what it found in the start folder tells the reader to move that folder" PASS \
+      || check "MV5-control3 a copy that does not mark what it found in the start folder names another route" FAIL
+  fi
+  MV_RUN_POINT='kinds("autopilot").map((p) => [p.role, p.runId, p.route].join("/")).join() + " " + kinds("route")[0].moveOffered'
+  mv_run "$TRAIL_MJS" plan "$MV_MOVED" --json > "$MV_OUT/run-plan.json" 2>/dev/null
+  MV_BAD=""
+  [ "$(pv_eval "$MV_OUT/run-plan.json" "$MV_RUN_POINT")" = 'own/mv_own/stays-in-its-folder true' ] || MV_BAD="$MV_BAD own-tree=$(pv_eval "$MV_OUT/run-plan.json" "$MV_RUN_POINT")"
+  MV_GOT="$(pv_eval "$MV_OUT/run-plan.json" 'kinds("autopilot")[0].folder.text + " " + kinds("blocker").map((p) => p.id).join()')"
+  [ "$MV_GOT" = "$MV_START blocker:autopilot-run:start-folder" ] || MV_BAD="$MV_BAD points=$MV_GOT"
+  PC_BAD=""
+  mv_run "$TRAIL_MJS" plan "$MV_MOVED" > "$MV_OUT/run-plan.md" 2>/dev/null
+  pc_split "$MV_OUT/run-plan.md"
+  pc_ask run-line "stays in the folder the old session started in, \`$MV_START\`, and goes on only from a session that works there."
+  pc_ask run-blocks 'The old folder stays protected for now, because an unfinished Autopilot run is recorded in the folder the old session started in.'
+  pc_ask_lacks run-move 'Unless I move it here'
+  MV_BAD="$MV_BAD$PC_BAD"
+  mv_state "$MV_START" autopilot-run-mv_own "$MV_MOVED" "{\"workspaceRoot\":$(node -p 'JSON.stringify(process.argv[1])' "$MV_OWN")}"
+  mv_run "$TRAIL_MJS" plan "$MV_MOVED" --json > "$MV_OUT/run-plan.json" 2>/dev/null
+  [ "$(pv_eval "$MV_OUT/run-plan.json" "$MV_RUN_POINT")" = 'own/mv_own/stays-in-its-folder false' ] || MV_BAD="$MV_BAD drives-the-own-tree=$(pv_eval "$MV_OUT/run-plan.json" "$MV_RUN_POINT")"
+  [ -z "$MV_BAD" ] \
+    && check "MV5b the plan and the question say that such a run stays in the folder the session started in, name that folder, offer the move of the session's own worktree without calling it a way to lift the block, and offer none when the run drives that worktree" PASS \
+    || check "MV5b plan of a run in the start folder:$MV_BAD" FAIL
+  pv_mutant mv-no-start-runs trail.mjs '[["  const tree = own.measured ? startTreeOf(r) : null;\n", "  const tree = null;\n"]]'
+  if [ -n "$PV_MUT" ]; then
+    MV_GOT="$(wr_json "$(mv_run "$PV_MUT" release "$MV_MOVED" --json --force 2>/dev/null)" 'o.verdict + " " + o.blockers.map((entry) => entry.code).join()')"
+    [ "$MV_GOT" = 'ready ' ] && check "MV5-control a copy that looks in the session's own folder alone releases it past its run" PASS || check "MV5-control a copy that looks in the session's own folder alone: $MV_GOT" FAIL
+  fi
+  pv_mutant mv-all-start-runs trail.mjs '[["  const ofSession = (run) => run.owned || drivesTree(r.wt, run.workspaceRoot);\n", "  const ofSession = () => true;\n"]]'
+  if [ -n "$PV_MUT" ]; then
+    MV_GOT="$(wr_json "$(mv_run "$PV_MUT" release "$MV_MOVED" --json --force 2>/dev/null)" 'o.verdict + " " + o.blockers.map((entry) => entry.code).join()')"
+    [ "$MV_GOT" = 'blocked autopilot-run,autopilot-claim,autopilot-foreign-run' ] && check "MV5-control2 a copy that takes every record of the start folder is blocked by the runs of other sessions" PASS || check "MV5-control2 a copy that takes every record of the start folder: $MV_GOT" FAIL
+  fi
+  pv_mutant mv-below-own trail.mjs '[["  const ofSession = (run) => run.owned || drivesTree(r.wt, run.workspaceRoot);\n", "  const ofSession = (run) => run.owned || insideOrSame(r.wt, run.workspaceRoot);\n"]]'
+  if [ -n "$PV_MUT" ]; then
+    MV_GOT="$(mv_back "$PV_MUT")"
+    [ "$MV_GOT" = 'blocked main-checkout autopilot-claim,autopilot-foreign-run' ] && check "MV5-control4 a copy that takes every folder below the main checkout for its tree blocks the release of a session that came back to it" PASS || check "MV5-control4 a copy that takes every folder below the main checkout for its tree: $MV_GOT" FAIL
+  fi
+  MV_DRIVES="{\"workspaceRoot\":$(node -p 'JSON.stringify(process.argv[1])' "$MV_OWN")}"
+  mv_state "$MV_START" autopilot-run-mv_foreign "$MV_STAYED" "$MV_DRIVES"
+  mv_state "$MV_START" autopilot-relocating-mv_claim "$MV_STAYED" "$MV_DRIVES"
+  mv_blockers() { wr_json "$(mv_run "$1" release "$MV_MOVED" --json --force 2>/dev/null)" 'o.verdict + " " + o.blockers.map((entry) => entry.code).join()'; }
+  for MV_COPY in "$HUB_TRAIL_MJS" "$PLM_TRAIL_MJS"; do
+    TRAIL_MJS="$MV_COPY"
+    MV_GOT="$(mv_blockers "$TRAIL_MJS")"
+    [ "$MV_GOT" = 'blocked autopilot-run,autopilot-claim,autopilot-foreign-run' ] \
+      && check "MV5c a run and an interrupted move of another session that are recorded in the start folder and drive the session's own worktree block its release" PASS \
+      || check "MV5c runs of others that drive the own worktree: $MV_GOT" FAIL
+  done
+  TRAIL_MJS="$HUB_TRAIL_MJS"
+  pv_mutant mv-own-start-runs trail.mjs '[["  const ofSession = (run) => run.owned || drivesTree(r.wt, run.workspaceRoot);\n", "  const ofSession = (run) => run.owned;\n"]]'
+  if [ -n "$PV_MUT" ]; then
+    MV_GOT="$(mv_blockers "$PV_MUT")"
+    [ "$MV_GOT" = 'blocked autopilot-run' ] && check "MV5c-control a copy that leaves out every run of another session there frees a worktree such a run drives" PASS || check "MV5c-control a copy that leaves out every run of another session there: $MV_GOT" FAIL
+  fi
+  rm -rf "$MV_START/.zensu"
+
+  mv_state "$MV_START" autopilot-relocating-mv_mine "$MV_MOVED"
+  printf '{' > "$MV_START/.zensu/state/autopilot-run-mv_broken.json"
+  for MV_COPY in "$HUB_TRAIL_MJS" "$PLM_TRAIL_MJS"; do
+    MV_GOT="$(mv_blockers "$MV_COPY")"
+    [ "$MV_GOT" = 'blocked autopilot-claim,autopilot-unreadable' ] \
+      && check "MV5d the session's own interrupted move and a record that cannot be read in the start folder block its release" PASS \
+      || check "MV5d own claim and unreadable record in the start folder: $MV_GOT" FAIL
+  done
+  mv_dropped() {
+    pv_mutant "$1" trail.mjs "$2"
+    [ -n "$PV_MUT" ] || return
+    [ -z "${5:-}" ] || node -e 'const fs = require("node:fs"); const file = process.argv[1]; const text = fs.readFileSync(file, "utf8"); if (text.split("= 256 * RUN_RECORD_MAX_BYTES").length !== 2) process.exit(1); fs.writeFileSync(file, text.replace("= 256 * RUN_RECORD_MAX_BYTES", "= 1"));' "${PV_MUT%/*}/autopilot-runs-v1.mjs" || { check "MV5d-control $4: the read budget of the planted copy could not be set" FAIL; return; }
+    MV_GOT="$(mv_blockers "$PV_MUT")"
+    [ "$MV_GOT" = "$3" ] && check "MV5d-control $4" PASS || check "MV5d-control $4: $MV_GOT" FAIL
+  }
+  mv_dropped mv-others-claims '[["  const ofSession = (run) => run.owned || drivesTree(r.wt, run.workspaceRoot);\n", "  const ofSession = (run) => drivesTree(r.wt, run.workspaceRoot);\n"]]' \
+    'blocked autopilot-unreadable' 'a copy that does not ask whose claim it is releases the session past the only copy of its run'
+  mv_dropped mv-unread-dropped '[["...found(start.unreadable)", ""]]' \
+    'blocked autopilot-claim' 'a copy that drops a record it could not read there releases the session past a run it may own'
+  rm -f "$MV_START/.zensu/state/autopilot-relocating-mv_mine.json" "$MV_START/.zensu/state/autopilot-run-mv_broken.json"
+  mv_state "$MV_START" autopilot-run-mv_own "$MV_MOVED"
+  mv_dropped mv-small-budget '[["    truncated: own.truncated + start.truncated,\n", "    truncated: own.truncated + start.truncated,\n"]]' \
+    'blocked autopilot-unreadable' 'a run there past the read budget counts as a record that was not read' budget
+  mv_dropped mv-cut-dropped '[["    truncated: own.truncated + start.truncated,\n", "    truncated: own.truncated,\n"], ["    ...(start.truncated ? { truncatedInStartFolder: start.truncated } : {}),\n", ""]]' \
+    'ready ' 'a copy that drops the count of those releases the session past them' budget
+  mv_unread_key() { wr_json "$(mv_run "$1" show "$MV_MOVED" --json --no-git 2>/dev/null)" '[o.autopilotRuns.measured, o.autopilotRuns.unattributedInStartFolder === true, o.autopilotRuns.runs.length].join()'; }
+  MV_NO_KEY='["function keepKeyOf(core, sessionId) {\n", "function keepKeyOf(core, sessionId) {\n  if (core) return null;\n"]'
+  pv_mutant mv-no-key trail.mjs "[$MV_NO_KEY]"
+  if [ -n "$PV_MUT" ]; then
+    MV_GOT="$(mv_unread_key "$PV_MUT")"
+    [ "$MV_GOT" = 'false,true,0' ] && check "MV5e records in the start folder that cannot be attributed leave the runs of the session unmeasured" PASS || check "MV5e unattributed records in the start folder: $MV_GOT" FAIL
+  fi
+  pv_mutant mv-no-key-dropped trail.mjs "[$MV_NO_KEY, [\"    measured: start.measured,\\n    reason: start.reason,\\n\", \"\"]]"
+  if [ -n "$PV_MUT" ]; then
+    MV_GOT="$(mv_unread_key "$PV_MUT")"
+    [ "$MV_GOT" = 'true,true,0' ] && check "MV5e-control a copy that keeps the verdict of the own folder reports no run where one may be" PASS || check "MV5e-control a copy that keeps the verdict of the own folder: $MV_GOT" FAIL
+  fi
+  rm -rf "$MV_START/.zensu"
+
+  mv_state "$MV_REPO" autopilot-run-mv_main "$MV_ABOVE" "{\"workspaceRoot\":$(node -p 'JSON.stringify(process.argv[1])' "$MV_VISITED")}"
+  mv_above() { wr_json "$(mv_run "$1" release "$MV_ABOVE" --json --force 2>/dev/null)" 'o.verdict + " " + o.blockers.map((entry) => entry.code).join()'; }
+  for MV_COPY in "$HUB_TRAIL_MJS" "$PLM_TRAIL_MJS"; do
+    MV_GOT="$(mv_above "$MV_COPY")"
+    [ "$MV_GOT" = 'blocked autopilot-run' ] \
+      && check "MV5f a run in the main checkout that drives the worktree the session moved into blocks its release" PASS \
+      || check "MV5f run in the main checkout above the own worktree: $MV_GOT" FAIL
+  done
+  if [ -n "$MV_AROUND" ]; then
+    MV_GOT="$(mv_above "$MV_AROUND")"
+    [ "$MV_GOT" = 'ready ' ] && check "MV5f-control a copy that takes the main checkout for the same tree frees the worktree under that run" PASS || check "MV5f-control a copy that takes the main checkout for the same tree: $MV_GOT" FAIL
+  fi
+  rm -rf "$MV_REPO/.zensu"
+
+  mv_archive() { mv_run "$1" release "$MV_DESKTOP" --json --force > "$MV_OUT/archive.json" 2>/dev/null; wr_json "$(cat "$MV_OUT/archive.json")" '[o.verdict, o.source.worktree, o.source.desktopWorktree, /^Do not archive or remove the old session/.test(o.message), o.message.includes("names another worktree, " + o.source.desktopWorktree), /can now be archived or removed/.test(o.message)].join("|")'; }
+  mv_plain() { wr_json "$(mv_run "$1" release "$2" --json --force 2>/dev/null)" '[o.verdict, o.source.desktopWorktree, /can now be archived or removed/.test(o.message)].join("|")'; }
+  for MV_COPY in "$HUB_TRAIL_MJS" "$PLM_TRAIL_MJS"; do
+    MV_GOT="$(mv_archive "$MV_COPY")"
+    [ "$MV_GOT" = "ready|$MV_VISITED|$MV_WTS/clean-wt|true|true|false" ] \
+      && check "MV7 when the record of Claude Desktop names another standing worktree, the release says so and does not call the session ready to be archived" PASS \
+      || check "MV7 archive of another worktree: $MV_GOT" FAIL
+    MV_GOT="$(mv_plain "$MV_COPY" "$MV_VISITOR") $(mv_plain "$MV_COPY" "$MV_BELOW")"
+    [ "$MV_GOT" = 'ready||true ready||true' ] && check "MV7 a session whose record names its own worktree, or a folder that is no worktree any more, is released as before" PASS || check "MV7 archive of the own worktree: $MV_GOT" FAIL
+  done
+  mv_run "$TRAIL_MJS" plan "$MV_DESKTOP" --json > "$MV_OUT/archive-plan.json" 2>/dev/null
+  MV_GOT="$(pv_eval "$MV_OUT/archive-plan.json" 'source("archive") + " " + kinds("archive")[0].path.text')"
+  PC_BAD=""
+  mv_run "$TRAIL_MJS" plan "$MV_DESKTOP" > "$MV_OUT/archive-plan.md" 2>/dev/null
+  pc_split "$MV_OUT/archive-plan.md"
+  pc_ask archive-line "The record of Claude Desktop names another worktree for the old session, \`$MV_WTS/clean-wt\`, and archiving the session deletes that one."
+  pc_ask_lacks archive-promise 'you can archive the old session'
+  [ "$MV_GOT$PC_BAD" = "unreadable/other-worktree $MV_WTS/clean-wt" ] \
+    && check "MV7b the plan names the worktree an archive would delete, calls it unread and promises no archive" PASS \
+    || check "MV7b plan of a session whose record names another worktree: $MV_GOT$PC_BAD" FAIL
+  pv_mutant mv-own-archive trail.mjs '[["  const own = subject.root || subject.recorded;\n", "  if (r) return null;\n  const own = subject.root || subject.recorded;\n"]]'
+  if [ -n "$PV_MUT" ]; then
+    MV_GOT="$(mv_archive "$PV_MUT")"
+    [ "$MV_GOT" = "ready|$MV_VISITED||false|false|true" ] && check "MV7-control a copy that does not compare the two folders clears a worktree for deletion that nobody looked into" PASS || check "MV7-control a copy that does not compare the two folders: $MV_GOT" FAIL
+  fi
+  pv_mutant mv-any-archive trail.mjs '[["  return own && insideOrSame(own, named) && insideOrSame(named, own) ? null : named;\n", "  return named;\n"]]'
+  if [ -n "$PV_MUT" ]; then
+    MV_GOT="$(mv_plain "$PV_MUT" "$MV_VISITOR")"
+    [ "$MV_GOT" = "ready|$MV_VISITED|false" ] && check "MV7-control2 a copy that takes every recorded worktree for another one forbids the archive of a session whose record names its own" PASS || check "MV7-control2 a copy that takes every recorded worktree for another one: $MV_GOT" FAIL
+  fi
+  pv_mutant mv-remainder-archive trail.mjs '[[" || worktreeRoot(named) !== named) return null;\n", ") return null;\n"]]'
+  if [ -n "$PV_MUT" ]; then
+    MV_GOT="$(mv_plain "$PV_MUT" "$MV_BELOW")"
+    [ "$MV_GOT" = "ready|$MV_WTS/removed-wt|false" ] && check "MV7-control3 a copy that does not ask whether the recorded folder is a worktree forbids an archive over what a removed one left" PASS || check "MV7-control3 a copy that does not ask whether the recorded folder is a worktree: $MV_GOT" FAIL
+  fi
+
+  MV_FOLDERS='["start-folder", "last-folder"].map((kind) => kinds(kind).map((p) => [p.path.text.split(/[\\/]/).pop(), p.branch && p.branch.text, p.uncommitted].join("/")).join() || "-").join(" ")'
+  MV_BAD=""
+  mv_run "$TRAIL_MJS" plan "$MV_MOVED" --json > "$MV_OUT/plan.json" 2>/dev/null
+  MV_GOT="$(pv_eval "$MV_OUT/plan.json" '[doc.session.folder.text, kinds("branch").map((p) => p.name.text + "/" + p.checkedOut).join(), kinds("uncommitted").map((p) => p.comesAlong + "/" + p.count).join(), kinds("archive")[0].path.text].join("|")')"
+  [ "$MV_GOT" = "$MV_OWN|claude/own-wt/same|true/1|$MV_OWN" ] || MV_BAD="$MV_BAD plan=$MV_GOT"
+  for mv_pair in "$MV_MOVED=start-wt/claude/start-wt/1 -" "$MV_VISITOR=- other-wt/claude/other-wt/0" "$MV_CLEAN=- -" "$MV_GONE=- -" "$MV_OUTSIDE=- -" "$MV_UNREAD=broken-wt/claude/broken-wt/ -" "$MV_RETURNED=- start-wt/claude/start-wt/1" "$MV_REMAINS=- -" "$MV_ABOVE=repo/$(git -C "$MV_REPO" symbolic-ref --short HEAD)/1 -" "$MV_BELOW=- -"; do
+    mv_run "$TRAIL_MJS" plan "${mv_pair%%=*}" --json > "$MV_OUT/folders.json" 2>/dev/null
+    MV_GOT="$(pv_eval "$MV_OUT/folders.json" "$MV_FOLDERS")"
+    [ "$MV_GOT" = "${mv_pair#*=}" ] || MV_BAD="$MV_BAD ${mv_pair:0:2}[$MV_GOT]"
+  done
+  PC_BAD=""
+  mv_run "$TRAIL_MJS" plan "$MV_MOVED" > "$MV_OUT/plan.md" 2>/dev/null
+  pc_split "$MV_OUT/plan.md"
+  pc_ask start-line "  - It started in another folder, \`$MV_START\`, which has the branch \`claude/start-wt\` checked out and 1 uncommitted change. I look there for work it left behind before I start."
+  pc_tool start-look 'It started in another folder, which the Source section below names: look there for work it left behind after the yes, before the remaining work.'
+  pc_state start-source "- start folder: \`$MV_START\`, branch \`claude/start-wt\`, 1 changed or untracked path(s)"
+  mv_run "$TRAIL_MJS" plan "$MV_UNREAD" > "$MV_OUT/unread.md" 2>/dev/null
+  pc_split "$MV_OUT/unread.md"
+  pc_ask unread-line 'Whether it holds uncommitted changes could not be told. I look there for work it left behind before I start.'
+  mv_run "$TRAIL_MJS" takeover "$MV_MOVED" --no-record > "$MV_OUT/brief.md" 2>/dev/null
+  grep -qF -- "- ⚠️ it started in another folder and moved from there later, \`$MV_START\`, branch \`claude/start-wt\`, 1 changed or untracked path(s): look there for work it left behind" "$MV_OUT/brief.md" || MV_BAD="$MV_BAD brief-line"
+  [ -z "$MV_BAD$PC_BAD" ] \
+    && check "MV6 the plan call measures the own worktree of a moved session, and the plan, the card, the question and the brief name the folder it started in with its branch and its changes while it holds some or git could not tell, never a clean one, one that is gone, one in no repository, what a removed worktree left of one or the one its newest record names already" PASS \
+    || check "MV6 plan of a moved session:$MV_BAD$PC_BAD" FAIL
+  mv_brought() { mv_run "$1" plan "$MV_BROUGHT" --json > "$MV_OUT/brought.json" 2>/dev/null; pv_eval "$MV_OUT/brought.json" 'kinds("branch").map((p) => [p.name.text, p.exists, p.checkedOut].join("/")).join() + " " + kinds("uncommitted").map((p) => p.comesAlong + "/" + p.count).join()'; }
+  MV_GOT="$(mv_brought "$TRAIL_MJS")"
+  [ "$MV_GOT" = 'claude/brought/true/other false/1' ] \
+    && check "MV6b a session that brought its branch along into the folder it moved to keeps that branch once the folder has another one checked out, and the changes there are not called its own" PASS \
+    || check "MV6b plan of a session whose folder was given another branch: $MV_GOT" FAIL
+  pv_mutant mv-folder-branch trail.mjs '[["  const own = recordedBranch(r, live, last);\n", "  const own = live || recordedBranch(r, live, last);\n"]]'
+  if [ -n "$PV_MUT" ]; then
+    MV_GOT="$(mv_brought "$PV_MUT")"
+    [ "$MV_GOT" = 'claude/own-wt/true/same true/1' ] && check "MV6b-control a copy that believes the folder carries the changes of other work over as the work of the session" PASS || check "MV6b-control a copy that believes the folder: $MV_GOT" FAIL
+  fi
+  pv_mutant mv-no-start trail.mjs '[["  return start.uncommitted === 0 ? null : start;\n", "  return null;\n"]]'
+  if [ -n "$PV_MUT" ]; then
+    mv_run "$PV_MUT" plan "$MV_MOVED" --json > "$MV_OUT/no-start.json" 2>/dev/null
+    MV_GOT="$(pv_eval "$MV_OUT/no-start.json" "$MV_FOLDERS")"
+    [ "$MV_GOT" = '- -' ] && check "MV6-control a copy that does not look at the start folder drops the changes left there without a word" PASS || check "MV6-control a copy that does not look at the start folder: $MV_GOT" FAIL
+  fi
+  pv_mutant mv-any-start trail.mjs '[["  return start.uncommitted === 0 ? null : start;\n", "  return start;\n"]]'
+  if [ -n "$PV_MUT" ]; then
+    mv_run "$PV_MUT" plan "$MV_CLEAN" --json > "$MV_OUT/any-start.json" 2>/dev/null
+    MV_GOT="$(pv_eval "$MV_OUT/any-start.json" "$MV_FOLDERS")"
+    [ "$MV_GOT" = 'clean-wt/claude/clean-wt/0 -' ] && check "MV6-control2 a copy that names every start folder asks the user to care about a clean one" PASS || check "MV6-control2 a copy that names every start folder: $MV_GOT" FAIL
+  fi
+  pv_mutant mv-any-tree trail.mjs '[["  if (tree === null || worktreeRoot(tree) !== tree) return null;\n", "  if (tree === null || worktreeRoot(tree) === null) return null;\n"], ["  if (tree === null || worktreeRoot(tree) !== tree) return [];\n", "  if (tree === null || worktreeRoot(tree) === null) return [];\n"], ["  const repository = worktreeRoot(tree) === tree;\n", "  const repository = worktreeRoot(tree) !== null;\n"]]'
+  if [ -n "$PV_MUT" ]; then
+    mv_run "$PV_MUT" plan "$MV_REMAINS" --json > "$MV_OUT/any-tree.json" 2>/dev/null
+    MV_GOT="$(pv_eval "$MV_OUT/any-tree.json" "$MV_FOLDERS") $(mv_run "$PV_MUT" handoff "$MV_REMAINS" 2>/dev/null | grep -c 'it started in')"
+    [ "$MV_GOT" = "removed-wt/$(git -C "$MV_REPO" symbolic-ref --short HEAD)/1 - 1" ] && check "MV6-control3 a copy that asks git in what a removed worktree left gives that folder the branch and the changes of the main checkout, and its briefs send the reader there" PASS || check "MV6-control3 a copy that asks git in what a removed worktree left: $MV_GOT" FAIL
+  fi
+
+  mv_slug() { node -p 'process.argv[1].replace(/[^A-Za-z0-9]/g, "-")' "$1"; }
+  mv_control() {
+    pv_mutant "$1" trail.mjs "$2"
+    [ -n "$PV_MUT" ] || return
+    MV_GOT="$(mv_diff "$MV_TABLE" "$(mv_table "$PV_MUT")")"
+    [ "$MV_GOT" = "$3" ] && check "MV1-control $4" PASS || check "MV1-control $4: got ${MV_GOT:-no difference} instead of $3" FAIL
+  }
+  mv_control mv-first-record '[["  if (fits(s.cwd)) return s.cwd;\n", "  if (s.cwd || registryCwd) return s.cwd || registryCwd;\n"]]' \
+    "a1=start-wt a6=clean-wt a7=gone-wt a8=outside a9=broken-wt aa=start-wt ac=repo ad=repo ae=start-wt b1=start b2=start b3=start b5=start$MV_LONG_FIRST b7=left b8=tie-a b9=tie-b bb=fork-first be=start bf=start bh=gone-wt$MV_NET_FIRST" 'a copy that takes the first own record names the start folder of every moved session'
+  mv_control mv-last-record '[["  if (fits(s.cwd)) return s.cwd;\n", "  if (s.cwdLast) return s.cwdLast;\n"]]' \
+    "a2=other-wt aa=start-wt b1=start b2=start b3=start b5=wrong be=$(mv_slug "$MV_HOME/plain/forged") bf=dir" 'a copy that takes the last own record moves the session that only visited another folder'
+  mv_control mv-any-registry '[["  if (fits(registryCwd)) return registryCwd;\n", "  if (registryCwd) return registryCwd;\n"]]' \
+    'b4=wrong' 'a copy that believes the live registry without comparing the name follows it into another folder'
+  mv_control mv-any-desktop '[["[app.cwd, app.worktreePath].find(fits)", "[app.cwd, app.worktreePath].find(Boolean)"]]' \
+    "b3=wrong b4=wrong bg=$(mv_slug "$MV_HOME/plain/spelled")" 'a copy that believes the desktop record without comparing the name follows it into another folder'
+  mv_control mv-one-field '[["[app.cwd, app.worktreePath].find(fits)", "[app.cwd].find(fits)"]]' \
+    'b3=start' 'a copy that reads the cwd of the desktop record alone misses its worktreePath'
+  mv_control mv-no-middle '[["|| cwdNamed(item.file, item.dir) || s.cwd", "|| s.cwd"]]' \
+    'aa=start-wt b5=start be=start' 'a copy that looks at the first and the last record alone misses the ones between them'
+  mv_control mv-no-overlap '[["end - start + CWD_PROBE_BYTES", "end - start"]]' \
+    'b5=start' 'a copy whose blocks do not overlap misses the folder that lies across two of them'
+  mv_control mv-any-parent '[["        if (inheritedRecord(record, sessionId)) return null;\n        if (record && record.sessionId === sessionId && record.cwd === folder) return folder;\n", "        if (record && record.cwd === folder) return folder;\n"]]' \
+    'ba=parent' "a copy that lets a parent's copied record name the folder puts the fork into its parent's"
+  mv_control mv-nested '[["record.sessionId === sessionId && record.cwd === folder) return folder;", "record.sessionId === sessionId) return folder;"]]' \
+    'bf=dir' 'a copy that takes a folder from anywhere in a record follows the input of a tool call'
+  mv_control mv-relative '[["  if (!path.isAbsolute(folder)) return false;\n", ""]]' \
+    "bg=$(mv_slug "$MV_HOME/plain/spelled")" 'a copy that takes a text that is no absolute path puts the session into a folder that does not exist'
+  mv_control mv-all-files '[["  return scope.files.get(item.sessionId).map((file) => indexRow(scope, file, appOf)).filter(Boolean).sort(newestFirst)[0] || null;", "  return indexRow(scope, item, appOf);"]]' \
+    'b7=left+twin b8=tie-a+tie-b b9=tie-a+tie-b' 'a copy that keeps every transcript lists a session with two of them twice'
+  if [ "$MV_PLATFORM" = win32 ]; then
+    skip "MV1-control for a name longer than 200 characters needs a path that long, which Windows refuses by default"
+  else
+    mv_control mv-whole-name '[["  return name === dir || (name.length > PROJECT_NAME_MAX && dir.startsWith(`${name.slice(0, PROJECT_NAME_MAX)}-`));", "  return name === dir;"]]' \
+      'b6=start' 'a copy that compares the whole name alone misses the folder whose name Claude Code cut'
+  fi
+  pv_mutant mv-no-tie trail.mjs '[["  return activityMs(b) - activityMs(a) || b.mtime - a.mtime;", "  return activityMs(b) - activityMs(a);"]]'
+  if [ -n "$PV_MUT" ]; then
+    MV_GOT="$(mv_diff "$MV_TABLE" "$(mv_table "$PV_MUT")")"
+    case "$MV_GOT" in
+      (b8=tie-a|b9=tie-b) check "MV1-control a copy that ignores the write time takes the older transcript of one of two sessions whose last turn is the same in both files" PASS ;;
+      (*) check "MV1-control a copy that ignores the write time: got ${MV_GOT:-no difference} instead of one of the two" FAIL ;;
+    esac
+  fi
+  pv_mutant mv-first-probe trail.mjs '[["  if (projectNameFits(item.dir, first)) return worktreeOfCwd(first) === wt;\n", "  if (first) return worktreeOfCwd(first) === wt;\n"]]'
+  if [ -n "$PV_MUT" ]; then
+    mv_run "$PV_MUT" show "$MV_BESIDE" --no-git > "$MV_OUT/first-probe.txt" 2>/dev/null
+    MV_GOT="$(grep -cxF "WORKTREE $MV_OWN" "$MV_OUT/first-probe.txt") $(grep -c '^SIBLINGS' "$MV_OUT/first-probe.txt")"
+    [ "$MV_GOT" = '1 0' ] \
+      && check "MV4-control a copy that probes the first record alone misses every moved session beside the one shown" PASS \
+      || check "MV4-control a copy that probes the first record alone: $MV_GOT" FAIL
+  fi
+  pv_mutant mv-open-all trail.mjs '[["  if (last && projectNameFits(item.dir, last)) return worktreeOfCwd(last) === wt;\n", ""]]'
+  if [ -n "$PV_MUT" ]; then
+    mv_at env TL_TRACE_NAME=trace-all.json node --import "$MV_TRACE_URL" "$PV_MUT" show "$MV_MAIN" --no-git --all --config-dir "$MV_HOME/.claude" > /dev/null 2>&1
+    MV_READ="$(node -e '
+const reads = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).reads.filter((entry) => entry.startsWith("whole ")).map((entry) => entry.split(/[\\/]/).pop().slice(0, 2));
+process.stdout.write([...new Set(reads)].sort().join(" "));
+' "$MV_HOME/trace-all.json" 2>/dev/null)"
+    [ "$MV_READ" = "a1 a5 a6 a7 a8 a9 aa ac ad ae af bh$MV_NET_READ" ] \
+      && check "MV4-control2 a copy that does not look at the end of a moved transcript reads every one below the main checkout in full" PASS \
+      || check "MV4-control2 a copy that does not look at the end of a moved transcript read these in full: $MV_READ" FAIL
+  fi
+
+  mv_anchor() { node "$WR_HOME/mkanchor.cjs" "$PLUGIN_DIR/hooks/lib" "$@" > /dev/null; }
+  mv_unkeep() { rm -rf "$MV_START/.zensu" "$MV_START/.worktree-keep" "$MV_OWN/.zensu" "$MV_OWN/.worktree-keep"; }
+  mv_kept() { local script="$1"; shift; wr_json "$(mv_run "$script" release "$MV_MOVED" --json --force "$@" 2>/dev/null)" '[o.verdict, o.anchors.length, o.startAnchor && o.startAnchor.folder, o.startAnchor && o.startAnchor.hoursLeft].join("|")'; }
+  mv_kept_line() { local script="$1"; shift; mv_run "$script" release "$MV_MOVED" --force "$@" 2>/dev/null | grep -F 'in the folder it started in' | sed 's/^ *//'; }
+  MV_KEEPS="The old session still holds a keep anchor in the folder it started in, $MV_START. This release does not end that one, and it goes on protecting that folder for about 71 h."
+  MV_KEY="$(node -p 'require(process.argv[1]).sessionKey(process.argv[2])' "$PLUGIN_DIR/hooks/lib/session-control-core-v1.js" "$MV_MOVED")"
+  for MV_COPY in "$HUB_TRAIL_MJS" "$PLM_TRAIL_MJS"; do
+    TRAIL_MJS="$MV_COPY"
+    MV_BAD=""
+    mv_unkeep
+    mv_anchor "$MV_START" "$MV_STAYED" 60
+    MV_GOT="$(mv_kept "$TRAIL_MJS")$(mv_kept_line "$TRAIL_MJS")"
+    [ "$MV_GOT" = 'ready|0||' ] || MV_BAD="$MV_BAD anchor-of-another=$MV_GOT"
+    mv_anchor "$MV_START" "$MV_MOVED" 3600
+    MV_GOT="$(mv_kept "$TRAIL_MJS")"
+    [ "$MV_GOT" = "ready|0|$MV_START|71" ] || MV_BAD="$MV_BAD ready=$MV_GOT"
+    [ "$(mv_kept_line "$TRAIL_MJS")" = "$MV_KEEPS" ] || MV_BAD="$MV_BAD ready-line"
+    mv_anchor "$MV_OWN" "$MV_MOVED" 60
+    MV_GOT="$(mv_kept "$TRAIL_MJS")"
+    [ "$MV_GOT" = "releasable|1|$MV_START|71" ] || MV_BAD="$MV_BAD releasable=$MV_GOT"
+    [ "$(mv_kept_line "$TRAIL_MJS")" = "$MV_KEEPS" ] || MV_BAD="$MV_BAD releasable-line"
+    [ "$(mv_kept_line "$TRAIL_MJS" --apply)" = "$MV_KEEPS" ] || MV_BAD="$MV_BAD released-line"
+    MV_GOT="$(node -p 'process.argv.slice(2).map((root) => typeof JSON.parse(require("node:fs").readFileSync(root + "/.zensu/state/worktree-anchor-" + process.argv[1] + ".json", "utf8")).endedAt).join()' "$MV_KEY" "$MV_OWN" "$MV_START")"
+    [ "$MV_GOT" = 'number,object' ] || MV_BAD="$MV_BAD ended=$MV_GOT"
+    printf '{' > "$MV_START/.zensu/state/worktree-anchor-$MV_KEY.json"
+    MV_GOT="$(mv_kept "$TRAIL_MJS")"
+    [ "$MV_GOT" = "ready|0|$MV_START|" ] || MV_BAD="$MV_BAD unread=$MV_GOT"
+    [ "$(mv_kept_line "$TRAIL_MJS")" = "Whether the old session still holds a keep anchor in the folder it started in, $MV_START, could not be read." ] || MV_BAD="$MV_BAD unread-line"
+    [ -z "$MV_BAD" ] \
+      && check "MV8 the release of a moved session ends its keep anchor in its own worktree alone, and names one it still holds in the folder it started in with the hours it goes on, one it cannot read as unread and one of another session not at all" PASS \
+      || check "MV8 keep anchor in the start folder:$MV_BAD" FAIL
+  done
+  TRAIL_MJS="$HUB_TRAIL_MJS"
+  mv_unkeep
+  mv_anchor "$MV_START" "$MV_STAYED" 60
+  pv_mutant mv-any-anchor trail.mjs '[["  const held = key ? listing.live.find((entry) => entry.key === key) : null;\n", "  const [held] = listing.live;\n"]]'
+  if [ -n "$PV_MUT" ]; then
+    MV_GOT="$(mv_kept "$PV_MUT")"
+    [ "$MV_GOT" = "ready|0|$MV_START|72" ] && check "MV8-control a copy that does not ask whose anchor it is gives the session the one of another" PASS || check "MV8-control a copy that does not ask whose anchor it is: $MV_GOT" FAIL
+  fi
+  mv_anchor "$MV_START" "$MV_MOVED" 3600
+  pv_mutant mv-no-anchor trail.mjs '[["  const startAnchor = startAnchorOf(r, mods, now, hoursLeft);\n", "  const startAnchor = null;\n"]]'
+  if [ -n "$PV_MUT" ]; then
+    MV_GOT="$(mv_kept "$PV_MUT")$(mv_kept_line "$PV_MUT")"
+    [ "$MV_GOT" = 'ready|0||' ] && check "MV8-control2 a copy that looks in the own worktree alone leaves the start folder protected without a word" PASS || check "MV8-control2 a copy that looks in the own worktree alone: $MV_GOT" FAIL
+  fi
+  mv_unkeep
+
+  MV_OTHER="$MV_WTS/clean-wt"
+  MV_NESTED="$MV_OTHER/.claude/worktrees/inner-wt"
+  mkdir -p "$MV_VISITED/.claude" "$MV_NESTED/.claude"
+  printf 'left\n' > "$MV_VISITED/.claude/left.txt"
+  printf 'left\n' > "$MV_NESTED/.claude/left.txt"
+  printf 'own work\n' > "$MV_VISITED/own.txt"
+  MV_NOT_YET="Run release again with --apply --force. It then says not to archive or remove the old session yet, because Claude Desktop's own record of it names another worktree, $MV_OTHER, which an archive deletes and this release does not look into."
+  MV_OWN_DIRTY="$MV_VISITED itself still holds 1 uncommitted change, so carry over what you still need."
+  MV_OWN_AHEAD="The branch of $MV_VISITED has 1 commit on no remote yet; push it first if you still need it."
+  MV_OWN_IGNORED="$MV_VISITED also holds 1 ignored path that git status does not list: .claude/. Copy what you still need first."
+  MV_OTHER_GOES="Session a2000000 also worked in this worktree recently and is not running; once the old session is archived, resuming a2000000 finds its directory gone."
+  mv_inside() { mv_anchor "$MV_NESTED" "$MV_VISITOR" 120; wr_json "$(mv_run "$1" release "$MV_INNER" --json --force --apply 2>/dev/null)" '[o.verdict, o.source.worktree, o.source.desktopWorktree, o.message.includes("an archive deletes that one together with " + o.source.worktree + ", which lies inside it."), o.message.includes(o.source.worktree + " also holds 1 ignored path that git status does not list and an archive deletes with it: .claude/."), /can now be archived or removed/.test(o.message)].join("|") + "|" + /Session a2000000 also worked in this worktree/.test(o.message)'; }
+  mv_archived() { wr_json "$(mv_run "$1" release "$MV_ARCHIVED" --json --force 2>/dev/null)" '[o.verdict, o.source.archived, o.source.desktopWorktree, / is already archived, but do not remove it yet: /.test(o.message), /kept its worktree on disk/.test(o.message)].join("|")'; }
+  mv_lines() { mv_run "$1" release "$MV_DESKTOP" --force "${@:2}" 2>/dev/null | sed 's/^ *//' > "$MV_OUT/other.txt"; }
+  mv_has() { grep -cxF -- "$1" "$MV_OUT/other.txt"; }
+  for MV_COPY in "$HUB_TRAIL_MJS" "$PLM_TRAIL_MJS"; do
+    MV_BAD=""
+    mv_anchor "$MV_VISITED" "$MV_DESKTOP" 60
+    mv_lines "$MV_COPY"
+    [ "$(grep -c '^RELEASABLE ' "$MV_OUT/other.txt") $(mv_has "$MV_NOT_YET") $(grep -c 'can be archived or removed' "$MV_OUT/other.txt")" = '1 1 0' ] || MV_BAD="$MV_BAD dry-run=$(tail -2 "$MV_OUT/other.txt" | head -1)"
+    mv_anchor "$MV_VISITED" "$MV_VISITOR" 120
+    mv_lines "$MV_COPY" --apply
+    [ "$(grep -c '^RELEASED ' "$MV_OUT/other.txt") $(grep -c '^ARCHIVE *Do not archive or remove the old session ' "$MV_OUT/other.txt") $(grep -c 'can now be archived' "$MV_OUT/other.txt")" = '1 1 0' ] || MV_BAD="$MV_BAD released=$(grep '^ARCHIVE' "$MV_OUT/other.txt")"
+    [ "$(mv_has "$MV_OWN_DIRTY") $(mv_has "$MV_OWN_AHEAD") $(mv_has "$MV_OWN_IGNORED")" = '1 1 1' ] || MV_BAD="$MV_BAD own-state=$(mv_has "$MV_OWN_DIRTY")/$(mv_has "$MV_OWN_AHEAD")/$(mv_has "$MV_OWN_IGNORED")"
+    MV_GOT="$(grep -c '^also ended the keep anchor of session a2000000' "$MV_OUT/other.txt") $(grep -c 'also worked in this worktree' "$MV_OUT/other.txt")"
+    [ "$MV_GOT" = '1 0' ] || MV_BAD="$MV_BAD other-session=$MV_GOT"
+    MV_GOT="$(mv_inside "$MV_COPY")"
+    [ "$MV_GOT" = "released|$MV_NESTED|$MV_OTHER|true|true|false|true" ] || MV_BAD="$MV_BAD inside=$MV_GOT"
+    MV_GOT="$(mv_archived "$MV_COPY")"
+    [ "$MV_GOT" = "ready|true|$MV_OTHER|true|false" ] || MV_BAD="$MV_BAD archived=$MV_GOT"
+    [ -z "$MV_BAD" ] \
+      && check "MV9 when the record of Claude Desktop names another standing worktree, the dry run promises no archive, the release still says what it measured in the session's own worktree, and only when that one lies inside the other that an archive takes it along and that another session which worked there loses its folder, and a session archived before is not to be removed yet" PASS \
+      || check "MV9 release beside another recorded worktree:$MV_BAD" FAIL
+  done
+  pv_mutant mv-dry-promise trail.mjs '[["      releasableHint(pad, alsoEnd, opts.force, elsewhere),\n", "      releasableHint(pad, alsoEnd, opts.force, null),\n"]]'
+  if [ -n "$PV_MUT" ]; then
+    mv_anchor "$MV_VISITED" "$MV_DESKTOP" 60
+    mv_lines "$PV_MUT"
+    MV_GOT="$(mv_has "$MV_NOT_YET") $(grep -c 'can be archived or removed' "$MV_OUT/other.txt")"
+    [ "$MV_GOT" = '0 1' ] && check "MV9-control a copy whose dry run does not know the other worktree promises an archive the next run forbids" PASS || check "MV9-control a copy whose dry run does not know the other worktree: $MV_GOT" FAIL
+  fi
+  pv_mutant mv-silent-own trail.mjs '[["  const linked = subject.layout === \u0027linked\u0027;\n  const own = flatPath(", "  const linked = subject.layout === \u0027linked\u0027 && !elsewhere;\n  const own = flatPath("]]'
+  if [ -n "$PV_MUT" ]; then
+    mv_lines "$PV_MUT" --apply
+    MV_GOT="$(mv_has "$MV_OWN_DIRTY") $(mv_has "$MV_OWN_AHEAD") $(mv_has "$MV_OWN_IGNORED")"
+    [ "$MV_GOT" = '0 0 0' ] && check "MV9-control2 a copy that looks at the other worktree alone lifts the protection of the own one without a word about the work in it" PASS || check "MV9-control2 a copy that looks at the other worktree alone: $MV_GOT" FAIL
+  fi
+  pv_mutant mv-not-along trail.mjs '[["  const goesAlong = !elsewhere || insideOrSame(elsewhere, subject.root);\n", "  const goesAlong = !elsewhere;\n"]]'
+  if [ -n "$PV_MUT" ]; then
+    MV_GOT="$(mv_inside "$PV_MUT")"
+    [ "$MV_GOT" = "released|$MV_NESTED|$MV_OTHER|false|false|false|false" ] && check "MV9-control3 a copy that does not ask where the own worktree lies hides that an archive takes it along" PASS || check "MV9-control3 a copy that does not ask where the own worktree lies: $MV_GOT" FAIL
+  fi
+  pv_mutant mv-every-other trail.mjs '[["  for (const other of goesAlong ? others : []) {\n", "  for (const other of others) {\n"]]'
+  if [ -n "$PV_MUT" ]; then
+    mv_anchor "$MV_VISITED" "$MV_VISITOR" 120
+    mv_lines "$PV_MUT" --apply
+    MV_GOT="$(grep -c '^RELEASED ' "$MV_OUT/other.txt") $(mv_has "$MV_OTHER_GOES")"
+    [ "$MV_GOT" = '1 1' ] && check "MV9-control4 a copy that does not ask which worktree the archive deletes says that another session loses a folder that stays" PASS || check "MV9-control4 a copy that does not ask which worktree the archive deletes: $MV_GOT" FAIL
+  fi
+  pv_mutant mv-no-other trail.mjs '[["  for (const other of goesAlong ? others : []) {\n", "  for (const other of elsewhere ? [] : others) {\n"]]'
+  if [ -n "$PV_MUT" ]; then
+    MV_GOT="$(mv_inside "$PV_MUT")"
+    [ "$MV_GOT" = "released|$MV_NESTED|$MV_OTHER|true|true|false|false" ] && check "MV9-control5 a copy that never names the other session hides that its folder goes with the archive" PASS || check "MV9-control5 a copy that never names the other session: $MV_GOT" FAIL
+  fi
+  pv_mutant mv-kept-on-disk trail.mjs '[["  if (linked && archived && !elsewhere) lines.push(", "  if (linked && archived) lines.push("]]'
+  if [ -n "$PV_MUT" ]; then
+    MV_GOT="$(mv_archived "$PV_MUT")"
+    [ "$MV_GOT" = "ready|true|$MV_OTHER|true|true" ] && check "MV9-control6 a copy that does not ask which worktree the archive deleted tells the reader to remove the session it has just told them to keep" PASS || check "MV9-control6 a copy that does not ask which worktree the archive deleted: $MV_GOT" FAIL
+  fi
+  rm -rf "$MV_VISITED/.zensu" "$MV_VISITED/.worktree-keep" "$MV_VISITED/.claude" "$MV_VISITED/own.txt" "$MV_NESTED/.claude" "$MV_NESTED/.zensu" "$MV_NESTED/.worktree-keep"
 fi
 
 OM_PLATFORM="$(node -p process.platform 2>/dev/null)"
@@ -12792,7 +13563,7 @@ for AP_SIDE in hub plm; do
       ap_trail "$AP_TAKER_WT" takeover "$AP_SRC" --plan > "$AP_OUT/card-src.md" 2>/dev/null
       pc_split "$AP_OUT/card-src.md"
       pc_tool autopilot-tally '7. **Autopilot runs**: 2 owned by the old session, 2 unreadable record(s), 1 of another owner. The paths of these records and the pending stage, blocked code and next action of each run are under "The old session'"'"'s state", and the brief printed after the yes carries each route in full.'
-      pc_tool settle-before-the-move 'No move route is offered, because an Autopilot run or run record in that worktree has to be settled first, as item 7 says.'
+      pc_tool settle-before-the-move 'No move route is offered, because an Autopilot run or run record has to be settled first, as item 7 says.'
       pc_tool barred-move-run '   - run `run_apsrc` at `TEAM_REVIEW`, pull request #238: '"$AP_SETTLE_CARD"'its record moves only with its worktree, and item 3 offers no move route here, so it stays with the old session, where `release` refuses to free that tree'
       pc_tool sentence-run "   - run \`run_apsentence\` at \`TEAM_REVIEW\`, pull request #238: $AP_SETTLE_CARD$AP_STAY_ROUTE"
       pc_tool_lacks next-action-in-the-tool-block 'next action `'
@@ -12832,7 +13603,7 @@ for AP_SIDE in hub plm; do
       pc_tool_lacks adoption-for-an-inner-chain 'is a question of its own'
       pc_ask inner-chain-run 'Autopilot run `run_aptdd` with pull request #238 at `BLOCKED` is still building in the old session. If that pull request is merged, the run ends by itself first. Should the old session finish that, or should I cancel the run? If you say nothing about it, I leave it to the old session.'
       pc_ask_lacks inner-chain-move-option 'Move its folder here'
-      pc_tool inner-chain-bars-the-move 'No move route is offered, because an Autopilot run or run record in that worktree has to be settled first, as item 7 says.'
+      pc_tool inner-chain-bars-the-move 'No move route is offered, because an Autopilot run or run record has to be settled first, as item 7 says.'
       pc_ask_lacks blocked-code 'tdd-retry-limit'
       ap_trail "$AP_TAKER_WT" takeover "$AP_ORIGIN" --plan > "$AP_OUT/card-origin.md" 2>/dev/null
       pc_split "$AP_OUT/card-origin.md"
@@ -12843,7 +13614,7 @@ for AP_SIDE in hub plm; do
       pc_split "$AP_OUT/card-sub.md"
       pc_tool inside-run "   - run \`run_apsub\` at \`TEAM_REVIEW\`, pull request #238: $AP_SETTLE_CARD$AP_STAY_ROUTE"
       pc_ask_lacks inside-run-move-option 'Move its folder here'
-      pc_tool inside-run-bars-the-move 'No move route is offered, because an Autopilot run or run record in that worktree has to be settled first, as item 7 says.'
+      pc_tool inside-run-bars-the-move 'No move route is offered, because an Autopilot run or run record has to be settled first, as item 7 says.'
       pc_state inside-tree ", session root \`$AP_SUB_WT/sub\`, worktree \`$AP_SUB_WT\`, pull request [#238]($AP_PR_URL)"
       AP_LONG_ID=run_aplong_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_0123456789
       ap_run "$AP_SRC_WT" "$AP_LONG_ID" "$AP_SRC"

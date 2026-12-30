@@ -187,7 +187,7 @@ withdrawn prompts. The brief of the `--force` run prints each of them, after the
 question.** The user has to recognize what they confirm, so the question quotes the title, the short status,
 the open question and steps, the last instruction with the command typed after it, the titles of chips and linked
 sessions, the paths of nested repositories and, where the plan depends on them, the old folder with its branches and
-the other folder the session last worked in with its branch. `planCardQuote` makes
+the other folders the session last worked in and started in, each with its branch. `planCardQuote` makes
 each of them one line, clipped, inside backticks, with the backticks in it replaced and hidden format
 characters removed, so a text can neither end its quote nor open a line. Everything else above that
 heading is computed or bounded at the source:
@@ -324,17 +324,25 @@ an id raises `PLAN_OUTPUT_VERSION`; a change of how the call is started raises `
   because no patch can be made against it.
 - **A session can have worked in another folder last** (`lastFolderOf`), and the plan names that folder with its branch
   and the number of changes there, as a point of its own (`last-folder`), a line of the question, the Source section and
-  the brief. Measured on 2026-12-29 on one Mac: of 3,237 transcripts of 21 days 344 ended in another tree than the one
-  they started in, and Claude Desktop itself had moved about 34 of these whose new folder still stands. The plan does
-  not switch to that folder, because every verb of this script takes the folder from the first own record. It says to
-  look there before the remaining work, and the question promises no later archive then: an archive deletes the folder
-  the desktop record names (gone for 952 of 995 archived records with a `worktreePath`), which can be that one.
+  the brief. Measured on 2026-12-29 on one Mac: 78 of 3,263 transcripts of 21 days had their newest record in another standing
+  tree than their own, 73 of these trees are git worktrees, and 24 of those held changes. The plan does not switch to that
+  folder, because the session still belongs to the one its transcript lies under
+  (`.claude/rules/session-trail-fork-anchor.md`). It says to look there before the remaining work, and the question
+  promises no later archive then: an archive deletes the folder the desktop record names (gone for 952 of 995 archived
+  records with a `worktreePath`), and the record does not always name the folder of the transcript.
   `treeOf` compares whole trees, so a `cd` below the own worktree is no other folder. What a removed worktree left of its
   folder below `.claude/worktrees` has no `.git` of its own, and git answers there for the checkout above it, so such a
   folder is named without a branch and without a count (`worktreeRoot(tree) === tree`, `PV37b`). The recorded branch is then the
   newest one written inside the old folder (`recordedBranch`), but only where the newest one is the branch of the other
   tree: Claude Code mostly keeps the branch it knew when a session changes its tree by `cd`, in 10,141 of 10,301 cases.
-- **A gone start folder is no gone worktree** (`withStandingWorktree`). When the recorded folder is gone, the plan call
+- **A moved session can have left work behind** (`startFolderOf`). When the folder a session started in lies in another
+  tree than its own, still stands as a git worktree and holds uncommitted changes, or `git status` did not answer there,
+  the plan names it like the one above, as a point of its own (`start-folder`), a line of the question, the Source section
+  and the brief, and promises no later archive. Every other start folder is left out, because there is nothing to look
+  for: of the 182 moved sessions among those transcripts only 5 had left one with changes, 8 a clean one, and 169 none that
+  is still a worktree (`.claude/rules/session-trail-fork-anchor.md`). `show` names each one as `STARTED`. A folder that is
+  the last one as well is named once, as `last-folder`.
+- **A gone recorded folder is no gone worktree** (`withStandingWorktree`). When the recorded folder is gone, the plan call
   and the takeover brief ask `releaseSubject`, as the dry run does, for the managed worktree around it and measure
   that one. Without it one answer called the folder gone and said that its uncommitted work is lost, beside an archive
   that deletes that work. The archive point takes its folder from the dry run (`source.worktree`).
@@ -342,7 +350,11 @@ an id raises `PLAN_OUTPUT_VERSION`; a change of how the call is started raises `
   never for a gone folder, from outside the old session's repository (`repositoryVerdicts`), for a checkout that is
   no linked worktree, a locked one, one that holds submodules, one the command runs inside, one whose folder does not
   hold the session's own work, or while an Autopilot run, a relocation claim, another session's run or an unreadable
-  run record there cannot travel along. `moveOffered`, the option, card item 3 and `autopilotRoute` read this one answer.
+  run record there cannot travel along. A run recorded under the start folder of a moved session stays there
+  (`inStartFolder`, `stays-in-its-folder`), so it bars the move only while it drives the worktree that would move. An
+  interrupted move and a record that could not be read bar it there as well, because either can be a run that does. The
+  question names that folder and calls no move a way to lift the block of such a run.
+  `moveOffered`, the option, card item 3 and `autopilotRoute` read this one answer.
   Measured with git 2.51: `worktree move` refuses a main checkout, a locked worktree and one with a filled
   submodule, and it moves one in the middle of a rebase, which goes on there. `holdsSubmodules` asks what git asks: a
   `modules` folder in the git folder of the worktree, or an entry of the index with mode 160000 whose folder holds a
@@ -353,8 +365,9 @@ an id raises `PLAN_OUTPUT_VERSION`; a change of how the call is started raises `
   `maybe-working`, with an id and a line of its own.
 - `planCardRecord` names the state in which the forced run writes no record: `ZENSU_SESSION_LINEAGE=off`, no
   `CLAUDE_CODE_SESSION_ID`, or the running session selected.
-- The Autopilot source reads `folder-gone` when the old worktree is gone, because a run record lives in the
-  tree that minted it and moves with it; `none found in its tree` is said only for a tree that was read.
+- The Autopilot source reads `folder-gone` when the old worktree is gone and no run was found in the start folder
+  either, because a run record lives in the tree that minted it and moves with it; `none found in its tree` is said only
+  for a tree that was read.
 - `PLAN_PASSED_FLAGS` names `--all`, `--repo`, `--days`, `--no-git` and `--config-dir`, hands each one the call took
   to the release part, and the card says to pass them again. A new scan flag needs an entry there, and `T42`
   compares it with `SCAN_FLAGS`.
@@ -412,7 +425,7 @@ points at that line and promises the fuller text of a shortened section only whe
   `Read references/…` sentences of `SKILL.md`; the opening line, step 0 with its flags paragraph, step 1
   with its paragraphs ahead of the verdict paragraph and its sentence on what a yes to a card-built plan
   covers, and the paragraphs of step 4 on a folder in no repository or in one without a commit, a folder with another
-  branch, the states that change where the create line starts, the other folder a session last worked in and the move in
+  branch, the states that change where the create line starts, the second folder a session can have work in and the move in
   `references/takeover.md`; the `plan` and `takeover` rows, the flag list, the pointer to the program's reference and the
   `--no-record` paragraph of `references/commands.md`; `references/plan-json.md` as a whole; the plan-card bullet,
   the `plan --json` paragraph, the stop-reason bullet, the Autopilot sentence of the `show --json` paragraph and the
@@ -470,14 +483,17 @@ points at that line and promises the fuller text of a shortened section only whe
   (`PV16`), the move compared with what `git worktree move` does (`PV17`), a folder with another branch (`PV18`), a
   waiting prompt (`PV19`), the brief for a folder in no repository (`PV20`), a file name that is an option
   (`PV21`), a folder without a branch (`PV22`), another session whose id has no such shape (`PV23`), a session that left
-  its branch itself (`PV24`), a branch that no longer exists (`PV25`), a worktree whose start folder is gone (`PV26`),
+  its branch itself (`PV24`), a branch that no longer exists (`PV25`), a worktree whose recorded folder is gone (`PV26`),
   a git that does not name the branch (`PV27`), the flags of every start of git (`PV28`), a finished list beside a refused
   record and a half-written one (`PV29`), looks at the branches and the index that git does not answer (`PV30`), typed
   prompts that quote a command tag or open like a line of the host, beside a scheduled task and a command typed last
   (`PV31`), a repository without a commit (`PV32`), commits that stay behind on the branch (`PV33`), a branch beside a
-  tag of its name (`PV34`), a run record in a worktree whose start folder is gone (`PV35`), a linked worktree on a
+  tag of its name (`PV34`), a run record in a worktree whose recorded folder is gone (`PV35`), which gives no start folder
+  (`PV35b`), a linked worktree on a
   branch without a commit (`PV36`), a session that last worked in another folder (`PV37`), and one older than the scan
-  window (`PV38`). Each has a planted control.
+  window (`PV38`). `MV5b` and `MV6` in the same suite drive it for a session that moved: the run it left in its start folder,
+  and that folder in the plan, the card, the question and the brief. `MV7b` drives it for one whose Claude Desktop record
+  names another worktree, which makes the archive unread. Each has a planted control.
 - `PC1` to `PC16` in the PC family of the same suite and `PC17` and `PC18` in its AP family drive the card on
   the linked-session, chip and Autopilot fixtures: the caution and the unchanged ledger (`PC1`), every value
   above the state heading and the question's lines (`PC2`), what the card leaves out (`PC3`), the bound and the
@@ -505,15 +521,15 @@ points at that line and promises the fuller text of a shortened section only whe
   shared with PLM's frozen copy and `H16` holds it equal. Step 4 of `references/takeover.md` says to leave the line out
   where the question offered no move, and git refuses the cases it refuses.
 - **`show`, `handoff` and `adopt` keep the branch their folder has now and the advice of a worktree** for a folder
-  that has another branch or lies in no repository, and call a worktree gone whose start folder is. Only the plan call
+  that has another branch or lies in no repository, and call a worktree gone whose recorded folder is. Only the plan call
   and the takeover brief measure these states.
-- **Every verb takes the folder of a session from its first own record,** also when Claude Desktop moved the session into
-  another worktree since. The plan call and the brief name that other folder; `show`, `release` and the measured
-  uncommitted work, archive and Autopilot runs of the plan stay with the first one.
+- **The changes in a second folder are counted, never carried.** The plan names the folder a session last worked in and the
+  one it left with the number of changes there, and step 4 of `references/takeover.md` says to look there. No list of
+  those files and no patch of them is part of the answer.
 - **A linked worktree in a repository without any commit** is told to start from the base branch, which does not exist
   there. It takes `git worktree add --orphan` or deleted refs to get into that state, and the files are copied by hand
   either way.
-- **A start folder that is gone inside a worktree outside `.claude/worktrees` still reads as a gone folder,** in the plan
+- **A recorded folder that is gone inside a worktree outside `.claude/worktrees` still reads as a gone folder,** in the plan
   as in the dry run, because only there the root above it is known to be the session's. The brief says to look for a
   root above it.
 - **A linked session's start prompt still sends its reader through steps 0 to 4 of `references/takeover.md`**

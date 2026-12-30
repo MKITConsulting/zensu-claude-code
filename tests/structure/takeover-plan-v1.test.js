@@ -28,6 +28,7 @@ function sample(extra = {}) {
     route: { folder: '/work/export', folderGone: false, sameFolder: null, sameRepository: true, moveOffered: true },
     branch: { name: 'claude/export', exists: true, checkedOut: 'same', other: null, commit: null, onlyOnBranch: null, ahead: 3, behind: 0 },
     lastFolder: null,
+    startFolder: null,
     uncommitted: { reason: null, count: 2, changes: [' M a.js', '?? b.js'], comesAlong: true },
     chips: { measured: true, reason: null, chips: [] },
     linked: linkedState([]),
@@ -91,6 +92,7 @@ const rich = () => sample({
   chips: { measured: true, reason: null, chips: [chip(), chip({ id: 'task_2', title: 'Elsewhere', proposal: null, why: 'folder' }), chip({ id: null, title: 'Nameless', proposal: null, why: 'folder' })] },
   branch: { ...sample().branch, checkedOut: 'other', other: 'claude/now', commit: 'a1b2c3d', onlyOnBranch: 2 },
   lastFolder: { path: '/work/elsewhere', branch: 'claude/elsewhere', uncommitted: 3 },
+  startFolder: { path: '/work/start', branch: 'claude/start', uncommitted: 2 },
   linked: linkedState([linked({ preset: { name: 'dev', kind: 'local' } }), linked({ run: null, title: 'Second', decision: 'stays', why: 'ssh' })]),
   reports: { measured: true, reason: null, total: 1, reports: [{ run: RUN, at: 1760000000000, title: 'Report' }] },
   autopilot: runState({ runs: [run({ pr: { number: 12 } })], claims: [run({ runId: 'run_2222' })], foreign: [run({ runId: 'run_3333' })] }),
@@ -183,6 +185,8 @@ test('each decision about a point is part of its id, so a program finds every ad
   one({ instruction: { ...sample().instruction, command: '/ship' } }, `instruction:${digest}`);
   one({ lastFolder: { path: '/x', branch: 'a', uncommitted: 0 } }, `last-folder:${digest}`);
   assert.notDeepEqual(added({ lastFolder: { path: '/x', branch: 'a', uncommitted: 0 } }), added({ lastFolder: { path: '/x', branch: 'b', uncommitted: 0 } }));
+  one({ startFolder: { path: '/x', branch: 'a', uncommitted: 2 } }, `start-folder:${digest}`);
+  assert.notDeepEqual(added({ startFolder: { path: '/x', branch: 'a', uncommitted: 2 } }), added({ startFolder: { path: '/x', branch: 'b', uncommitted: 2 } }));
   one({ summary: { ...sample().summary, question: { text: 'Which one?', origin: 'postTurnSummary' } } }, `question:${digest}`);
   one({ branch: { ...sample().branch, name: 'other' } }, `branch:${digest}`);
   one({ branch: { ...sample().branch, checkedOut: 'other', other: 'claude/new' } }, `branch:${digest}:other:${digest}`);
@@ -441,7 +445,7 @@ test('the release answer is taken only in the form this version knows', () => {
     nested: { repositories: [{ path: 'vendor/lib', kind: 'repository' }, { path: 'sub', kind: 'submodule' }] },
     anchors: [{ owner: 'ended-session', action: 'end', sessionId: OTHER }, { owner: 'source', action: 'end', sessionId: SID }, { owner: 'live-session', action: 'keep', sessionId: OTHER }],
   };
-  assert.deepEqual(mod.releaseFindings(JSON.stringify(answer), SID), { reason: null, detail: null, blockers: answer.blockers, alsoEnds: [OTHER], nested: ['vendor/lib'], layout: 'linked', folder: '/work/export', uncommitted: 1, unpushed: 2, ignored: ['a/'] });
+  assert.deepEqual(mod.releaseFindings(JSON.stringify(answer), SID), { reason: null, detail: null, blockers: answer.blockers.map((blocker) => ({ ...blocker, inStartFolder: false })), alsoEnds: [OTHER], nested: ['vendor/lib'], layout: 'linked', folder: '/work/export', elsewhere: null, uncommitted: 1, unpushed: 2, ignored: ['a/'] });
   const without = (change) => mod.releaseFindings(JSON.stringify({ ...answer, ...change }), SID);
   for (const change of [
     { verdict: 'released' }, { verdict: 'ready' }, { verdict: 'blocked', blockers: [] }, { blockers: [{ code: 7, text: 'x' }] }, { blockers: null }, { anchors: null },
@@ -449,6 +453,9 @@ test('the release answer is taken only in the form this version knows', () => {
   ]) assert.equal(without(change), null, JSON.stringify(change));
   for (const text of ['', 'NOTE', '[]', 'null']) assert.equal(mod.releaseFindings(text, SID), null);
   for (const worktree of [null, undefined, '', 7]) assert.equal(without({ source: { ...answer.source, worktree } }).folder, null);
+  for (const desktopWorktree of [null, undefined, '', 7]) assert.equal(without({ source: { ...answer.source, desktopWorktree } }).elsewhere, null);
+  assert.equal(without({ source: { ...answer.source, desktopWorktree: '/work/desktop' } }).elsewhere, '/work/desktop');
+  assert.deepEqual(without({ blockers: [{ code: 'autopilot-run', text: 'x', inStartFolder: true }, { code: 'autopilot-run', text: 'y', inStartFolder: 'yes' }] }).blockers.map((blocker) => blocker.inStartFolder), [true, false]);
   assert.deepEqual(without({ verdict: 'ready', blockers: [], nested: null, worktreeState: { dirty: null, unpushed: null, ignored: null } }).ignored, null);
 });
 
@@ -522,6 +529,7 @@ test('the route of an Autopilot run follows its chain, its layout, its work orde
   assert.equal(mod.autopilotRoute(run({ innerChain: true, layout: 'nested-workspace' }), true), 'chain-running');
   assert.equal(mod.autopilotRoute(run({ layout: 'nested-workspace' }), true), 'stays-in-its-folder');
   assert.equal(mod.autopilotRoute(run({ workOrder: true }), true), 'stays-in-its-folder');
+  assert.equal(mod.autopilotRoute(run({ inStartFolder: true }), true), 'stays-in-its-folder');
   assert.equal(mod.autopilotRoute(run(), true), 'moves-with-its-folder');
   assert.equal(mod.autopilotRoute(run(), false), 'stays-with-the-old-session');
 });
@@ -706,6 +714,57 @@ test('a session that last worked in another folder has that folder named, with i
   assert.equal(lineWith(asked(), 'Its last step ran'), undefined);
   assert.equal(asked({ lastFolder }).options[0].description, 'I continue in a worktree of my own and leave the old folder as it is.');
   assert.equal(pointOf(planned(), 'last-folder'), undefined);
+});
+
+test('a session that moved away from the folder it started in has that folder named, with its branch and what is uncommitted there, and no archive is promised meanwhile', () => {
+  const startFolder = { path: '/work/start', branch: 'claude/start', uncommitted: 2 };
+  const point = pointOf(planned({ startFolder }), 'start-folder');
+  assert.deepEqual([point.path, point.branch, point.uncommitted], [{ text: '/work/start', from: 'session', cut: false }, { text: 'claude/start', from: 'session', cut: false }, 2]);
+  const line = (extra) => lineWith(asked({ startFolder: { ...startFolder, ...extra } }), 'It started in another folder');
+  const look = ' I look there for work it left behind before I start.';
+  assert.equal(line({}), `It started in another folder, \`/work/start\`, which has the branch \`claude/start\` checked out and 2 uncommitted changes.${look}`);
+  assert.equal(line({ uncommitted: null }), `It started in another folder, \`/work/start\`, which has the branch \`claude/start\` checked out. Whether it holds uncommitted changes could not be told.${look}`);
+  assert.equal(line({ branch: null, uncommitted: null }), `It started in another folder, \`/work/start\`. Whether it holds uncommitted changes could not be told.${look}`);
+  assert.equal(asked({ startFolder }).options[0].description, 'I continue in a worktree of my own and leave the old folder as it is.');
+  const both = asked({ startFolder, lastFolder: { path: '/work/elsewhere', branch: null, uncommitted: 0 } });
+  assert.ok(lineWith(both, 'Its last step ran in another folder, `/work/elsewhere`') && lineWith(both, 'It started in another folder, `/work/start`'));
+  assert.equal(pointOf(planned(), 'start-folder'), undefined);
+  assert.equal(lineWith(asked(), 'It started in another folder'), undefined);
+});
+
+test('an Autopilot run in the start folder names that folder, and the question offers no move as the way to lift its block', () => {
+  const inStartFolder = true;
+  const state = (extra = {}) => ({
+    autopilot: runState({ runs: [run({ inStartFolder, folder: '/work/start' })], ...extra }),
+    release: free({ blockers: [{ code: 'autopilot-run', text: 'why', inStartFolder }] }),
+  });
+  const plan = planned(state());
+  const [point, blocker] = [pointOf(plan, 'autopilot'), pointOf(plan, 'blocker')];
+  assert.deepEqual([point.id, point.route, point.folder], ['autopilot:own:run_1234:stays-in-its-folder:start-folder', 'stays-in-its-folder', { text: '/work/start', from: 'session', cut: false }]);
+  assert.deepEqual([blocker.id, blocker.code, blocker.inStartFolder], ['blocker:autopilot-run:start-folder', 'autopilot-run', true]);
+  const question = asked(state());
+  assert.equal(lineWith(question, 'Autopilot run'), 'Autopilot run `run_1234` at `TEAM_REVIEW` stays in the folder the old session started in, `/work/start`, and goes on only from a session that works there.');
+  assert.equal(lineWith(question, 'The old folder stays protected'), 'The old folder stays protected for now, because an unfinished Autopilot run is recorded in the folder the old session started in. The line about that run says what happens with it.');
+  assert.equal(lineWith(question, 'Unless I move it here'), undefined);
+  const claimed = asked({ autopilot: runState({ claims: [run({ inStartFolder, folder: '/work/start' })] }) });
+  assert.equal(lineWith(claimed, 'Autopilot run'), 'Autopilot run `run_1234` at `TEAM_REVIEW`: its move was interrupted in the folder the old session started in, `/work/start`, so I finish that move before the old folder is moved or released.');
+  const here = { autopilot: runState({ runs: [run()] }), release: free({ blockers: [{ code: 'autopilot-run', text: 'why' }] }) };
+  assert.deepEqual([pointOf(planned(here), 'autopilot').folder, pointOf(planned(here), 'blocker').inStartFolder, pointOf(planned(here), 'blocker').id], [null, false, 'blocker:autopilot-run']);
+  assert.equal(lineWith(asked(here), 'Unless I move it here'), 'Unless I move it here, the old folder stays protected for now, because an unfinished Autopilot run is recorded there. The line about that run says what happens with it.');
+  for (const code of mod.PLAN_CODES['blocker.code']) for (const placed of [true, false]) assert.doesNotMatch(asked({ release: free({ blockers: [{ code, text: 'x', inStartFolder: placed }] }) }).lines.join('\n'), /\{there\}/, code);
+});
+
+test('a desktop record that names another worktree makes the archive unread, and the question names that worktree and promises no archive', () => {
+  const plan = planned({ release: free({ elsewhere: '/work/desktop' }) });
+  assert.deepEqual([sourceOf(plan, 'archive').state, sourceOf(plan, 'archive').reason.code], ['unreadable', 'other-worktree']);
+  const { id, layout, deletesFolder, path: named, uncommitted, unpushed, ignored, ignoredPaths } = pointOf(plan, 'archive');
+  assert.deepEqual([id, layout, deletesFolder, named.text, uncommitted, unpushed, ignored, ignoredPaths], [`archive:linked:${mod.digestOf('/work/desktop')}`, 'linked', true, '/work/desktop', null, null, null, []]);
+  const question = asked({ release: free({ elsewhere: '/work/desktop' }) });
+  assert.equal(lineWith(question, 'The record of Claude Desktop'), 'The record of Claude Desktop names another worktree for the old session, `/work/desktop`, and archiving the session deletes that one. I look into it before I say that you can archive.');
+  assert.equal(question.options[0].description, 'I continue in a worktree of my own and leave the old folder as it is.');
+  assert.equal(lineWith(question, 'Could not be read'), undefined);
+  assert.equal(sourceOf(planned({ release: free({ layout: 'gone', folder: null, elsewhere: '/work/desktop' }) }), 'archive').state, 'unreadable');
+  assert.equal(lineWith(asked(), 'The record of Claude Desktop'), undefined);
 });
 
 test('the archive point names the folder the dry run measured', () => {

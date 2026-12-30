@@ -34,7 +34,7 @@ other admitted transcript to find its siblings.
 
 - `resolve()` runs tiers 1 and 2 over `idCandidateRows`: the inventory entries whose file stem
   satisfies `matchesSessionId` or `matchesSessionIdPrefix` (6 characters or more), built through
-  the same row builder and sorted by activity. Those two functions are the only definition of
+  the same row builder, one row per session, and sorted by activity. Those two functions are the only definition of
   the id tiers: `idCandidateRows` filters with them and the ladder matches with them, over the
   candidate rows when there are any and over the full index otherwise. Tiers 3 to 7 always run
   over the full index, which `resolve()` builds lazily, so an id selector that settles at tier 1
@@ -44,21 +44,29 @@ other admitted transcript to find its siblings.
   `resolve()` runs, first in the scan window and, when no `--days` was passed, once more without one. It fails
   when the inventory or both looks lack the id, so an unknown id opens no transcript (`PV14`) and an old session is
   found (`PV38`).
-- `siblings()` filters the memoized index when one exists. Otherwise it reads the first
-  `CWD_PROBE_BYTES` (64 KiB) of each admitted transcript and takes the first `"cwd":"…"` with a
-  sticky match at the first literal occurrence, provided the line that holds it ends inside the
-  window. When that line is a main-chain record of another session, the transcript is a fork, and
-  the probe answers with `forkOwnCwd`, the value the row takes too
-  (`.claude/rules/session-trail-fork-anchor.md`). A probe that finds a cwd and maps it to another
-  worktree skips the file; a miss, an empty value, a cut value, a line that does not end inside
-  the window and a fork with no own cwd fall back to the full row. Only plain-text `show` calls
+- `siblings()` filters the memoized index when one exists. Otherwise `mayWorkIn` decides which
+  admitted transcripts are read in full, without ever settling a session itself: every one it lets
+  through gets the full row, and only the row's own worktree counts. It reads the first
+  `CWD_PROBE_BYTES` (64 KiB) and takes the first `"cwd":"…"` with a sticky match at the first
+  literal occurrence, provided the line that holds it ends inside the window (`firstCwdOf`). When
+  that line is a main-chain record of another session, the transcript is a fork, and the probe
+  answers with `forkOwnCwd`, the first own cwd the row sees too
+  (`.claude/rules/session-trail-fork-anchor.md`). A first folder that has the name of the
+  transcript's directory is the own folder, so another worktree skips the file. One that has not
+  belongs to a session that moved, so the last 64 KiB are read as well (`lastCwdOf`), and a last
+  `cwd` with that name settles it the same way. When neither has it, the file is read in full if
+  its first folder lies in the worktree shown or its directory opens with that worktree's name,
+  because only then can the registry, the desktop record or a record in the middle still place it
+  there. A miss, an empty value, a cut value, a line that does not end inside the window, a fork
+  with no own cwd and a tail that cannot be read fall back to the full row. Only plain-text `show` calls
   it; `show --json` returns before it. Measured on the same machine: the first cwd ends within
   64 KiB in 2,416 of 2,420 transcripts; on 2026-10-13 the line that holds it ended within 64 KiB
   in 2,561 of 2,565.
 - `keepOwners()` takes the keep keys of the live anchors it must attribute and builds a row only
   for an inventory entry whose session id hashes to one of them. The caller reads the map only
   at those keys.
-- `ccdApp(id)` answers one session's desktop record. One pass reads every `local_*.json` of every
+- `ccdApp(id)` answers one session's desktop record, for the title and the owner of a row and for the
+  folder of one whose own records and registry entry do not have the name of its directory. One pass reads every `local_*.json` of every
   store into one reusable buffer, `RECORD_SCRATCH`, and records the files in which a
   `"cliSessionId"` key carries each id; only those files are parsed, and `settledRecord` decides
   what they answer: matches in two stores settle the id as ambiguous (`CCD_AMBIGUOUS`, no
@@ -70,13 +78,23 @@ other admitted transcript to find its siblings.
 **Coupled sites that must move together.**
 
 - `buildIndexRow` is the ONE row builder for the full index and every targeted path, and its
-  filters (window and live exception, 200-byte floor, cwd fallback, repo scope, activity cutoff)
+  filters (window and live exception, 200-byte floor, own folder, repo scope, activity cutoff)
   are the only place they exist; a filter added to a targeted path alone would let the two
-  answers diverge. The row literal must stay the first `const row = {` in the file, because
+  answers diverge. Its folder is the answer of `ownFolder`, whose rule
+  `.claude/rules/session-trail-fork-anchor.md` owns. The row literal must stay the first `const row = {` in the file, because
   `worktree-advice-v1.test.js` locates it that way.
+- `sessionRow` is the ONE way from an inventory entry to a row, for `buildIndexUncached`,
+  `idCandidateRows`, `siblings` and `keepOwners`. A session that entered a worktree has two transcripts, and
+  `transcriptInventory` keeps every file of an id in `scope.files`, so the row is the newest of
+  them by `newestFirst`: the newer activity, and at equal activity the later file time. A path that
+  calls `indexRow` itself brings the second row back. `newestFirst` is also the order of every list
+  and of a tier that collapses.
 - A tier placed ahead of the id tiers, or a change to `matchesSessionId` or
   `matchesSessionIdPrefix`, changes which selectors the candidate rows answer.
-- `worktreeOfCwd` is the one cwd-to-worktree mapping for the row, the probe and `selfIdentity`.
+- `worktreeOfCwd` is the one cwd-to-worktree mapping for the row, the probe and `selfIdentity`, and
+  `projectNameFits` the one comparison of a path with a directory name for both. A probe that took a
+  moved session's first folder as its own would drop it beside the sessions of its worktree and list
+  it beside those of the worktree it left.
 - `firstCwdOf` copies the first-cwd pattern of `summarize`, and its window must stay inside
   `HEAD_BYTES`, the head `readTranscript` keeps for a transcript above `FULL_READ_LIMIT`.
   Otherwise the probe can find a first cwd the row never sees and drop a real sibling. Both
@@ -88,7 +106,8 @@ other admitted transcript to find its siblings.
   stores `CCD_AMBIGUOUS` holds for an id there, and otherwise reads the path once, for `repositoryVerdicts`, `openTaskChips`,
   `linkedSessions` and `unreadReports` alike, and in the companion for the short status of
   `remainingWorkOf`.
-- `ccdAppEntry` is the one desktop-entry builder, and `ccdIndex` and `ccdApp` both call it.
+- `ccdAppEntry` is the one desktop-entry builder, and `ccdIndex` and `ccdApp` both call it. Its `cwd`
+  and `worktreePath` are candidates of `ownFolder` and nothing else.
   `DR3` in the verdict suite derives the stored key set from it and fails when either walk
   builds its entry another way.
 - The `T22` guards in `test-session-trail-skill.sh` pin the `projectDirs`, `entries`,
@@ -280,6 +299,12 @@ source in another data folder of the same account.
   would make the targeted path miss a record the full walk finds.
 - A transcript that changes between the probe and the full row is judged by the probe for the
   skip decision.
+- A sibling whose folder only the registry, the desktop record or a record in the middle names is found
+  by the name of its directory, which opens with the name of the worktree it lies in. One recorded
+  through another spelling of that worktree, such as a symbolic link, is left out.
+- The slug prefix of a repo-scoped run is cut at 200 characters, where Claude Code cuts the name of
+  a directory, so two repositories whose roots share those first 200 are listed together until
+  `inRepo` tells them apart by the folder.
 
 **Pins.** The `TL` family in `tests/structure/test-session-trail-verdict.sh`: a read trace and a
 desktop-record parse count through an `--import` preload, targeted-versus-full equivalence for
