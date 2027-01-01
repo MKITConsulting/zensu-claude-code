@@ -100,7 +100,7 @@ test('gitEnvironment and its scrub list come from git-environment-v1.js, which r
   const builtins = [...source.matchAll(/\brequire\s*\(\s*(['"])(node:[a-z_/]+)\1\s*\)/g)];
   assert.strictEqual(calls.length, builtins.length);
   assert.strictEqual(/^\s*import\b/m.test(source), false);
-  for (const copy of [['skills', 'session-trail'], ['plugins', 'session-hub', 'skills', 'session-trail']]) {
+  for (const copy of [['plugins', 'session-hub', 'skills', 'session-trail']]) {
     const file = path.join(ROOT, ...copy, 'scripts', 'trail.mjs');
     const trail = fs.readFileSync(file, 'utf8');
     const start = trail.indexOf('function gitChildEnvironment() {');

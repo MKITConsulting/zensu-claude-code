@@ -276,7 +276,7 @@ new one — the shape it refuses is byte-identical.
   arm and `WB1a` the non-directory half. The canonical arm is the one that mirrors the gate's `is not canonical` check, so
   a divergence between the two ladders would not be observed.
 - **Nothing in this repository can measure `hooks/lib` coverage.** The only `c8` script in
-  `package.json` includes `skills/session-trail/scripts/*.mjs`; the 80.93% / 72.63%
+  `package.json` includes `plugins/session-hub/skills/session-trail/scripts/*.mjs`; the 80.93% / 72.63%
   figures quoted for this feature came from an ad-hoc invocation and are not reproducible
   by any command in the tree. An explicit `hooks:coverage` script is the fix. Note also
   what re-measuring cannot catch: the vacuous `AC-D04b` is invisible to a

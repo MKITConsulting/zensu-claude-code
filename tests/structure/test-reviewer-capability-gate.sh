@@ -1219,7 +1219,7 @@ for text in docs/configuration.md docs/session-control.md docs/gates.md docs/rev
   docs/build-workflow.md docs/session-control-release-gate.md evals/session-control/README.md \
   skills/gauntlet-loop/SKILL.md skills/gauntlet-loop/references/harness.md skills/ghost-scan/SKILL.md \
   skills/cover/SKILL.md skills/docs/SKILL.md skills/build/SKILL.md \
-  skills/session-trail/references/limits.md skills/session-trail/references/takeover.md; do
+  plugins/session-hub/skills/session-trail/references/limits.md; do
   grep -qE 'not a sandbox|no sandbox' "$PLUGIN/$text" || SANDBOX_MISSING="$SANDBOX_MISSING $text"
 done
 [ -z "$SANDBOX_MISSING" ] && check "every operator text that names the subagent shell says the guard is not a sandbox" PASS \

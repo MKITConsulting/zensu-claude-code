@@ -441,7 +441,7 @@ every rule below, and the shell calls its CLI. It is not a built-ins-only module
 the plugin-data guard and the re-anchor already share. It takes the read-only prefix
 `READ_ONLY_GIT` and the git environment scrub `gitEnvironment` from `git-read-only-v1`, a new
 leaf module in `hooks/lib/` that requires built-ins only: `READ_ONLY_GIT` moves there from
-`skills/session-trail/scripts/trail.mjs`, where it is a private constant today, and
+`plugins/session-hub/skills/session-trail/scripts/trail.mjs`, where it is a private constant today, and
 `gitEnvironment` from `hooks/lib/evidence-run-v1.js`. The parser (PR B), the evidence runner
 (PR C) and `trail.mjs` (PR D) import both from there, so no consumer keeps a copy and no
 require cycles through the parser. A path is accepted only if all of the following hold.
@@ -536,7 +536,7 @@ symbol rather than by line, because the stage-2 pull requests move most of these
 | Edit gate | The state-file hardening covers every root's `.zensu/state`, and a test path is classified relative to the top of the root that owns it. | `hooks/checks/pre-edit-tdd-reminder.sh`, `hooks/lib/edit-path-class-v1.js`, `tdd_is_test_path` in `hooks/lib/zensu-tdd-phase.sh` |
 | Write gate (opt-in) | While `hooks.bashWriteGate` is `true`, rules (B) and (C) accept a path inside any declared root, and `TEMP_SAFE` rejects a temp entry that contains any member of the union. Rule (A)'s `tracked()` probe, which runs `git ls-files --error-unmatch` and `rev-parse` with neither the read-only prefix nor the scrub today, takes both from `git-read-only-v1` for a path inside a code root. | `hooks/lib/bash-source-write-parse.js`, `hooks/pre-bash-source-write-gate.sh` |
 | Doctor | The topology row lists the declared roots and warns only about undeclared foreign ones. | `claimTopologyRow` in `hooks/lib/zensu-doctor-report.js` |
-| Session-trail | `gitState` runs once per root (§6.4). | `skills/session-trail/scripts/trail.mjs` |
+| Session-trail | `gitState` runs once per root (§6.4). | `plugins/session-hub/skills/session-trail/scripts/trail.mjs` |
 
 The write gate's parser receives the anchor today as `CLAUDE_PROJECT_DIR`, an assignment the
 hook makes in front of its own `node` call, and the hook payload on stdin
@@ -549,18 +549,18 @@ the list from an inherited or a command environment.
 
 ### 6.4 Session transferability
 
-`/zensu:session-trail` keeps working unchanged, because a multi-root session still
-has exactly one `cwd` and one transcript. What degrades is fidelity, and one part
+`/session-hub:session-trail`, the skill of the `session-hub@zensu` companion, keeps working
+unchanged, because a multi-root session still has exactly one `cwd` and one transcript. What degrades is fidelity, and one part
 of it degrades dangerously.
 
-`gitState(cwd, full)` (`skills/session-trail/scripts/trail.mjs:2981`) takes a
+`gitState(cwd, full)` (`plugins/session-hub/skills/session-trail/scripts/trail.mjs:2563`) takes a
 single path, and that path is the anchor. In this topology the anchor is clean
 while the changed files sit in the code roots, so a `takeover` brief would report
 no uncommitted changes for a session with a dirty tree in two other repositories.
 That is the same silent-green failure as §2, relocated into the handover path.
 
 The fix costs no schema, and it adds no write of its own. `trail.mjs`'s only write
-channel of its own is the lineage ledger (`skills/session-trail/references/commands.md:46`), and its
+channel of its own is the lineage ledger (`plugins/session-hub/skills/session-trail/references/commands.md:46`), and its
 `release --apply` verb also ends keep anchors through the worktree-keep module — it had
 no write at all when this paragraph was first written, so state what the FIX costs
 rather than what the script lacks. It may read the declared roots through
@@ -570,7 +570,7 @@ grouped by label.
 Two properties stay as they are, deliberately:
 
 - **Resume happens in the anchor, always.** The printed
-  `cd -- <cwd> && claude --resume <id>` (`trail.mjs:5172`) already lands there.
+  `cd -- <cwd> && claude --resume <id>` (`trail.mjs:4339`) already lands there.
   Resuming inside a code root would present a different `CLAUDE_PROJECT_DIR` while
   the recorded `project_root` still EXISTS, and a present-but-different root is
   never relaxed — the orphaned relaxation requires the recorded path to be absent.
@@ -585,7 +585,7 @@ Two properties stay as they are, deliberately:
   read-only prefix of §6.2 like every other consumer.
 - **Discovery stays anchor-scoped.** `list` keeps only transcript directories
   whose name starts with the slug of the repo's main checkout
-  (`skills/session-trail/references/limits.md:12`), so from a code root's repository the
+  (`plugins/session-hub/skills/session-trail/references/limits.md:12`), so from a code root's repository the
   session is reachable only via `--all` or from the anchor. This is pre-existing
   behavior that multi-repo makes more consequential; this proposal does not
   change it and must not claim to.
@@ -858,7 +858,7 @@ repository's configuration — an fsmonitor hook, an index refresh, a clean filt
 probe (§6.3) makes that happen on turn ends, with no tool call and no permission prompt. Every
 git call into a code root therefore carries the read-only prefix of §6.2 —
 `--no-optional-locks`, `-c core.fsmonitor=false` and `-c diff.autoRefreshIndex=false`, as
-measured for `skills/session-trail/scripts/trail.mjs` — and the environment scrub. That
+measured for `plugins/session-hub/skills/session-trail/scripts/trail.mjs` — and the environment scrub. That
 includes the audit's per-claim `check-ignore`, which lacks the prefix today, and rule (A)'s
 `tracked()` probe, which lacks both (§6.3). A clean filter still runs under all
 three, and no git flag stops it. That is a named bound (§11), the same one session-trail

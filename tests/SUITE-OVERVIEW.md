@@ -273,8 +273,7 @@ consistency. Heaviest: `pr-team-review-skill` (~121).
 transcripts under a synthetic `HOME` and asserts what `trail.mjs` actually decides about
 taking a session over, which its structural sibling can only pin as vocabulary. It skips
 loudly where `os.homedir()` does not follow `$HOME`, rather than reporting against the
-developer's real sessions. Both suites grade the companion's copy, and `PL1` holds PLM's frozen
-copy to it on one fixture. `session-trail-lineage` is behavioural too: it drives the
+developer's real sessions. Both suites grade the companion's copy, the only one. `session-trail-lineage` is behavioural too: it drives the
 machine-wide takeover ledger the skill writes and the chain walk that reads it back.
 
 `skill-text-budget` is the one suite in this group that reads EVERY skill, a companion
@@ -306,12 +305,12 @@ file: its `PermissionRequest` entry and its wait inside the hook timeout, the cu
 the smaller bounds until the line fits, the events it ignores, the request it relays, and, against a
 stand-in courier, the exact line, the withdrawn reply and a courier that ends with the hook.
 
-`session-hub-receipt` drives both receipt writers: PLM's frozen UserPromptSubmit hook for
-`/zensu:session-trail` on handover contract 1, and the companion's Node entry for
-`/session-hub:session-trail` on contract 2, with its `~/.zensu/config.json` switch, plugin-root
-and subagent guards. Each writes one private receipt for its own exact takeover command and
-nothing for the other's or any other prompt, and both `trail.mjs` copies accept the `--receipt`
-flag.
+`session-hub-receipt` drives the companion's Node receipt entry for
+`/session-hub:session-trail` on handover contract 2, with its `~/.zensu/config.json` switch,
+plugin-root and subagent guards: one private receipt for its own exact takeover command and
+nothing for PLM's retired command or any other prompt, and `trail.mjs` accepts the `--receipt`
+flag. It also pins what PLM keeps: no receipt hook, the tombstone handover contract and the stub
+skill.
 
 `session-hub-takeover-notice` drives PLM's notice for the companion's takeover command: one
 `additionalContext` notice while the opt-in source-write gate is on, naming the refusal of writes
@@ -321,12 +320,13 @@ subagent and with no `node` child on a prompt that does not name the command. It
 command name to the companion contract's takeover prefix.
 
 `session-hub-usage-feed` pins the Session Hub's usage-feed contract byte for byte, the
-`modules` entry of the companion's `hooks/hooks.json`, its byte identity with PLM's frozen copy,
-and the shape of `hooks/usage-feed.ts` against that
+`modules` entry of the companion's `hooks/hooks.json`, that PLM ships no feed of its own, and
+the shape of `hooks/usage-feed.ts` against that
 contract: its two constants, the keys of its record and of each reading, the engine calls and
 environment names it reaches, the two events it hooks and its type-only imports. It reads the
 module as text, because CI has no Claude Code to load it. The module's behaviour is tested by
-`tests/mods/usage-feed.test.ts` under `claude plugin test .`, which runs only where a Claude Code
+`tests/mods/usage-feed.test.ts` through `tests/mods/run-usage-feed-test.sh`, which stages the
+companion for `claude plugin test` and runs only where a Claude Code
 of at least 2.1.296 is installed and is not part of `run-all.sh`.
 
 `hook-payload-stdin` is the one suite in this group that reads EVERY hook. It drives
@@ -549,7 +549,7 @@ Generated from `tests/profiles/unit-files.v1.json` by `node tests/structure/lib-
 | `structure/windows-safety-shard.test.js` | 5 | – | `test-windows-ci-contract.sh` (metadata, all) | Windows Safety shard partitioning, with no suite duplicated or lost. |
 | `structure/work-order-v1.test.js` | 107 | win32 not run | `test-work-order-runtime.sh` | The work-order runtime: the CLI error grammar, the ledger-to-stage mapping, lease renewal and expiry, the inert context outside the mode, the branch prefix, the DONE delivery order with refused stages and replayed terminal sends, bind-spec and the plan approval, questions and follow-ups against the fake's service rules, overturned automatic answers and their keys beside older runtimes, the Stop budget and its wait on in-flight review seats of the session's evidence leases, the gate with its cobra word reading, its redirections removed as the shell removes them after the released reading allowed a command, the command substitutions of an unquoted heredoc body, its refusal when that reader cannot load and its linear shell-flag scan, the refusals of the zensu CLI that are never retried, the side-effect-free bound verb and the takeover release plan. |
 | `structure/workflow-dispatch-inputs.test.js` | 26 | – | `test-workflow-dispatch-inputs.sh` | Dispatcher-controlled values reach workflow run scripts only through env or a trusted runner variable. |
-| `structure/worktree-advice-v1.test.js` | 67 | win32 2 | `test-session-trail-verdict.sh` | The companion's session-trail takeover destination advice: every arm on both legs, the carry-over recipe and the move alternative, plus the briefShellArg carrier census of both trail.mjs copies. |
+| `structure/worktree-advice-v1.test.js` | 66 | win32 2 | `test-session-trail-verdict.sh` | The companion's session-trail takeover destination advice: every arm on both legs, the carry-over recipe and the move alternative, plus its briefShellArg carrier census. |
 | `structure/worktree-keep-v1.test.js` | 102 | – | `test-worktree-keep.sh` | Worktree keep: managed-worktree detection, the nested-repository scan and hold, and anchor retirement. |
 | `structure/zen-anchor-assertions.test.js` | 24 | – | `test-zen-mode.sh` | The zen-mode eval graders: every assertion body compiled and a pinned pass and fail vector. |
 | `structure/zen-anchor-v1.test.js` | 25 | – | `test-zen-mode.sh` | The zen-mode chain anchor: the shape-to-line mapping, the failed mark and the closed chain. |

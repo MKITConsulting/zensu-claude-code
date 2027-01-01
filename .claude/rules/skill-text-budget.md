@@ -64,7 +64,7 @@ substitutes `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_PLUGIN_DATA}` in a `SKILL.md` 
 reference is read with `Read` and keeps them literal, and the Bash tool has neither variable
 set, so a command copied from a reference would run against `/hooks/…`. A reference therefore
 names a placeholder the rendered router resolves: `skills/build/` spells `{plugin_root}` and
-`{plugin_data}`, which its Phase 0 step 1 defines; `skills/session-trail/` names the tool
+`{plugin_data}`, which its Phase 0 step 1 defines; `plugins/session-hub/skills/session-trail/` names the tool
 command of its router; `skills/pr-team-review/` spells `<absolute-plugin-root>` in `rules/`
 and `<absolute-plugin-data>` in `references/`, which its Step 0 defines, and the shell blocks
 of both use the `$ROOT` that Step 0 sets. A suite that runs a command extracted from a
@@ -80,8 +80,7 @@ The model resolves a relative path against its working directory, which is the u
 a bare `docs/configuration.md` reads that project's own file of the same name, or nothing. So
 a `SKILL.md` body names a plugin doc as `${CLAUDE_PLUGIN_ROOT}/docs/…`, and a reference or rule
 file names it through its router's placeholder: `{plugin_root}/docs/…` in `skills/build/`,
-`<absolute-plugin-root>/docs/…` in `skills/pr-team-review/`, `skills/session-trail/` and
-`skills/work/`, whose routers each carry one sentence defining it, and `$ROOT/docs/…` in
+`<absolute-plugin-root>/docs/…` in `skills/pr-team-review/` and `skills/work/`, whose routers each carry one sentence defining it, and `$ROOT/docs/…` in
 `skills/autopilot/`, whose router sets `ROOT="${CLAUDE_PLUGIN_ROOT}"`. `B8` derives the plugin
 docs from the files under `docs/` and fails on a bare or skill-relative (`../../docs/…`)
 spelling in a body, on `${CLAUDE_PLUGIN_ROOT}/docs/…` in a reference, where it is not
@@ -95,7 +94,7 @@ A path that names no plugin doc, such as a project's `docs/*.md` glob or the doc
 every source absolute), and the router check is a substring test, so a router that mentions
 its placeholder without defining it passes.
 
-**Split skills:** `skills/session-trail/`, `skills/build/`, `skills/pr-team-review/` and two
+**Split skills:** the companion's `plugins/session-hub/skills/session-trail/`, `skills/build/`, `skills/pr-team-review/` and two
 parts of `skills/ghost-scan/`: the confidence heuristic (`references/confidence-score.md`) and
 the Phase 5b cross-component journey pass (`references/cross-component-journeys.md`). Each
 split lowers or removes its allowlist entry and re-points the suites that slice the moved

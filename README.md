@@ -187,22 +187,18 @@ changelog, and neither needs the other.
 | `session-hub@zensu` | `claude plugin install session-hub@zensu` | The companion for the Zensu Session Hub: `/session-hub:session-trail`, the handover receipt and the usage feed, and nothing else. [Its README](plugins/session-hub/README.md) |
 
 The Session Hub types `/session-hub:session-trail takeover …` into the session
-it moves, so it needs the companion, not Zensu. Zensu still carries its own
-copy of `/zensu:session-trail`, its receipt hook and the usage feed, frozen
-until a later release removes them; with both plugins enabled, each receipt
-hook answers only its own command and both usage-feed copies write the same
-file. While `hooks.bashWriteGate` is on, Zensu adds one notice to a takeover
-command typed as `/session-hub:session-trail takeover …`: its opt-in
-source-write gate refuses source writes and git commands, commits included,
-outside the session's Session Control root, and
+it moves, so it needs the companion, not Zensu. Zensu carries none of the
+Session Hub parts: its `/zensu:session-trail` only says that the skill moved
+and how to install the companion, and its handover contract is a tombstone
+that tells the Session Hub that Zensu offers no takeover. Moving a session
+needs the companion and Zensu Session Hub 0.3.0 or newer; an older Session Hub
+asks you to update it. While `hooks.bashWriteGate` is on, Zensu adds one
+notice to a takeover command typed as `/session-hub:session-trail takeover …`:
+its opt-in source-write gate refuses source writes and git commands, commits
+included, outside the session's Session Control root, and
 `/zensu:adopt-session --reanchor` moves that root. A linked session started
 from a takeover brief gets no notice, so the companion's briefs state that rule
 themselves.
-
-`session-hub@zensu` installs once its first release, `session-hub--v1.0.0`, is
-published, right after the Zensu release that ships its marketplace entry; until
-then its install fails on a tag that does not exist yet. Moving a session
-through it also needs a Session Hub release that reads its handover contract 2.
 
 ## Try it
 
@@ -298,7 +294,7 @@ make no `zensu` call at all.
 |-------|--------------|-------|
 | `/zensu:setup` | Interactive first-run configuration | — (a Zensu account for its optional login step) |
 | `/zensu:zensu-help` | Ask how Zensu or the plugin works. Read-only Q&A | — |
-| `/zensu:session-trail` | See what your other Claude Code instances are doing, take a session over and then release the old one so it can be archived, and trace where a session was continued across windows and accounts. Frozen: the Session Hub uses the companion's `/session-hub:session-trail` ([Two plugins](#two-plugins)) | — |
+| `/zensu:session-trail` | Moved to the `session-hub@zensu` companion as `/session-hub:session-trail`; this skill only says how to install it ([Two plugins](#two-plugins)) | — |
 
 #### Recovery
 
@@ -358,7 +354,7 @@ Not every hook can be turned off:
 
 | | Hooks | How |
 |-|-------|-----|
-| **Switched off by a config key** | The banner and primer, the pulse context line, the intent router, zen-mode, both delivery-route questions, the best-solution-first reminder (main thread only), the context nudge, automatic feature context, the worktree-keep hooks, the Session Hub receipt, the reviewer-spawn grant, the auto-fix loop, the workflow-launch recorder, the Stop backstops, the Zensu CLI write-gate and the secret scan | A `hooks.*` key, or `context.compactionNudge`, set to `false` |
+| **Switched off by a config key** | The banner and primer, the pulse context line, the intent router, zen-mode, both delivery-route questions, the best-solution-first reminder (main thread only), the context nudge, automatic feature context, the worktree-keep hooks, the reviewer-spawn grant, the auto-fix loop, the workflow-launch recorder, the Stop backstops, the Zensu CLI write-gate and the secret scan | A `hooks.*` key, or `context.compactionNudge`, set to `false` |
 | **Off unless you opt in** | The source-write gate's checks of Bash writes | `hooks.bashWriteGate: true` |
 | **Bypassed only through the environment** | The TDD phase gate | `ZENSU_TDD_GATE=off` in the environment Claude Code starts with |
 | **Always on while the plugin is enabled** | Session Control and the capability gate that confines subagents (`hooks.subagentShell: false` only withdraws their `Bash`), the Session Control check inside the source-write gate, evidence discipline, the plugin-data guard, the browser consent gate and its recorder, the artifact path redactor, the prompt-ledger reset, Autopilot resume context, the review-evidence hooks, the work-order hooks (inert outside a work-order session), the background-review hand-back and both automatic work-capture hooks | Disable the plugin ([Turn Zensu off or remove it](#turn-zensu-off-or-remove-it)) |
@@ -403,8 +399,8 @@ What stays behind:
   `.claude/worktrees/`, and the `.worktree-keep` line in the repository's
   `.git/info/exclude`.
 - `~/.claude/zensu/` (under `CLAUDE_CONFIG_DIR` when that is set): the session
-  lineage ledger that `/zensu:session-trail` shares with the companion's
-  `/session-hub:session-trail`, the Session Hub receipts and the usage files.
+  lineage ledger, the Session Hub receipts and the usage files, written by the
+  companion's `/session-hub:session-trail` and by earlier Zensu releases.
 - The `zensu` CLI and its stored login, which are a separate install. Run
   `zensu auth logout` before you remove the CLI.
 
@@ -495,22 +491,10 @@ self-hosting keeps the data under your control.
 
 ### Session Hub usage feed
 
-Zensu still carries one optional hooks module, `hooks/usage-feed.ts`, for the
-Zensu Session Hub, a macOS app that shows the five-hour and weekly limits of
-several Claude accounts. It is the same file the `session-hub` companion ships,
-and Zensu keeps it only until a later release leaves the feed to the companion.
-The module writes only while the directory
-`<config root>/zensu/session-hub/v1/usage/` already exists, a directory only the
-Session Hub creates, so on a machine without the Session Hub nothing is written.
-It then writes one file per session with the session id, the time of the
-reading, for the five-hour and seven-day windows the percentage used and the
-reset time, and the id of the Claude account the session runs in, which Claude
-Desktop names to the sessions it starts, or `null` when the session has no such
-id, such as one in a terminal: no prompt, response, title, path, project,
-email address or other account data, and nothing leaves your machine. With both
-plugins enabled, both copies write the same file under the same rule. When it
-writes, how to stop it and what happens when Claude Code switches the module off
-are described in the companion's
+Zensu carries no hooks module. The usage feed of the Zensu Session Hub, a macOS
+app that shows the five-hour and weekly limits of several Claude accounts,
+ships in the `session-hub@zensu` companion alone. What it writes, when it does
+not run and how to stop it are described in the companion's
 [README](plugins/session-hub/README.md#usage-feed).
 
 ## Requirements

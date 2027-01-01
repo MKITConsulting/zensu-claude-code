@@ -221,9 +221,8 @@ whose added lines move the line citations of `docs/multi-repo-chains-spec.md` an
 `skills/autopilot/SKILL.md` and `rules/pr-open.md`; the takeover sentence of
 `.claude/rules/autopilot-gate-reentry.md`; the settle paragraphs of the adopt and release skills;
 `prNumber` and the foreign remedy in `hooks/lib/zensu-doctor-report.js` and the autopilot bullet of
-`skills/doctor/SKILL.md`; the session-trail module `autopilot-runs-v1.mjs` (both byte-identical
-copies), `planCardRunRoute` in the companion's `trail.mjs` and the takeover, handoff and commands
-references of both copies; `.github/scripts/session-hub-release-order.sh`, which refuses a companion
+`skills/doctor/SKILL.md`; the companion's session-trail module `autopilot-runs-v1.mjs`,
+`planCardRunRoute` in its `trail.mjs` and its takeover, handoff and commands references; `.github/scripts/session-hub-release-order.sh`, which refuses a companion
 release while the newest PLM tag ships no `skills/autopilot-settle/SKILL.md`, and the order paragraph
 of `.claude/rules/session-hub-companion.md`; the settle paragraph of `docs/build-workflow.md` and the
 release-window row of `docs/configuration.md`. Pins, in `tests/structure/test-autopilot-settle-cli.sh`

@@ -294,8 +294,8 @@ test('a pull request is kept only when its URL has the pull-request shape and en
   assert.equal(lines.filter((line) => line.startsWith('- pull request: ')).length, 2);
 });
 
-test('the pull-request shape is the one both trail.mjs copies use', () => {
-  for (const copy of ['../../skills/session-trail/scripts/trail.mjs', '../../plugins/session-hub/skills/session-trail/scripts/trail.mjs']) {
+test('the pull-request shape is the one the companion\'s trail.mjs uses', () => {
+  for (const copy of ['../../plugins/session-hub/skills/session-trail/scripts/trail.mjs']) {
     const src = fs.readFileSync(new URL(copy, import.meta.url), 'utf8');
     const line = src.match(/^const PR_URL_SHAPE = \/(.*)\/;$/m);
     assert.ok(line, `${copy} no longer spells PR_URL_SHAPE on one line`);

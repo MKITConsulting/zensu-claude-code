@@ -20,7 +20,7 @@ main-thread skills       /zensu:build         Zensu Dashboard
 
 **Layer 3 — Tracking (HOW is progress tracked?):** Web dashboard for POs and stakeholders — security scores, tier matrix, journey health, coverage trends. No terminal required.
 
-**A second plugin, outside the three layers.** The `zensu` marketplace also lists `session-hub@zensu`, the Zensu Session Hub companion in `plugins/session-hub/`: `/session-hub:session-trail`, one Node receipt hook and the usage-feed module, with no Session Control, no gate and no review chain. It loads nothing from this plugin. Its vendored libraries, the usage-feed module with its contract, and the lineage ledger module are byte-identical copies of this plugin's files, and `tests/structure/test-session-hub-plugin.sh` fails on any byte that differs. This plugin answers the companion's takeover command only with the advisory notice of `user-prompt-session-hub-takeover-notice.sh`, and only while `hooks.bashWriteGate` is on. Each plugin has its own version, tags and release workflow; see the [companion's README](../plugins/session-hub/README.md).
+**A second plugin, outside the three layers.** The `zensu` marketplace also lists `session-hub@zensu`, the Zensu Session Hub companion in `plugins/session-hub/`: `/session-hub:session-trail`, one Node receipt hook and the usage-feed module, with no Session Control, no gate and no review chain. It loads nothing from this plugin. Its four vendored libraries are byte-identical copies of this plugin's files, and `tests/structure/test-session-hub-plugin.sh` fails on any byte that differs. This plugin ships no Session Hub part of its own: its `/zensu:session-trail` is a stub that points at the companion, and its handover contract is a tombstone the Session Hub reads as no takeover. This plugin answers the companion's takeover command only with the advisory notice of `user-prompt-session-hub-takeover-notice.sh`, and only while `hooks.bashWriteGate` is on. Each plugin has its own version, tags and release workflow; see the [companion's README](../plugins/session-hub/README.md).
 
 ## Agent & Workflow Overview
 
@@ -212,8 +212,7 @@ the review's routing directive, and, with the review packet gate on, for the gat
 background panel reviewer's report; it exits before any `node` child on a prompt that carries neither
 marker while no arrival note is pending, and on one that does while no background review is
 pending in the plugin's store.
-`user-prompt-session-hub-receipt.sh` never emits text; it only writes a receipt for the Session Hub's
-takeover command. `user-prompt-session-hub-takeover-notice.sh` emits text only for the takeover
+`user-prompt-session-hub-takeover-notice.sh` emits text only for the takeover
 command of the `session-hub@zensu` companion, and only while `hooks.bashWriteGate` is on. With
 zen-mode active — the shipped default — a typed code request with a planning keyword therefore
 costs about **14.2 K characters on the first prompt of a generation and 8.4 K on every later
@@ -276,7 +275,7 @@ Still open, and narrower: the row reports the carrier this plugin root ships, so
 sibling install — which `servesRecordedRuntime` permits — is diagnosed through the executing tree
 rather than the recorded one. That is the same limit the tamper-evidence sentence above states.
 
-Finally, the rule yields where another contract already fixes an order or the option set. A skill that prescribes its offer sequence — `/zensu:pilot` derives its offers from a decision table — keeps that sequence, and this rule then governs only which options are in the set. A skill whose contract fixes the set as well and reserves an option for the user to name keeps that set too — the plan confirmation of a `/zensu:session-trail` takeover offers no answer option that leaves a linked session marked start out, and the user leaves one out by naming it — and the rule then governs one line beside the choice: the recommendation, marked as such, with its cost. Output whose shape an agent contract fixes, such as a reviewer's `CRITICAL` before `IMPORTANT`, is never reordered by it. The precedence is stated inside the injected block, so it travels with the directive instead of living only here.
+Finally, the rule yields where another contract already fixes an order or the option set. A skill that prescribes its offer sequence — `/zensu:pilot` derives its offers from a decision table — keeps that sequence, and this rule then governs only which options are in the set. A skill whose contract fixes the set as well and reserves an option for the user to name keeps that set too — the plan confirmation of a `/session-hub:session-trail` takeover offers no answer option that leaves a linked session marked start out, and the user leaves one out by naming it — and the rule then governs one line beside the choice: the recommendation, marked as such, with its cost. Output whose shape an agent contract fixes, such as a reviewer's `CRITICAL` before `IMPORTANT`, is never reordered by it. The precedence is stated inside the injected block, so it travels with the directive instead of living only here.
 
 ## Context Added to Every Session
 

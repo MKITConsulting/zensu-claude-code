@@ -1,37 +1,34 @@
 ---
 paths:
-  - "hooks/usage-feed.ts"
   - "plugins/session-hub/hooks/usage-feed.ts"
-  - "hooks/usage-feed-contract.json"
   - "plugins/session-hub/hooks/usage-feed-contract.json"
   - "tests/mods/usage-feed.test.ts"
+  - "tests/mods/run-usage-feed-test.sh"
   - "tests/structure/test-session-hub-usage-feed.sh"
 ---
 
-# Session Hub Usage Feed (`hooks/usage-feed.ts` + `hooks/usage-feed-contract.json`)
+# Session Hub Usage Feed (`plugins/session-hub/hooks/usage-feed.ts` + `usage-feed-contract.json`)
 
 The Zensu Session Hub reads each Claude account's five-hour and weekly limits by pressing
-Claude's usage popover, one foreground change per account. This plugin's one hooks module
-writes each running engine's latest rate-limit reading into a directory the Hub owns, so an
+Claude's usage popover, one foreground change per account. The `session-hub@zensu` companion's
+one hooks module writes each running engine's latest rate-limit reading into a directory the Hub owns, so an
 account that works in Claude Code keeps current limits without that press. The popover read
-stays the Hub's default, and the Hub works without the plugin.
+stays the Hub's default, and the Hub works without the companion.
 
-**Two copies, one file.** The `session-hub@zensu` companion, which carries
-`/session-hub:session-trail`, ships the module and its contract
-as `plugins/session-hub/hooks/usage-feed.ts` and `usage-feed-contract.json`, byte-identical to
-the files here: `test-session-hub-plugin.sh` H4 and `test-session-hub-usage-feed.sh` U9b fail on
-any byte that differs, and U9b is also what lets `tests/mods/usage-feed.test.ts`, which runs
-against this copy, cover the companion's. An edit here copies the file into the companion in the
-same commit. PLM's copy stays until a later release leaves the feed to the companion; while both
-plugins are enabled both copies write the same `<session id>.json`, so PLM releases no later than
-the companion. `.github/scripts/session-hub-release-order.sh` enforces that in both jobs of the
-companion's release workflow: it refuses while the newest `vX.Y.Z` tag carries another
-`hooks/usage-feed.ts` or `hooks/usage-feed-contract.json` than the companion's working tree
-(`.claude/rules/session-hub-companion.md`).
+**One writer, the companion.** The `session-hub@zensu` companion, which carries
+`/session-hub:session-trail`, ships the module and its contract as
+`plugins/session-hub/hooks/usage-feed.ts` and `usage-feed-contract.json`. Zensu PLM ships no feed
+of its own (`test-session-hub-usage-feed.sh` U11), so nothing writes `<session id>.json` by a
+second rule. `tests/mods/usage-feed.test.ts` stays in PLM's tree and runs against a staged copy of
+the companion through `tests/mods/run-usage-feed-test.sh`, because `claude plugin test` runs the
+tests of the plugin directory it is given (U9b). `.github/scripts/session-hub-release-order.sh`
+compares the feed only with a newest `vX.Y.Z` tag that still ships both feed files, so a
+companion release after PLM's removal is not held to PLM's last copy
+(`.claude/rules/session-hub-companion.md`). An installed PLM that predates the removal still
+writes by its own rule until it is updated, and the last write wins.
 
-**`hooks/usage-feed-contract.json` is the Hub's contract with this module.** The Hub byte-copies it
-to its own `tests/fixtures/usage-feed-contract.json` and pins it there, the way it mirrors
-`skills/session-trail/handover-contract.json`; `test-session-hub-usage-feed.sh` U1 pins it here.
+**`usage-feed-contract.json` is the Hub's contract with this module.** The Hub keeps a byte copy
+of it and pins it there; `test-session-hub-usage-feed.sh` U1 pins it here.
 Changing the directory, the schema version, `record` or `rateLimit` is a contract change: raise
 `usage.schemaVersion`, and the `v1` path segment with it when the layout changes, and change the Hub
 in step. A key added to `usage.optionalRecord` is not: every Session Hub release that reads the feed
@@ -143,7 +140,8 @@ printed. A module whose `register` throws leaves the classic hooks and skills ru
 
 ## Tests
 
-- `tests/mods/usage-feed.test.ts` runs under `claude plugin test .`: the record's exact fields and
+- `tests/mods/usage-feed.test.ts` runs through `tests/mods/run-usage-feed-test.sh`, which copies
+  the companion and the test file into a temporary directory and runs `claude plugin test` there: the record's exact fields and
   its stamp, the end of the answered turn rather than the write; the account a trimmed, upper-case
   `CLAUDE_CODE_ACCOUNT_UUID` names, lowercased, and `null` without the variable and for each of
   seven values that are not one UUID, one test each, because `mock.env` copies the map it is
@@ -160,19 +158,21 @@ printed. A module whose `register` throws leaves the classic hooks and skills ru
   `node_modules` (measured on 2.1.301 with a planted failing test). CI has no Claude Code, so CI
   never runs this file.
 - `tests/structure/test-session-hub-usage-feed.sh`, in `ciStructureTests`, reads the module as
-  text: U1 contract bytes, U2 the `modules` entry, U3 constants, U4 the sibling receipt directory,
+  text: U1 contract bytes, U2 the companion's `modules` entry, U3 constants, U4 the sibling receipt directory,
   U5 the literals, the record's `record` keys followed by its `optionalRecord` keys, U6 the calls
   and environment names, U7 the two events, U8 type-only imports, U9
-  the module test's presence, U10 one documented Claude Code minimum.
-- `claude plugin validate .` reports the hooks, calls and environment reads the engine sees.
+  the module test's presence, U9b the runner, U10 one documented Claude Code minimum, U11 that
+  PLM ships no feed.
+- `claude plugin validate plugins/session-hub` reports the hooks, calls and environment reads the
+  engine sees.
 
 ## Coupled sites
 
-The `modules` entry in `hooks/hooks.json`; the contract and the Hub's fixture copy; the
+The `modules` entry in `plugins/session-hub/hooks/hooks.json`; the contract and the Hub's copy;
+the runner in `tests/mods/run-usage-feed-test.sh`; the
 constants and literals U3 and U5 extract (`SCHEMA_VERSION`, `USAGE_DIRECTORY`, `const record`,
-`readings.push`); and the documented minimum, `MIN_CLAUDE_CODE` in the suite against both
-statements in `README.md`, the troubleshooting row in `docs/operations.md` and the module
-paragraph in `docs/configuration.md`, which U10 reads, plus the CHANGELOG upgrade note.
+`readings.push`); and the documented minimum, `MIN_CLAUDE_CODE` in the suite against every minimum `README.md`, the
+companion README and `docs/` state, which U10 reads.
 
 ## Version
 
@@ -181,7 +181,8 @@ state, joins no strict key set, returns no `permissionDecision`, renames no hook
 matcher, and adds no config key; its `turn.complete` hook registers no classic hook and changes no
 answer. `hooks/hooks.json` gains a top-level key, and every reader of
 that file in this tree reads `.hooks` alone. The raised Claude Code minimum is a host
-requirement, stated in the docs and the upgrade notes, and no lineage change.
+requirement, stated in the docs and the upgrade notes, and no lineage change. PLM's copy left
+in a `minor` release, which also removed PLM's receipt hook (`.claude/rules/session-hub-receipt.md`).
 
 ## Known gaps
 

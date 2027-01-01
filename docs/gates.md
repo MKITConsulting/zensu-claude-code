@@ -553,7 +553,7 @@ be refused there.
 At its default (off) nothing on this page refuses the commit or a `git worktree move` out of a
 session that was handed over; what still keys on the anchor is the review chain, whose reviewer
 subagents read only inside the recorded project root. A session that continues
-work started in a worktree its own anchor does **not contain** (see `/zensu:session-trail`) can edit
+work started in a worktree its own anchor does **not contain** (see `/session-hub:session-trail`, the skill of the `session-hub@zensu` companion) can edit
 files and run tests there — on the main thread no Edit-matcher hook compares a path against the
 project root, and the all-tool capability gate that does compare exempts the main principal — but with
 the gate enabled its first `git add`/`git commit` denies, because the session root is minted at SessionStart and only
@@ -569,32 +569,11 @@ companion's `/session-hub:session-trail` meets the same rule. The companion has 
 so its takeover briefs and `show` state the rule themselves. While this gate is on,
 `user-prompt-session-hub-takeover-notice.sh` adds one notice to a takeover command typed as
 `/session-hub:session-trail takeover …`, raw or in the command-tag form, that names the refusal and
-the fourth route below; in a session without a usable Session Control record it names
+the third route below; in a session without a usable Session Control record it names
 `/zensu:doctor` instead. A linked session started from a takeover brief and a takeover started
 through the Skill tool get no notice, so a missing notice is no evidence that the gate is off.
 
-**A third route needs no other session, and it works BECAUSE containment is the test.** It belongs
-to PLM's `/zensu:session-trail` alone: the companion's `/session-hub:session-trail` has no `--anchor`
-flag and renders no `CONTINUE` head, so a companion takeover takes the first, second or fourth
-route. Since a worktree nested inside the anchor is writable, the taking session can create its continuation there
-instead of writing into the escaping one: `show --anchor <your project root>` (and `takeover --json`)
-renders the whole block under a `CONTINUE` head — `git -C <anchor> worktree add -b claude/<slug>-cont
--- <anchor>/.claude/worktrees/<slug>-cont refs/heads/<source branch>`, plus the transfer of the
-uncommitted work the branch alone leaves behind. It serves the two SAME-REPOSITORY shapes above; a
-source in **another repository** is refused as `status: blocked` with `reasonCode: cross-repository` (the rendered head is prose, not the code), because the base
-ref is measured there and would resolve against your history instead. The plan is rendered and never
-executed so a human sees and approves it before anything runs — not because these rules cover it. Be
-precise about that, since the block invites the reader to substitute their own target: of its four
-writing commands only `git apply` and the patch redirect are judged here, and only while the gate
-is on. `git worktree add` is
-**not** — `worktree` is gated for `remove`/`move` only, as the table above says — and the `tar`
-extraction carries none of the channels rule (A)/(B) recognize. The renderer's own guards (same
-repository, existing anchor, resolved branch) are what stand in for that. A worktree the script
-created inside its own node process would not be seen either, which is why it renders instead.
-`/zensu:session-trail` flow 3 owns the routing rule and the `CONTINUE` states; this section
-names only the one refusal that bounds the offer above.
-
-**A fourth route moves the anchor instead of the work.** When the worktree belongs to the SAME
+**A third route moves the anchor instead of the work.** When the worktree belongs to the SAME
 repository, `/zensu:adopt-session --reanchor`, run from inside it, re-mints this session's Session
 Control record with that worktree's top-level as its project root — after verifying that the recorded
 root still exists, that the target is a registered, non-prunable worktree with the same git common
@@ -625,7 +604,11 @@ decides the anchor only for a **fresh** source — `--fork-session`, or a sessio
 pruned — and there it matters: compare the `WORKTREE` and `CWD` rows and start in `WORKTREE` if they
 differ, or the forked session anchors *inside* the worktree and, while the gate is enabled, still
 cannot commit at its root.
-Flow 3 of the session-trail skill, in `skills/session-trail/references/takeover.md`, carries the routing rule and is the authority.
+Zensu itself no longer ships a takeover: the `--anchor` flag and the `CONTINUE` block of its old
+`/zensu:session-trail` went with that skill. The companion's takeover offers a worktree of the
+taking session's own instead, its create route, and step 3 of its `references/takeover.md`
+(`plugins/session-hub/skills/session-trail/references/takeover.md`) carries what a takeover tells the
+model about this gate.
 
 ## Secret Scan
 

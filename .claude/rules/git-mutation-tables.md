@@ -77,122 +77,17 @@ pinned. THREE needles in `docs/gates.md` §"Source-Write Gate" ARE pinned, by T2
 containment claim, so rewording it fails the suite. That file is not wholly
 unpinned; see the section below.
 
-**The gate's ANCHOR contract is restated in NINE carriers outside the parser, and
-nothing pins them against it.** `writeAnchor` / `writesLines` / `writeAnchorCaution`
-/ `continuationPlan` in `skills/session-trail/scripts/trail.mjs`, flow 3 and its step-4
-placement paragraph in `skills/session-trail/references/takeover.md`, the Limits bullet in
-`skills/session-trail/references/limits.md`, and
-BOTH paragraphs of `docs/gates.md` §"Source-Write Gate" — the cross-worktree one and
-the continuation one beside it, which states the rule again in its own words. They do NOT carry
-the same content, and the difference is what decides where an edit is owed. All of
-them state the CONTAINMENT rule.
-
-**`continuationPlan` is the one carrier that ACTS on the rule instead of only
-restating it**, and its three narrowings are the reason it may. It renders and never
-executes, and the reason is APPROVAL rather than gate coverage. This script's writes happen
-inside node where no PreToolUse gate can see them, so a worktree it created would be
-unseen; but so are two of the four it RENDERS. Only `git apply` and the patch redirect
-are judged: `bash-source-write-parse.js` gates `worktree` for `remove`/`move` only and
-says `add` "stays ungated", and `detectChannels` recognizes no `tar -xf -`. What stands
-in for the gate there is the renderer's own refusals — same repository, existing anchor,
-resolved branch — which is why they are load-bearing rather than cosmetic. Four carriers
-state this and all four must say it the same way. It prescribes a target path only off a TRUSTED channel: `covered ===
-false` measured through `CLAUDE_PROJECT_DIR` is a sound DENY but its `callerRoot` is
-the wider root, so a path derived from it can land outside the immutable one, and the
-finding is reported with the path withheld (`weak-channel-no-target`). And its base
-branch comes only from a LIVE read of the source worktree, never from the session
-record's `branch` field — measured 2026-08-27, that field answered `main` for a
-worktree actually on `claude/plugin-auto-mode-permissions-665942`, so the rendered
-`git worktree add … -b` would have branched the continuation off `main` and left every
-commit behind; with no live read it answers `branch-unresolved` rather than guessing.
-Its `CONTINUATION_REASONS` set is closed and CARRIES `writeAnchor`'s own reason codes
-verbatim, so renaming one there silently degrades every null cause here to
-`unclassified` — the two sets move together, and `unclassified` is deliberately NOT
-`no-channel`, whose own sentence asserts that neither environment variable was set. The `takeover` MARKDOWN brief deliberately
-carries none of it, on the same terms as `writes`: a brief is read by a different
-session than the one measured, where a rendered target path is a confident instruction
-into the wrong tree.
-
-**Windows is UNMEASURED here, not unreachable.**
-`tests/structure/test-session-trail-verdict.sh` is in the `excluded` list of
-`tests/profiles/windows-native-structure.v1.json` and absent from
-`tests/profiles/windows-ci.v1.json`, so the BLOCKING PR shards skip it — but it IS in
-`ciStructureTests` in `tests/profiles/promptfoo-local-only.v1.json`, so the weekly
-windows-safety run executes it. The WC block will therefore run on Windows; it simply
-never has yet. It is also the first case in that suite to create a real git repository
-and worktree, which is new platform surface AND new wall clock for a suite whose
-Windows runtime nobody has measured — take the figure from the first weekly run that
-executes it. Both of its preconditions SKIP rather than fail, deliberately: a git that
-cannot build the fixture, and a filesystem whose canonical spelling differs from the
-literal one, are environment properties, and failing on either would redden a weekly
-run for a reason unrelated to this feature.
-
-**The two env channels are NOT equally authoritative, and only one direction of the
-weaker one is sound.** `claude-hook-session-v1.js` reads `CLAUDE_PROJECT_DIR` solely
-as the last resort when no Session Control record exists — its own header says "The
-mutable payload cwd is never a project authority" — while the record's `projectRoot`
-is what it exports as `ZENSU_PROJECT_ROOT`, and that is the value the gate compares.
-For a session started in a subdirectory the ambient variable is therefore the WIDER
-root. `writeAnchor` downgrades `covered` to `null` when containment was measured off
-that channel, and leaves `covered: false` alone: containment in a wider root does not
-imply containment in the narrower one, but NON-containment does. The downgrade travels
-in the field rather than only in the render, so a `--json` consumer is not misled
-either, and `source`/`callerRoot` still report what was measured. A channel is also
-usable only when ABSOLUTE (a relative value would reach `path.resolve` inside
-`canonicalDir` and be resolved against the process cwd — the derivation `W3b` exists
-to forbid, one call further down than `W3b` can see) and the winning value is compared
-VERBATIM (`.trim()` decides presence only; a trailing space is legal in a POSIX
-directory name and the gate receives the untrimmed value). `W10`/`W11` pin all
-four. The environment variables are named by `writeAnchor`'s header,
-`writesLines`'
-emitted text, `continuationPlan`'s own `weak-channel-no-target` line (which spells
-`CLAUDE_PROJECT_DIR` to a user) and flow 3 in `skills/session-trail/references/takeover.md`. The rule letters are named by `writeAnchor`'s
-header (A, B and C), `writesLines` (A, B and C), flow 3 (A, B and C) and `docs/gates.md`
-(C only). `writeAnchorCaution` names neither — deliberately, because it is persisted
-into a brief a stranger reads. The Limits bullet withholds only those two things: it
-restates the asymmetry IN FULL, naming both Edit-matcher hook filenames, the
-capability gate and its main-principal exemption, and the containment definition,
-then points at flow 3 for the routing rule. Do not describe it as an index entry while
-the bullet carries the hook roster. A change to
-`within()`, to how `project_root` is minted (`claude-session-control-v1.js`
-`projectRoot: eventCwd`), or to which hook exports `ZENSU_PROJECT_ROOT` leaves every
-carrier enumerated above wrong with both session-trail suites green — they drive `trail.mjs` against its
-own definition and grep the prose for literals. `writeAnchor` holds no hand-copy of
-`within`: the parser defines it at MODULE scope and EXPORTS it, and
-`trail.mjs` requires the parser and CALLS it, so the containment rule has one
-implementation and the two cannot drift. (The parser's export surface is
-`detectChannels`, `gitTargets`, `msysToDrive` and the frozen tables, consumed by
-`tests/structure/git-repo-escape.test.js`, plus `within`.) The same require supplies
-`msysToDrive`, so the comparison is in the gate's namespace on Windows too. A FAILED load is
-reported as `rejected:gate-unavailable` and yields `covered: null` — there is
-deliberately no local fallback copy, because answering off a weaker rule than the
-gate's is exactly what the shared seam rules out. What remains this feature's OWN
-encoding is the canonicalization: `canonicalPair` feeds both operands through
-`msysToDrive` + `path.resolve` + `realpathSync.native` and applies `TRAILING_SEP`
-(platform-selected, guarded by `path.parse(p).root === p`), which is NOT the
-gate's `stripSlash` but a DIFFERENT rule — forward-slash-only and unguarded there.
-A change to the gate's own canonicalization still has no recorded re-check site;
-treat `canonicalPair` as the one remaining place where this feature encodes what
-it believes the gate does. It canonicalizes both sides TOGETHER: one
-`realpathSync` failure drops BOTH back to the lexical spelling, because
-canonicalizing per operand would put them in different namespaces whenever exactly one
-path exists — the `!! MISSING` worktree case, where a symlinked anchor would compare
-as an escape from its own nested worktree. Do not
-trust an ordinal here: `hooks/lib/zensu-tdd-phase.sh` carries a further semantically
-equivalent spelling inside a `node -e`. Read the enumeration below, not a count. THREE
-narrowings are deliberate and stated at the copy, and they do NOT share a direction:
-only rule (C)'s `isTemp` carve-out errs toward WARNING. The other two err toward
-`allowed`: rule (A) fires on an IN-ANCHOR target — a raw shell overwrite of tracked
-source — which is exactly where this answers `allowed`, and the third realpaths BOTH
-sides while the gate realpaths only its roots and resolves a `cd` operand
-lexically. That asymmetry is the property to re-check before letting the
-hand-copy
-drift. `writeAnchor`'s measured verdict reaches THREE carriers — `show`'s stdout,
-`show --json` and `takeover --json`.
-What reaches a `~/.claude/handoffs/` brief is `writeAnchorCaution`'s
-STATIC containment sentence, deliberately unmeasured because a brief is read by a
-session it was not measured against. A correction to that WORDING does not reach
-files already written.
+**The gate's ANCHOR contract is restated outside the parser, and nothing pins those carriers
+against it.** `docs/gates.md` §"Source-Write Gate" states the containment rule in its
+cross-worktree paragraph. The `session-hub@zensu` companion states the gate for a takeover in
+prose of its own: `plmGateCaution` and `PLM_GATE_SHOW_LINES` in
+`plugins/session-hub/skills/session-trail/scripts/trail.mjs` and step 3 of its
+`references/takeover.md`, beside PLM's takeover notice (`.claude/rules/session-hub-companion.md`).
+A change to `within()`, to how `project_root` is minted (`claude-session-control-v1.js`
+`projectRoot: eventCwd`), or to which hook exports `ZENSU_PROJECT_ROOT` leaves those carriers
+wrong with every suite green. PLM's own `/zensu:session-trail` measured the contract in
+`writeAnchor`, `writesLines`, `writeAnchorCaution` and `continuationPlan`; that skill is now a
+stub, and the companion carries no such measurement.
 
 The `worktree`/`remove|move` literals appear three times — the `GIT_READONLY_FORMS`
 entry, the `paths` guard in `gitTargets`, and the `addressed` substitution in
@@ -234,13 +129,13 @@ that — unlike `ZENSU_BASH_WRITE_GATE=off` — lands no bypass-ledger entry.
 **The MSYS drive rule is SHARED, not copied.** `claude-path-v1.js` exports
 `msysDrivePrefix` as a TOTAL function — anything that is not an MSYS drive spelling comes
 back unchanged — and each consumer applies its own policy on top. The consumers are a
-GREP — `grep -rn 'msysDrivePrefix' hooks skills` — and not a bound. As of this writing:
+GREP — `grep -rn 'msysDrivePrefix' hooks plugins` — and not a bound. As of this writing:
 `normalizeHostPathInput` in that same file, `msysToDrive` in the parser,
 `hooks/lib/zensu-doctor-invocation.js`, `configLayers` in
 `hooks/lib/session-auto-adopt-v1.js` (a driveless MSYS spelling of a config path falls
 to "adoption enabled", because a config that cannot be read must not switch a repair
 off), and — the first outside `hooks/` — `hostPath` in
-`skills/session-trail/scripts/trail.mjs`, whose policy is a further one again (it FAILS
+`plugins/session-hub/skills/session-trail/scripts/trail.mjs`, whose policy is a further one again (it FAILS
 when the module cannot be loaded). The two the sentence below
 contrasts are the two whose policies are opposites: its own
 `normalizeHostPathInput` layers a fail-closed-by-THROWING policy for the session-control
@@ -624,15 +519,10 @@ and the same predicate exists in `session-control-core-v1.js`, `review-evidence-
 `hooks/lib/state-path-safety-v1.js` (the path walk that `_tdd_paths_safe` and the tdd-phase
 lease processes load), with an UNANCHORED `startsWith("..")` variant in
 `finding-verify-v1.js` that has the `..bak` defect which `within()` avoids.
-`skills/session-trail/scripts/trail.mjs` holds no copy and is one of two consumers of the
-seam, the other being `hooks/lib/plugin-data-guard-v1.js`, which raises the stakes of this
-export list — removing `within` or `msysToDrive` degrades a
-PreToolUse DENY gate to allow as well as breaking a shipped skill: `within` is defined at MODULE scope here
-and EXPORTED, and `trail.mjs` requires this parser and CALLS it, so no copy remains that a
-user reads as a VERDICT rather than as a deny. Its `W22` pins the
-export, the specifier and the degrade-on-load-failure behaviour. Removing either
-`within` or `msysToDrive` from the export list therefore breaks a shipped skill,
-not just a test — which is the cost that buys the single implementation. Unlike `within()`↔`isInside`, `WRAP` is NOT pinned
+`hooks/lib/plugin-data-guard-v1.js` is the consumer of the seam, which raises the stakes of this
+export list — removing `within` or `msysToDrive` degrades a PreToolUse DENY gate to allow:
+`within` is defined at MODULE scope here and EXPORTED, and the guard requires this parser and
+CALLS it, which is the cost that buys the single implementation. Unlike `within()`↔`isInside`, `WRAP` is NOT pinned
 against its `pre-bash-zensu-gate.sh` copy — check that one by hand. A THIRD wrapper set sits on
 the same `Bash` matcher and is deliberately NOT a copy of `WRAP`: `commandPosition` in
 `hooks/lib/verify-consent-v1.js` skips `command`, `builtin`, `exec`, `nohup`, `time`, `nice`,
@@ -654,7 +544,8 @@ empty recorded root and the bound parser failure — carry the same sentence thr
 hand-copy that W5b holds equal to the parser's exported constant; the bound parser failure
 names Edit or Write inside the own worktree before the note and no `/zensu:doctor` run, because
 in a bound session the doctor's own Bash command reaches the same failing parser call, and W218
-pins both. `skills/session-trail` (`references/takeover.md` and the emitted `MOVE_ALTERNATIVE`) ASSERTS
+pins both. The companion's `/session-hub:session-trail` (`references/takeover.md` and the emitted
+`MOVE_ALTERNATIVE`) ASSERTS
 that shape — the refusal names the config key and no escape. W32, W33, W87 and W121 in
 `tests/structure/test-bash-source-write-gate.sh` pin the note's words and the prefix's
 absence on the parser side; `T35b` and `WT8v12`/`WT8v12b` pin each skill carrier's own

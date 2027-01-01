@@ -2,10 +2,8 @@
 set -u
 
 PLUGIN_DIR="$(cd "$(dirname "$0")/../.." && pwd -P)"
-HOOK="$PLUGIN_DIR/hooks/user-prompt-session-hub-receipt.sh"
 HOOKS_JSON="$PLUGIN_DIR/hooks/hooks.json"
 CONTRACT="$PLUGIN_DIR/skills/session-trail/handover-contract.json"
-TRAIL="$PLUGIN_DIR/skills/session-trail/scripts/trail.mjs"
 UNIT="$PLUGIN_DIR/tests/structure/session-hub-receipt-v1.test.js"
 HUB_DIR="$PLUGIN_DIR/plugins/session-hub"
 HUB_ENTRY="$HUB_DIR/hooks/lib/session-hub-receipt-v1.mjs"
@@ -32,54 +30,68 @@ if ! command -v node >/dev/null 2>&1; then
   report; exit 1
 fi
 
-bash -n "$HOOK" 2>/dev/null && check "R1 the hook passes bash -n" PASS || check "R1 the hook passes bash -n" FAIL
+PLM_RECEIPT="$(node -e '
+  const fs = require("fs"), path = require("path");
+  const [root, hooksJson] = process.argv.slice(1);
+  const doc = JSON.parse(fs.readFileSync(hooksJson, "utf8"));
+  const bad = [];
+  const keys = Object.keys(doc).join(",");
+  if (keys !== "hooks") bad.push("top-level-keys=" + keys);
+  for (const [event, groups] of Object.entries(doc.hooks || {})) {
+    if (JSON.stringify(groups).includes("session-hub-receipt")) bad.push("registered:" + event);
+  }
+  for (const rel of ["hooks/user-prompt-session-hub-receipt.sh", "hooks/lib/session-hub-receipt-v1.mjs"]) {
+    if (fs.existsSync(path.join(root, rel))) bad.push("present:" + rel);
+  }
+  process.stdout.write(bad.length ? bad.join(" ") : "ok");
+' "$PLUGIN_DIR" "$HOOKS_JSON" 2>&1)"
+[ "$PLM_RECEIPT" = "ok" ] \
+  && check "R1 PLM ships no Session Hub receipt: no receipt hook or module on disk, none registered, and no hooks module beside the hooks" PASS \
+  || check "R1 PLM still carries a Session Hub receipt part: $PLM_RECEIPT" FAIL
 
 . "$PLUGIN_DIR/tests/structure/lib-unit-registry.sh"
 unit_check "R2 the session-hub-receipt unit file passes" "$UNIT"
 
-WANT_CONTRACT='{"schemaVersion":1,"takeover":{"contract":1,"prefix":"/zensu:session-trail takeover ","suffix":" --all","receipt":" --receipt "},"receipts":{"directory":"zensu/session-hub/v1/receipts","schemaVersion":1},"linkedSessions":{"contract":1,"lineage":{"directory":"zensu/session-lineage/v1/edges","schemaVersion":1},"ownDataFolders":true}}'
+TOMBSTONE='{"schemaVersion":2}'
 GOT_CONTRACT="$(cat "$CONTRACT" 2>/dev/null)"
 GOT_BYTES="$(wc -c < "$CONTRACT" 2>/dev/null | tr -d ' ')"
-if [ "$GOT_CONTRACT" = "$WANT_CONTRACT" ] && [ "$GOT_BYTES" = "$(( ${#WANT_CONTRACT} + 1 ))" ]; then
-  check "R3 the handover contract is exactly the published one line" PASS
+GOT_SHAPE="$(node -e '
+  const o = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+  process.stdout.write(o && !Array.isArray(o) && typeof o === "object" && Object.keys(o).join(",") === "schemaVersion" && Number.isInteger(o.schemaVersion) && o.schemaVersion === 2 ? "tombstone" : "other");
+' "$CONTRACT" 2>/dev/null)"
+if [ "$GOT_CONTRACT" = "$TOMBSTONE" ] && [ "$GOT_BYTES" = "$(( ${#TOMBSTONE} + 1 ))" ] && [ "$GOT_SHAPE" = "tombstone" ]; then
+  check "R3 PLM's handover contract is the retirement tombstone, one line whose only key is schemaVersion with the integer 2" PASS
 else
-  check "R3 the handover contract changed (got ${GOT_BYTES:-0} bytes)" FAIL
+  check "R3 PLM's handover contract is not the tombstone (got ${GOT_BYTES:-0} bytes, shape ${GOT_SHAPE:-unreadable})" FAIL
 fi
 
-REGISTRATION="$(node -e '
-  const doc = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-  const found = [];
-  for (const [event, groups] of Object.entries(doc.hooks || {})) {
-    for (const group of groups || []) {
-      for (const hook of group.hooks || []) {
-        if (String(hook.command || "").includes("/hooks/user-prompt-session-hub-receipt.sh")) {
-          found.push([event, group.matcher === undefined ? "none" : String(group.matcher), String(hook.timeout)].join(":"));
-        }
-      }
-    }
+STUB_BAD="$(node -e '
+  const fs = require("fs"), path = require("path");
+  const root = process.argv[1];
+  const dir = path.join(root, "skills", "session-trail");
+  const bad = [];
+  const names = fs.readdirSync(dir).sort().join(",");
+  if (names !== "SKILL.md,handover-contract.json") bad.push("files=" + names);
+  const skills = JSON.parse(fs.readFileSync(path.join(root, ".claude-plugin", "plugin.json"), "utf8")).skills || [];
+  if (!skills.includes("./skills/session-trail")) bad.push("not-registered");
+  const text = fs.readFileSync(path.join(dir, "SKILL.md"), "utf8");
+  for (const needle of ["name: session-trail", "`/session-hub:session-trail`", "`session-hub@zensu`", "claude plugin marketplace update zensu\n", "claude plugin install session-hub@zensu\n", "This\nstub runs nothing", "Run nothing else for this request."]) {
+    if (!text.includes(needle)) bad.push("lacks:" + JSON.stringify(needle));
   }
-  process.stdout.write(found.join(","));
-' "$HOOKS_JSON" 2>/dev/null)"
-[ "$REGISTRATION" = "UserPromptSubmit:none:10" ] \
-  && check "R4 hooks.json registers the hook once, on UserPromptSubmit, matcher-free, with a 10 s bound" PASS \
-  || check "R4 hooks.json registration is ${REGISTRATION:-<absent>}, want UserPromptSubmit:none:10" FAIL
+  for (const banned of ["trail.mjs", "CLAUDE_PLUGIN_ROOT", "references/", "uninstall"]) {
+    if (text.toLowerCase().includes(banned.toLowerCase())) bad.push("names:" + banned);
+  }
+  process.stdout.write(bad.join(" "));
+' "$PLUGIN_DIR" 2>&1)"
+[ -z "$STUB_BAD" ] \
+  && check "R4 PLM's session-trail skill stays registered as a stub that names /session-hub:session-trail and the two install commands, runs nothing and holds only SKILL.md and the tombstone" PASS \
+  || check "R4 PLM's session-trail stub:$STUB_BAD" FAIL
 
 SID='0f8fad5b-d9cb-469f-a165-70867728950e'
 TOKEN='9b2c4e6a8d0f1b3c5e7a9c1e3f5b7d90'
 COMMAND="/zensu:session-trail takeover $SID --all --receipt $TOKEN"
-NO_CONFIG="$WORK/no-such-config.json"
 OFF_CONFIG="$WORK/off.json"
 printf '%s' '{"hooks":{"sessionHubReceipt":false}}' > "$OFF_CONFIG"
-
-run_hook() {
-  local config_root="$1" prompt="$2" zensu_config="${3:-$NO_CONFIG}" plugin_root="${4:-$PLUGIN_DIR}" extra="${5:-}"
-  node -e '
-    const body = { session_id: "receipt-test", cwd: process.argv[2], hook_event_name: "UserPromptSubmit", prompt: process.argv[1] };
-    if (process.argv[3]) body.agent_id = process.argv[3];
-    process.stdout.write(JSON.stringify(body));
-  ' "$prompt" "$WORK" "$extra" > "$WORK/payload.json"
-  env CLAUDE_CONFIG_DIR="$config_root" ZENSU_CONFIG="$zensu_config" CLAUDE_PLUGIN_ROOT="$plugin_root" bash "$HOOK" < "$WORK/payload.json"
-}
 
 entries() {
   node -e '
@@ -99,75 +111,7 @@ entries() {
     process.stdout.write(out.join(","));
   ' "$1"
 }
-
-CFG="$WORK/cfg-hit"
-mkdir -p "$CFG"
-OUT="$(run_hook "$CFG" "$COMMAND")"
-RC=$?
-LISTED="$(entries "$CFG")"
 WANT_LISTED="zensu:700,zensu/session-hub:700,zensu/session-hub/v1:700,zensu/session-hub/v1/receipts:700,zensu/session-hub/v1/receipts/$TOKEN.json:600"
-if [ "$RC" = "0" ] && [ -z "$OUT" ] && [ "$LISTED" = "$WANT_LISTED" ]; then
-  check "R5 the Session Hub command lands exactly one private receipt and prints nothing" PASS
-else
-  check "R5 the Session Hub command (rc=$RC, stdout ${#OUT} chars, tree ${LISTED:-<empty>})" FAIL
-fi
-BODY_OK="$(node -e '
-  const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-  const keys = Object.keys(r).sort().join(",");
-  process.stdout.write(String(keys === "event,kind,plugin,recordedAt,schemaVersion,token" && r.schemaVersion === 1
-    && r.kind === "session-hub-receipt" && r.token === process.argv[2] && r.event === "UserPromptSubmit"
-    && typeof r.plugin === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(r.recordedAt)));
-' "$CFG/zensu/session-hub/v1/receipts/$TOKEN.json" "$TOKEN" 2>/dev/null)"
-[ "$BODY_OK" = "true" ] && check "R6 the receipt holds the six documented fields and nothing else" PASS \
-  || check "R6 the receipt body is not the documented six fields" FAIL
-
-FIRST="$(cat "$CFG/zensu/session-hub/v1/receipts/$TOKEN.json" 2>/dev/null)"
-OUT="$(run_hook "$CFG" "$COMMAND")"
-RC=$?
-[ "$RC" = "0" ] && [ -z "$OUT" ] && [ "$(cat "$CFG/zensu/session-hub/v1/receipts/$TOKEN.json" 2>/dev/null)" = "$FIRST" ] \
-  && check "R7 a second identical command leaves the first receipt untouched" PASS \
-  || check "R7 a second identical command changed the receipt or the output (rc=$RC)" FAIL
-
-CFG="$WORK/cfg-miss"
-mkdir -p "$CFG"
-MISS_BAD=""
-for PROMPT in \
-  'add a feature flag to the checkout page' \
-  "/zensu:session-trail takeover $SID --all" \
-  "please run $COMMAND" \
-  "$COMMAND extra" \
-  "/zensu:session-trail show $SID --all --receipt $TOKEN" \
-  "/session-hub:session-trail takeover $SID --all --receipt $TOKEN" \
-  $'<task-notification>\n<status>completed</status>\n</task-notification>'; do
-  OUT="$(run_hook "$CFG" "$PROMPT")"
-  RC=$?
-  [ "$RC" = "0" ] && [ -z "$OUT" ] || MISS_BAD="$MISS_BAD [$(printf '%s' "$PROMPT" | head -c 30): rc=$RC out=${#OUT}]"
-done
-[ -z "$MISS_BAD" ] && [ -z "$(entries "$CFG")" ] \
-  && check "R8 every other prompt, the companion's takeover command included, writes nothing and prints nothing" PASS \
-  || check "R8 another prompt wrote or printed something:$MISS_BAD tree=$(entries "$CFG")" FAIL
-
-CFG="$WORK/cfg-guards"
-mkdir -p "$CFG"
-GUARD_BAD=""
-OUT="$(run_hook "$CFG" "$COMMAND" "$OFF_CONFIG")"; RC=$?
-[ "$RC" = "0" ] && [ -z "$OUT" ] || GUARD_BAD="$GUARD_BAD switched-off:rc=$RC"
-OUT="$(run_hook "$CFG" "$COMMAND" "$NO_CONFIG" "$WORK")"; RC=$?
-[ "$RC" = "0" ] && [ -z "$OUT" ] || GUARD_BAD="$GUARD_BAD wrong-root:rc=$RC"
-OUT="$(run_hook "$CFG" "$COMMAND" "$NO_CONFIG" "$PLUGIN_DIR" "agent-1")"; RC=$?
-[ "$RC" = "0" ] && [ -z "$OUT" ] || GUARD_BAD="$GUARD_BAD subagent:rc=$RC"
-[ -z "$GUARD_BAD" ] && [ -z "$(entries "$CFG")" ] \
-  && check "R9 the switch, a foreign plugin root and a subagent payload each write nothing and exit 0" PASS \
-  || check "R9 a guard wrote or failed:$GUARD_BAD tree=$(entries "$CFG")" FAIL
-
-CFG="$WORK/cfg-link"
-ELSEWHERE="$WORK/elsewhere"
-mkdir -p "$CFG" "$ELSEWHERE"
-ln -s "$ELSEWHERE" "$CFG/zensu"
-OUT="$(run_hook "$CFG" "$COMMAND")"; RC=$?
-[ "$RC" = "0" ] && [ -z "$OUT" ] && [ -z "$(entries "$ELSEWHERE")" ] \
-  && check "R10 a symlinked store component is refused silently and nothing lands behind it" PASS \
-  || check "R10 a symlinked store component (rc=$RC, behind it: $(entries "$ELSEWHERE"))" FAIL
 
 EMPTY="$WORK/empty-config"
 mkdir -p "$EMPTY"
@@ -186,10 +130,6 @@ receipt_flag_bad() {
   case "$shape_out" in *"--receipt needs 32 lowercase hexadecimal characters"*) ;; *) bad="$bad malformed-accepted" ;; esac
   printf '%s' "$bad"
 }
-FLAG_BAD="$(receipt_flag_bad "$TRAIL")"
-[ -z "$FLAG_BAD" ] \
-  && check "R11 trail.mjs accepts --receipt on show, handoff and takeover, refuses it elsewhere and refuses a malformed token" PASS \
-  || check "R11 trail.mjs --receipt handling:$FLAG_BAD" FAIL
 
 WANT_HUB_CONTRACT='{"schemaVersion":1,"takeover":{"contract":2,"prefix":"/session-hub:session-trail takeover ","suffix":" --all","receipt":" --receipt "},"receipts":{"directory":"zensu/session-hub/v1/receipts","schemaVersion":1},"linkedSessions":{"contract":1,"lineage":{"directory":"zensu/session-lineage/v1/edges","schemaVersion":1},"ownDataFolders":true},"release":{"contract":1,"records":{"directory":"zensu/session-lineage/v1/releases","schemaVersion":1}}}'
 GOT_HUB_CONTRACT="$(cat "$HUB_CONTRACT" 2>/dev/null)"
