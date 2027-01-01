@@ -141,12 +141,19 @@ installed CLI through Homebrew or a binary swap and so changes the toolchain of 
 machine. `zensu update --check` only reports whether a newer release exists and is a read, but only
 when the CLI is certain to set `--check`: every `--check` word, before or after `--`, must be bare
 or name a true value, at least one of them must stand before `--` and not right after a flag word
-that may take it as its value (`zensu update --json --check`), and the command must pass the
+that may take it as its value (`zensu update --json --check`), also when only a word of the command
+itself stands between the two, because the CLI drops that word before it reads the flags
+(`zensu --json --api-url update --check`), and the command must pass the
 plain-spelling test of the one-word `--api-url=` reading: no `$`, backtick, brace, glob character or
 carriage return, no `xargs` or `watch`, no backslash on Windows, and every `zensu` word of the
 command a call the shell model finds, so a `zensu` in a title, an `echo` argument or a path such as
 `~/src/zensu` keeps the call a decision. Anything else, a `--check=false` anywhere or a word the
-shell builds at run time included, leaves the call a decision. The CI uploads `zensu ci commits`,
+shell builds at run time included, leaves the call a decision. `zensu codex trust` is such a decision
+too: at a terminal it approves the pending Zensu hooks of the Codex plugin, which can then run
+outside the Codex sandbox in every project of that Codex home. `zensu codex trust --preview` and
+`zensu codex trust --json` only show the changed files and the pending hooks and write no approval, so
+they are reads by the same rule, with each of the two flags judged on its own: `--from 0.13.0 --preview`
+passes, while `--from --preview` and `--diff --preview` leave the call a decision. The CI uploads `zensu ci commits`,
 `zensu ci coverage` and `zensu ci pull-request` link commits, per-file coverage and pull requests
 to features, and `ci coverage` replaces each feature's previous coverage; they are mutations no
 skill window passes, denied with a reason that sends them to a CI pipeline step that hands its own
@@ -156,13 +163,15 @@ subagent, inside a skill window and behind a localhost backend, because its outp
 credential into the transcript; every `zensu` command sends the stored login by itself. The deny
 prevents an accident and confines nothing: the CLI keeps the credential in its own files, and a call
 inside an `env -S` string, an `xargs` that appends `token`, a command substitution that supplies it
-and a main-thread `Monitor` command are not read. For `zensu update`, `zensu auth token` and
-`zensu ai-work recover`, which send no request to the backend, a `--help` or `-h` word passes the
-call only where the CLI is certain to read it as help: before `--`, not right after a flag word that
-may take it as its value, with no other help word that switches help off (`--help=false`), no
-shorthand cluster that holds `h` (`-hh=false` switches help off), and in a command that passes the
-plain-spelling test of the `update --check` read above, so `zensu auth token --api-url --help`,
-`zensu auth token --help --help=false` and `zensu auth token --help -hh=false` are denied.
+and a main-thread `Monitor` command are not read. For `zensu update`, `zensu codex trust`,
+`zensu auth token` and `zensu ai-work recover`, which send no request to the Zensu backend, a
+localhost backend relaxes nothing, and a `--help` or `-h` word passes the call only where the
+CLI is certain to read it as help: before `--`, not right after a flag word that may take it as
+its value, the command's own words left out as for `--check`, with no other help word that
+switches help off (`--help=false`), no shorthand cluster that holds `h` (`-hh=false` switches
+help off), and in a command that passes the plain-spelling test of the `update --check` read
+above, so `zensu auth token --api-url --help`, `zensu auth token --help --help=false` and `zensu
+auth token --help -hh=false` are denied.
 `auth login`, `auth logout` and `auth status` stay
 ungated, and `meta scaffold-agent`, a stub that sends no request, is a read like the other two
 `meta` stubs. When one command holds several denied invocations, the reason follows a credential
@@ -181,8 +190,8 @@ read. This gate and the work-order gate read those words through one module,
 that holds a word that could name a subcommand and that `--help`, a localhost backend or an escape
 does not already pass, reads included, because it can no longer tell a read from a mutation.
 Without it neither `--help` nor a localhost backend passes a call whose words hold `recover`,
-`token` or `update`, because only the module tells `zensu auth token` or `zensu update` from an
-ordinary verb, so such an installation also denies `zensu features update` behind a localhost
+`token`, `trust` or `update`, because only the module tells `zensu auth token`, `zensu codex trust` or
+`zensu update` from an ordinary verb, so such an installation also denies `zensu features update` behind a localhost
 backend. A word counts unless it is empty, a flag, a redirection, a bare number or a path, so a call such as
 `command -v zensu`, `zensu --version` or `zensu --version >/dev/null 2>&1` still passes, while a
 flag's value, such as the `t` of `--title t`, and a redirection target written as a word of its
@@ -272,7 +281,7 @@ it (`zensu.exe`, `& 'C:\…\zensu.cmd'`, a call inside a block or a nested `pwsh
 its noun and verb in any letter case, and denies one it cannot read: a call another command starts, a noun or verb built at run time, an
 argument that Windows PowerShell 5.1 or a batch-file `zensu` would read differently, or text it
 cannot parse. The gate is scoped to its threat model (a low-context agent writing to the
-*real tracked product*), so for a call it can judge it never fires on `--help`/`-h` (on `update`, `auth token` and `ai-work recover` only where the CLI reads it as help), on a read in a session that binds, or on a write whose target backend
+*real tracked product*), so for a call it can judge it never fires on `--help`/`-h` (on `update`, `codex trust`, `auth token` and `ai-work recover` only where the CLI reads it as help), on a read in a session that binds, or on a write whose target backend
 is **localhost** — a throwaway dev/test DB where the conventions are meaningless. It reads that backend the way
 the CLI does: from every `--api-url` flag, given as two words (`--api-url <url>`) or as one (`--api-url=<url>`),
 and from `ZENSU_API_URL` as an inline prefix or in the hook's own environment. The call is local only when every

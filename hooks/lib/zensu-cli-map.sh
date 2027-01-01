@@ -181,6 +181,8 @@ zensu_cli_to_tool() {
     "auth token")               echo "print_auth_token" ;;
     "update ")                  echo "update_cli" ;;
     "update --check")           echo "check_cli_update" ;;
+    "codex trust")              echo "trust_codex_hooks" ;;
+    "codex trust --preview"|"codex trust --json") echo "preview_codex_hooks" ;;
     *)                          echo "" ;;
   esac
 }

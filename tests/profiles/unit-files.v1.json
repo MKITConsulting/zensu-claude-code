@@ -424,7 +424,7 @@
     {
       "path": "tests/structure/zensu-cli-words-v1.test.js", "registered": 9,
       "runs": [{ "driver": "tests/structure/test-bash-zensu-gate.sh" }],
-      "summary": "The zensu-cli word reader both gates share: cobra's subcommand search over value flags, empty words and --, the noun table with its aliases, the work verb alias, the group verbs, the update leaf and the certain reading of its --check flag, the help word cobra reads as help, and the frozen tables."
+      "summary": "The zensu-cli word reader both gates share: cobra's subcommand search over value flags, empty words and --, the noun table with its aliases, the work verb alias, the group verbs, the update leaf and the certain reading of its --check flag and of the codex trust read flags, the help word cobra reads as help, and the frozen tables."
     },
     {
       "path": "tests/structure/zensu-doctor-invocation.test.js", "registered": 27,
