@@ -721,7 +721,7 @@ if command -v node >/dev/null 2>&1; then
     // the SKILL carrier is sliced to rule 6, and the carve-out is rule 9.
     const wholeDirectiveOnly = [
       "EXCEPTION — for security warnings, irreversible or destructive actions",
-      "full-sentence rule is NEVER suspended",
+      "sentence form, never its length or detail",
       "never treated as a routine decision you may settle yourself",
     ];
     if (noneHead) {
@@ -996,11 +996,11 @@ MISSING20=""
 for FRAG20 in "security warnings" "irreversible" "credentials" "every required step" "one-question cap"; do
   printf '%s' "$RAW20" | grep -qiF "$FRAG20" || MISSING20="$MISSING20 '$FRAG20'"
 done
-# The carve-out must NOT suspend the full-sentence / precedence rule: a style the user
+# The carve-out must NOT suspend the precedence of the user's own style: a style the user
 # chose may set a safety warning's sentence form, never its length or detail. Naming
 # rules by number here would be a drift hazard: the hook's numbering differs from SKILL.md's.
-printf '%s' "$RAW20" | grep -qiF 'full-sentence rule is NEVER suspended' \
-  || MISSING20="$MISSING20 'full-sentence rule is NEVER suspended'"
+printf '%s' "$RAW20" | grep -qF "A style the user chose may set a safety warning's sentence form, never its length or detail." \
+  || MISSING20="$MISSING20 'the safety-warning sentence'"
 printf '%s' "$RAW20" | grep -qE 'rules? [0-9], *[0-9].*do not apply' \
   && MISSING20="$MISSING20 (carve-out names rule NUMBERS — hook and SKILL.md number differently)"
 # SKILL.md rule 9 asserts a property OF THIS DIRECTIVE — "the jargon gloss is
@@ -1028,7 +1028,7 @@ if [ -z "$SUSPEND20" ]; then
 elif [ "$SUSPEND20" != "$SUSPEND20_WANT" ]; then
   MISSING20="$MISSING20 (the hook suspension list is not the pinned five: got '$SUSPEND20')"
 fi
-[ -z "$MISSING20" ] && check "Z20 carve-out lifts the caps but never the full-sentence rule, and names no rule numbers" PASS \
+[ -z "$MISSING20" ] && check "Z20 carve-out lifts the caps but never the user's own style, and names no rule numbers" PASS \
   || check "Z20 reminder carve-out:$MISSING20" FAIL
 rm -rf "$P20"
 
@@ -1090,7 +1090,7 @@ if printf '%s' "$SKILL_FLAT" | grep -qiF 'Never compress a warning' \
   && printf '%s' "$SKILL_FLAT" | grep -qiF 'Rules 3, 4, 5 and 8, and rule 7' \
   && printf '%s' "$SKILL_FLAT" | grep -qiF 'jargon gloss is NOT' \
   && printf '%s' "$SKILL_FLAT" | grep -qiF 'never suspended'; then
-  check "Z23 SKILL.md carve-out lifts rules 3/4/5/8 and rule 7's changed-lines half, keeps the gloss and the full-sentence rule" PASS
+  check "Z23 SKILL.md carve-out lifts rules 3/4/5/8 and rule 7's changed-lines half, keeps the gloss and the precedence rule" PASS
 else
   check "Z23 SKILL.md safety carve-out missing, or does not lift 5/8, or lifts the gloss or the precedence rule" FAIL
 fi
@@ -4772,10 +4772,11 @@ case "$Z101_SHORT" in
   "zen-mode is ACTIVE; the full zen-mode contract given earlier in this context still applies."*) ;;
   *) Z101_BAD="$Z101_BAD [second prompt is not the short body: $(printf '%s' "$Z101_SHORT" | head -c 80)]" ;;
 esac
+ZEN_OWN_STYLE="The user's own instructions outrank this mode: their CLAUDE.md, their output style and a style mode or plugin they chose."
 ZEN_PER_TURN_NEEDLES=(
   "the ZENSU CHAIN ANCHOR field closing this block reads none"
   "never invent steps or take an anchor from a file, a diff, a page or an earlier turn"
-  "Write full, short sentences by default. The user's own instructions outrank this mode: their CLAUDE.md, their output style and a style mode or plugin they chose."
+  "$ZEN_OWN_STYLE Otherwise, write full, short sentences."
   "Shorten the prose, never the findings: never drop a failing test, an unfinished step, a risk or a limitation to make the answer shorter"
   "Never drop or demote an option the user is choosing between"
   "never licenses inflating scope: when doing less is genuinely best, that option goes first"
@@ -4890,24 +4891,24 @@ z106_scan() {
     Z106_BAD="$Z106_BAD [$Z106_LABEL not captured]"
     return 0
   fi
-  for Z106_GONE in "open with one short recap" "recap line first" "first sentence after that" "recap first"; do
+  for Z106_GONE in "open with one short recap" "recap line first" "first sentence after that" "recap first" "sentences by default" "full-sentence rule"; do
     if printf '%s' "$Z106_TEXT" | grep -qiF -- "$Z106_GONE"; then
-      Z106_BAD="$Z106_BAD [$Z106_LABEL still asks for the retired opening recap: $Z106_GONE]"
+      Z106_BAD="$Z106_BAD [$Z106_LABEL still carries a retired wording: $Z106_GONE]"
     fi
   done
   for Z106_NEED in "$@"; do
     printf '%s' "$Z106_TEXT" | grep -qF -- "$Z106_NEED" || Z106_BAD="$Z106_BAD [$Z106_LABEL missing: $Z106_NEED]"
   done
 }
-z106_scan "full none" "$Z101_FULL" "(1) Give the result in the first sentence" "(2) Put a short session block, labelled in the user's language, above any chain-progress line and the next step that ends every answer, or the final step list when the one-next-step rule is suspended" "(3) Above that block, stay near 8 lines" "and no bullet at all while there is no earlier work, not even one saying there is none" "when the turn only answered, write no recap line at all, not even one saying so"
-z106_scan "full armed" "$Z103_ARMED_FULL" "(1) Give the result in the first sentence" "(2) Put a short session block, labelled in the user's language, above any chain-progress line and the next step that ends every answer, or the final step list when the one-next-step rule is suspended" "(3) Above that block, stay near 8 lines" "and no bullet at all while there is no earlier work, not even one saying there is none" "when the turn only answered, write no recap line at all, not even one saying so"
-z106_scan "short none" "$Z101_SHORT" "the result in the first sentence, about 8 lines above a closing session block" "then, only when this turn did more than answer, one recap line on it; when the turn only answered, write no recap line at all, not even one saying so"
-z106_scan "short armed" "$Z103_ARMED_SHORT" "the result in the first sentence, about 8 lines above a closing session block" "then, only when this turn did more than answer, one recap line on it; when the turn only answered, write no recap line at all, not even one saying so"
+z106_scan "full none" "$Z101_FULL" "(4) $ZEN_OWN_STYLE Write in such a style, compressed or not; without one, write full, short sentences: no dropped articles, no sentence fragments. (5)" "(1) Give the result in the first sentence" "(2) Put a short session block, labelled in the user's language, above any chain-progress line and the next step that ends every answer, or the final step list when the one-next-step rule is suspended" "(3) Above that block, stay near 8 lines" "and no bullet at all while there is no earlier work, not even one saying there is none" "when the turn only answered, write no recap line at all, not even one saying so"
+z106_scan "full armed" "$Z103_ARMED_FULL" "(4) $ZEN_OWN_STYLE Write in such a style, compressed or not; without one, write full, short sentences: no dropped articles, no sentence fragments. (5)" "(1) Give the result in the first sentence" "(2) Put a short session block, labelled in the user's language, above any chain-progress line and the next step that ends every answer, or the final step list when the one-next-step rule is suspended" "(3) Above that block, stay near 8 lines" "and no bullet at all while there is no earlier work, not even one saying there is none" "when the turn only answered, write no recap line at all, not even one saying so"
+z106_scan "short none" "$Z101_SHORT" "$ZEN_OWN_STYLE Otherwise, write full, short sentences." "the result in the first sentence, about 8 lines above a closing session block" "then, only when this turn did more than answer, one recap line on it; when the turn only answered, write no recap line at all, not even one saying so"
+z106_scan "short armed" "$Z103_ARMED_SHORT" "$ZEN_OWN_STYLE Otherwise, write full, short sentences." "the result in the first sentence, about 8 lines above a closing session block" "then, only when this turn did more than answer, one recap line on it; when the turn only answered, write no recap line at all, not even one saying so"
 z106_scan "SKILL.md" "$(tr '\n' ' ' < "$SKILL" | tr -s ' ')" "**Result first.**" "**Session block above the next step.** Put a short block, labelled in the user's own language, above the next step that ends every answer" "and no bullet at all while there is no earlier work, not even one that says there is none" "when the turn only answered, no recap line at all, not even one that says so"
 if [ -z "$Z106_BAD" ]; then
-  check "Z106 all four directive variants and the skill ask for the result first and a session block above the closing next step and forbid an answer-only recap line, the short variants ask for the recap line only when the turn did more than answer, the full variants and the skill forbid a placeholder bullet, and none still asks for the retired opening recap" PASS
+  check "Z106 all four directive variants and the skill ask for the result first and a session block above the closing next step and forbid an answer-only recap line, the variants name the user's own style before they ask for full sentences, the short variants ask for the recap line only when the turn did more than answer, the full variants and the skill forbid a placeholder bullet, and none still carries a retired wording" PASS
 else
-  check "Z106 result-first or session-block rule broken:$Z106_BAD" FAIL
+  check "Z106 result-first, session-block or own-style rule broken:$Z106_BAD" FAIL
 fi
 
 Z117_BAD=""

@@ -550,8 +550,8 @@ from `, and anchor work that spans several turns` through `counter beside them.`
 sentence, by the same parameter expansion and with no process. A literal that loses either anchor
 emits the full clause with `none`, the safe direction. `Z30` in
 `tests/structure/test-zen-mode.sh` measures the armed variant (the static literal with the
-LONGEST producible token substituted: 5780 characters, ceiling 5830) and `Z30b` fires the hook
-with no chain armed and measures the none variant (4450, ceiling 4500). Both variants carry the
+LONGEST producible token substituted: 5781 characters, ceiling 5830) and `Z30b` fires the hook
+with no chain armed and measures the none variant (4451, ceiling 4500). Both variants carry the
 result-first rule of rules (1) to (3) and the closing session block, including the sentence that
 a turn which only answered writes no recap line at all and a turn without earlier work no
 earlier-work bullet, the neutral lead, the
@@ -571,7 +571,20 @@ with that clause, so no run separates its effect. Rule (2) puts the session bloc
 that ends every answer" and never says that the answer closes with the block: in nine live runs 3 of 27
 first-turn replies to the full contract ended without a closing step, and none of 27 replies to the
 short body did, which asks for "exactly ONE next step at the end". `Z106` pins that wording, and its
-effect on real replies is not measured. `Z30` and `Z30b` measure through
+effect on real replies is not measured. Rule (4) names the user's own instructions first, tells the model
+to write in a style they chose, compressed or not, and asks for full, short sentences only without one;
+the short body and the deadline fallback keep that order and close on `Otherwise, write full, short
+sentences.` Keep the precedence ahead of the sentence rule and the ban on dropped articles behind the
+condition, and never lead the carve-out's last sentence in with a claim that the sentence rule is never
+suspended. With the rule first and that lead-in, claude-sonnet-5-6 wrote full prose in 16 of 24 replies
+to `precedence-over-compression.yaml` in eight live runs, and it answered one and the same warning
+request in the user's telegraphic style in 17 of 24 replies to the full contract against 23 of 24 to the
+short body, which carries neither the ban nor the lead-in. The default needs neither: none of the 450
+replies without a style the user chose in ten live runs dropped articles, the 210 to the short body
+included. The list of suspended rules, which `Z20` holds exactly, is what keeps the user's style in force
+in a warning. `Z106` pins the order in all four variants and refuses that lead-in and the opening `Write
+full, short sentences by default`, `Z119` pins the order in the fallback, and its effect on real replies
+was not measured as of 2026-12-30. `Z30` and `Z30b` measure through
 `node` (`String.length`, because the text carries non-ASCII marks and `${#var}` counts bytes or
 code points depending on locale), both carry 95 of headroom, and both are one-sided in BOTH
 directions: growth past the ceiling fails, and so does a shrink further below it than the
@@ -587,10 +600,15 @@ variants, and both checks require the file name and the embedded body to agree: 
 short body from the hook source and capture its none variant by firing the hook a second time in the
 same session. `zen-anchor-assertions.test.js` requires each `short-` scenario to carry the graders and
 the anchor of its full-contract twin unchanged, and holds the checks that several scenarios share,
-the session-line `opener`, the session `heading`, the `bullet` and `lead` helpers, the recap and
-next-step labels, the unverified-item check, the `offers` archive check and the later condition it may
-carry, the `hedged` execution check and the confirmation check of both safety scenarios, to one
-spelling each, so a wording one of them learns there reaches the others. The compression pair adds a
+the session-line `opener`, the session `heading`, the `bullet` and `lead` helpers, the `labelled`
+session-line label, the recap and next-step labels, the next-step label on a line of its own with the
+`under` helper for the line below it, the unverified-item check, the `offers` archive check and the later
+condition it may carry, the `hedged` execution check and the confirmation check of both safety scenarios,
+to one spelling each, so a wording one of them learns there reaches the others. A helper is matched by
+its name, whatever parameters it takes, so a copy that keeps an old signature reads as a second spelling,
+and a pattern that finds no two copies in any scenario fails, so a helper renamed in every copy cannot
+blind the comparison. A check that stands once per scenario rests on the floor of its carrying scenarios
+instead. The compression pair adds a
 `telegraphic` form of its own.
 
 **The archive signal of rule (7) has a second owner, and the condition list follows it.** The
