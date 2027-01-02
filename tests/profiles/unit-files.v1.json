@@ -109,13 +109,13 @@
     },
     {
       "path": "tests/structure/ghost-scan-lists.test.js",
-      "registered": 19,
+      "registered": 20,
       "runs": [
         {
           "driver": "tests/structure/test-ghost-scan-dependencies.sh"
         }
       ],
-      "summary": "Ghost scan lists: the check of a detected dependency list before it is sent (slugs, evidence lines, repeated pairs, requires cycles through what the product has, hubs and the limits), and the shown list an apply is tied to: every waiting row, its stored ids that nothing replaces, and the comparison with a later read."
+      "summary": "Ghost scan lists: the check of a detected dependency list before it is sent (slugs, evidence lines, repeated pairs, requires cycles through what the product has, hubs and the limits), and the shown list an apply is tied to: every waiting row with what the apply does to it, its stored ids that nothing replaces, and the comparison with a later read."
     },
     {
       "path": "tests/structure/hook-dispatch-v1.test.js", "registered": 19,

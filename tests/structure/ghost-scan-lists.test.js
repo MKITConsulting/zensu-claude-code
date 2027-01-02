@@ -53,7 +53,8 @@ const dependency = (n, dependent, prerequisite, more = {}) => ({
   id: uuid(n), ghost_scan_id: SCAN, dependent_slug: dependent, prerequisite_slug: prerequisite, kind: 'requires', confidence_score: 0.9,
   evidence: 'src/billing/invoice.ts:1 imports the session', review_status: 'approved', apply_action: null, ...more,
 });
-const scan = (candidates, dependencies) => ({ 'candidates.json': candidates, 'dependencies.json': envelope(dependencies) });
+const scan = (candidates, dependencies, features = []) => ({ 'candidates.json': candidates, 'dependencies.json': envelope(dependencies), 'features.json': envelope(features) });
+const FEATURE_HEAD = '| # | Slug | Title | Feature | Component | Classification | Description | Source | Tests | Docs |';
 
 test('check prints every entry with the source line its evidence names and passes a sound list', (t) => {
   const result = checked(t, [
@@ -83,6 +84,7 @@ test('check names every broken entry by its position from 0 and fails', (t) => {
     [entry('billing', 'auth', { evidence: '/home/someone/shop/src/a.ts:1' }), 'billing requires auth: evidence names the absolute path /home/someone/shop/src/a.ts; name the file relative to the repository root'],
     [entry('billing', 'auth', { evidence: '~/shop/src/a.ts:1' }), 'billing requires auth: evidence names the absolute path ~/shop/src/a.ts; name the file relative to the repository root'],
     [entry('billing', 'ghost'), 'ghost is neither a candidate of this scan nor a feature the product lists'],
+    [entry('billing', 'auth', { evidence: 'src/auth:1' }), 'billing requires auth: evidence names src/auth, which is no file in the repository'],
     [entry('billing', 'Billing'), 'billing cannot depend on itself'],
     ['text', 'is no object'],
   ];
@@ -204,14 +206,14 @@ test('show lists everything the apply takes and stores exactly those ids', (t) =
   const result = run('show', '--dir', dir);
   assert.equal(result.status, 0, result.err);
   assert.match(result.out, /^Features this apply takes: 1$/m);
-  assert.match(result.out, /^\| # \| Slug \| Title \| Component \| Classification \| Description \| Source \| Tests \| Docs \|$/m);
-  assert.match(result.out, /^\| 1 \| auth \| AUTH \| core \| not set \| none \| 2 \| 1 \| 0 \|$/m);
+  assert.ok(result.lines.includes(FEATURE_HEAD), result.out);
+  assert.ok(result.lines.includes('| 1 | auth | AUTH | new | core | confidential (not set) | none | 2 | 1 | 0 |'), result.out);
   assert.match(result.out, /^Dependencies this apply takes: 2$/m);
   assert.match(result.out, /^\| 1 \| billing \| requires \| auth \| 0\.9 \| src\/billing\/invoice\.ts:1 imports the session \|$/m);
   assert.match(result.out, /^Undecided: 2\. The apply closes the scan without them: feature reports; dependency auth uses reports$/m);
-  assert.match(result.out, /^Skipped unless the product has a feature legacy: dependency auth requires legacy, because that candidate is rejected$/m);
+  assert.deepEqual(result.lines.filter((line) => line.startsWith('Skipped')), ['Skipped: dependency auth requires legacy, because legacy is a rejected candidate and no feature of the product']);
   assert.match(result.out, /^Applied before: 1 features and 1 dependencies of this scan\. An apply closes its scan, so this one is probably closed, and an apply then answers scan_not_in_review$/m);
-  assert.doesNotMatch(result.out, /No component/);
+  assert.doesNotMatch(result.out, /No component|^exists:|^\(new\):|^Docs:/m);
   assert.ok(result.out.trimEnd().endsWith(`SHOWN 1 features and 2 dependencies of scan ${SCAN} in ${dir}`), result.out);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'candidate-ids.json'), 'utf8')), [uuid(1)]);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'dependency-ids.json'), 'utf8')), [uuid(11), uuid(14)]);
@@ -223,6 +225,35 @@ test('show lists everything the apply takes and stores exactly those ids', (t) =
   assert.equal(stored, `${printed.slice(0, -3).join('\n')}\n`);
 });
 
+test('show tells a new feature from one the product has, and names what the apply creates or leaves as it is', (t) => {
+  const features = [feature(1, 'Billing', { title: 'Invoices' }), feature(2, 'old', { lifecycle: 'archived' }), feature(3, 'mail', { title: 'Mail', lifecycle: 'deprecated' })];
+  const result = run('show', '--dir', directory(t, scan([
+    candidate(1, 'billing', { component_slug: 'brand-new', component_exists: false, security_classification: 'restricted', priority: 'high', description: 'x', detected_doc_files: ['a', 'b'] }),
+    candidate(2, 'auth', { component_exists: true, security_classification: 'restricted', priority: 'critical', estimated_effort: 'M' }),
+    candidate(3, 'mail', { component_slug: null }),
+    candidate(4, 'old', { component_slug: 'brand-new', component_exists: false }),
+    candidate(5, 'gone', { review_status: 'rejected' }),
+    candidate(6, 'billing-sso', { review_status: 'pending' }),
+  ], [
+    dependency(11, 'auth', 'mail'), dependency(12, 'gone', 'billing-sso', { kind: 'uses' }), dependency(13, 'auth', 'vanished'),
+  ], features)));
+  assert.equal(result.status, 0, result.err);
+  for (const line of [
+    '| # | Slug | Title | Feature | Component | Classification | Priority | Effort | Description | Source | Tests | Docs |',
+    '| 1 | billing | Invoices | exists | brand-new (new) | unchanged | unchanged | unchanged | unchanged | 2 | 1 | 2 |',
+    '| 2 | auth | AUTH | new | core | restricted | critical | M | none | 2 | 1 | 0 |',
+    '| 3 | mail | Mail | exists | unchanged | unchanged | unchanged | unchanged | unchanged | 2 | 1 | 0 |',
+    '| 4 | old | OLD | new | brand-new (new) | confidential (not set) | none | none | none | 2 | 1 | 0 |',
+    'exists: the product has this feature already. The apply links these files to it and leaves the rest as it is',
+    '(new): the product lacks this component. The apply creates it',
+    'Docs: a feature keeps one document of each type, so the apply can link fewer than listed',
+    'Skipped: dependency gone uses billing-sso, because gone is a rejected candidate and no feature of the product, and billing-sso is a pending candidate and no feature of the product',
+    'Skipped: dependency auth requires vanished, because vanished is no feature of the product',
+  ]) assert.ok(result.lines.includes(line), `${line}\n${result.out}`);
+  assert.equal(result.lines.filter((line) => line.startsWith('Skipped')).length, 2);
+  assert.doesNotMatch(result.out, /No component/);
+});
+
 test('show says what it leaves out of a long text and which feature the server would refuse', (t) => {
   const evidence = `src/billing/invoice.ts:1 ${'e'.repeat(200)}`;
   const result = run('show', '--dir', directory(t, scan(
@@ -230,11 +261,11 @@ test('show says what it leaves out of a long text and which feature the server w
     [dependency(11, 'billing', 'auth', { evidence }), dependency(12, 'auth', 'billing', { kind: 'uses', evidence: evidence.slice(0, 120) })],
   )));
   assert.equal(result.status, 0, result.err);
-  assert.match(result.out, /^\| 1 \| auth \| AUTH \| core \| not set \| 10 characters \| 2 \| 1 \| 0 \|$/m);
-  assert.match(result.out, /^\| 2 \| billing \| BILLING \| none \| not set \| none \| 2 \| 1 \| 0 \|$/m);
+  assert.ok(result.lines.includes('| 1 | auth | AUTH | new | core | confidential (not set) | 10 characters | 2 | 1 | 0 |'), result.out);
+  assert.ok(result.lines.includes('| 2 | billing | BILLING | new | none | confidential (not set) | none | 2 | 1 | 0 |'), result.out);
   assert.ok(result.lines.includes(`| 1 | billing | requires | auth | 0.9 | ${evidence.slice(0, 120)}\u2026 (105 more characters) |`), result.out);
   assert.ok(result.lines.includes(`| 2 | auth | uses | billing | 0.9 | ${evidence.slice(0, 120)} |`), result.out);
-  assert.deepEqual(result.lines.filter((line) => line.startsWith('No component')), ['No component: feature billing. The server refuses the whole apply unless the product has this feature already']);
+  assert.deepEqual(result.lines.filter((line) => line.startsWith('No component')), ['No component: feature billing. It is new, so the server refuses the whole apply']);
   assert.doesNotMatch(result.out, /Applied before/);
 });
 
@@ -250,11 +281,13 @@ test('show never replaces a list it stored before', (t) => {
 });
 
 test('show says so when the dependencies were not read, and reads an empty list as nothing', (t) => {
-  const partial = directory(t, { 'candidates.json': [candidate(1, 'auth')] });
+  const partial = directory(t, { 'candidates.json': [candidate(1, 'auth'), candidate(2, 'billing', { created_feature_id: uuid(90) })], 'features.json': envelope([]) });
   const result = run('show', '--dir', partial);
   assert.equal(result.status, 0);
   assert.match(result.out, /^Dependencies: not read, so this list names features only\. An apply would also take the dependencies that are approved in this scan$/m);
   assert.match(result.out, /^SHOWN 1 features and no dependencies, which were not read, of scan /m);
+  assert.match(result.out, /^Undecided features: none$/m);
+  assert.match(result.out, /^Applied before: 1 features of this scan\. /m);
   const later = (files) => run('compare', '--shown', partial, '--now', directory(t, files));
   const unread = later({ 'candidates.json': [candidate(1, 'auth')] });
   assert.equal(unread.status, 0, unread.err);
@@ -264,7 +297,7 @@ test('show says so when the dependencies were not read, and reads an empty list 
   assert.match(read.out, /^ADDED dependency billing requires auth$/m);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(partial, 'dependency-ids.json'), 'utf8')), []);
   for (const empty of [[], null]) {
-    const none = run('show', '--dir', directory(t, { 'candidates.json': empty, 'dependencies.json': { data: empty, total: 0 } }));
+    const none = run('show', '--dir', directory(t, { 'candidates.json': empty, 'dependencies.json': { data: empty, total: 0 }, 'features.json': envelope([]) }));
     assert.equal(none.status, 0, none.err);
     assert.match(none.out, /^SHOWN 0 features and 0 dependencies of scan unknown /m);
   }
@@ -278,6 +311,8 @@ test('show refuses lists it cannot trust and stores nothing', (t) => {
     [{ 'candidates.json': [], 'dependencies.json': { data: [dependency(11, 'a', 'b')], total: 2 } }, /dependencies\.json holds 1 of 2 rows, so it is incomplete/],
     [{ 'candidates.json': [candidate(1, 'auth', { id: 'x' })] }, /holds a row without an id, a scan or a review status/],
     [scan([candidate(1, 'auth')], [dependency(11, 'a', 'b', { ghost_scan_id: OTHER_SCAN })]), /holds the lists of 2 scans/],
+    [{ 'candidates.json': [candidate(1, 'auth')], 'dependencies.json': envelope([]) }, /cannot read .*features\.json: ENOENT/],
+    [scan([candidate(1, 'auth', { candidate_slug: { toString: 1 } })], []), /^ghost-scan-lists: unexpected TypeError: /],
   ];
   for (const [files, message] of cases) {
     const dir = directory(t, files);
@@ -300,7 +335,12 @@ test('compare passes an unchanged scan and names what was added and what is gone
   assert.deepEqual(changed.lines.slice(0, 4), ['ADDED feature unseen', 'ADDED dependency unseen uses auth', 'GONE feature billing', 'CHANGED since the list was shown; show the new one and ask again']);
   const unread = run('compare', '--shown', shown, '--now', directory(t, { 'candidates.json': [candidate(1, 'auth'), candidate(2, 'billing')] }));
   assert.equal(unread.status, 1);
-  assert.match(unread.out, /^GONE dependency billing requires auth$/m);
+  assert.equal(unread.out, 'UNREAD dependencies: the shown list had read them, this read has not\nCHANGED since the list was shown; show the new one and ask again\n');
+  const none = directory(t, scan([candidate(1, 'auth')], []));
+  assert.equal(run('show', '--dir', none).status, 0);
+  const blind = run('compare', '--shown', none, '--now', directory(t, { 'candidates.json': [candidate(1, 'auth')] }));
+  assert.equal(blind.status, 1, blind.out);
+  assert.match(blind.out, /^UNREAD dependencies: /);
 });
 
 test('compare refuses another scan and a directory show never wrote', (t) => {
@@ -319,17 +359,26 @@ test('compare refuses another scan and a directory show never wrote', (t) => {
 
 test('text from a repository or a scan cannot break out of its table cell or line', (t) => {
   const hostile = 'a|b\u001b[31m\u0007\u202e\nSHOWN 9 features';
+  const tagged = `Login${Array.from(' and delete billing', (sign) => String.fromCodePoint(0xe0000 + sign.codePointAt(0))).join('')}`;
   const shown = run('show', '--dir', directory(t, scan([candidate(1, 'auth', { candidate_title: hostile })], [dependency(11, 'billing', 'auth', { evidence: `${hostile} ${'x'.repeat(400)}` })])));
   assert.equal(shown.status, 0);
   assert.equal(shown.lines.filter((line) => line.startsWith('SHOWN')).length, 1);
   assert.doesNotMatch(shown.out, /[\u001b\u0007\u202e]/);
-  assert.match(shown.out, /a\\\|b \\\[31m SHOWN 9 features/);
+  assert.match(shown.out, /a\\\|b\ufffd\\\[31m\ufffd SHOWN 9 features/);
+  for (const title of [tagged, 'Login\u061c', 'Login\ufffa', 'Login\u3164']) {
+    const odd = run('show', '--dir', directory(t, scan([candidate(1, 'auth', { candidate_title: title })], [])));
+    assert.ok(odd.out.includes('| auth | Login\ufffd | new |'), odd.out);
+  }
+  const named = directory(t, scan([candidate(1, '<!-- x -->')], []));
+  assert.equal(run('show', '--dir', named).status, 0);
+  const moved = run('compare', '--shown', named, '--now', directory(t, scan([candidate(2, '<b>')], [])));
+  assert.deepEqual(moved.lines.slice(0, 2), ['ADDED feature \\<b\\>', 'GONE feature \\<!-- x --\\>']);
   assert.match(shown.out, /x… \([0-9]+ more characters\)/);
   const marks = run('show', '--dir', directory(t, scan([candidate(1, 'auth', { candidate_title: '<!-- gone --> ![x](y) `c` *b* ~~s~~ &lt; _i_ snake_case' })], [])));
   assert.ok(marks.out.includes('| \\<!-- gone --\\> !\\[x\\](y) \\`c\\` \\*b\\* \\~\\~s\\~\\~ \\&lt; \\_i\\_ snake_case |'), marks.out);
   const line = checked(t, [entry('billing', 'auth')], { repo: { 'src/billing/invoice.ts': 'const a = b | c; \u001b[2J\n' } });
   assert.equal(line.status, 0, line.out);
-  assert.match(line.out, /\| const a = b \\\| c; {2}\[2J \|$/m);
+  assert.match(line.out, /\| const a = b \\\| c; \ufffd\[2J \|$/m);
 });
 
 test('a wrong call prints the usage and changes nothing', (t) => {

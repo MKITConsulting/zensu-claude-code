@@ -12,7 +12,7 @@ adopt-session 39214
 autopilot 32654
 doctor 91824
 gauntlet-loop 31628
-ghost-scan 26214
+ghost-scan 26219
 plan-review 32832
 self-review 31783
 verify-feature 38633

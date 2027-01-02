@@ -44,11 +44,11 @@ Execute these phases in order. Present results to the user after each phase and 
 ### Phase 1: Setup & Context
 
 1. Confirm the product ID via `zensu products list`
-2. Run `zensu features list --product <product-id> --json` to load existing feature slugs. There is no `--compact` flag. The CLI reads every page, so the envelope's `data` array holds the whole catalog
+2. Run `zensu features list --product <product-id> --json` to load existing feature slugs. The CLI reads every page, so the envelope's `data` array holds the whole catalog
 3. Show existing features to the user: "These features already exist and will not be suggested again"
 4. Run `zensu journeys list --product <product-id>` to load existing journeys for dedup: "These journeys already exist and will not be re-suggested." This feeds the Phase 2b journey-analyst lens and Phase 5.
 5. **Dependency support:** Run `zensu ghost scan --help`. When it does not name `--dependencies-file`, the CLI is older than 0.29.0. Tell the user now that this run can neither report dependencies between features nor tie the apply to the list they confirm, and how to upgrade (`${CLAUDE_PLUGIN_ROOT}/docs/cli-install-update.md`). Then skip Phase 2c and step 1 of Phase 5b, and go on with the candidates
-6. **Resume check:** No command lists scans. If the user has the id of an unfinished scan (`zensu ghost scan` prints it), load both lists as in Phase 4 step 1, which needs CLI 0.29.0; when a row is `pending`, or `approved` and not applied, ask whether to resume it at Phase 4 or start a new scan. A `created_feature_id` or `apply_action` means the scan was applied, which usually closed it
+6. **Resume check:** No command lists scans. If the user has the id of an unfinished scan (`zensu ghost scan` prints it), load both lists as in Phase 4 step 1; when a row is `pending`, or `approved` and not applied, ask whether to resume it at Phase 4 or start a new scan. Never resume one with a CLI older than 0.29.0: it cannot show its dependencies. A new scan of the same repository and branch replaces an open one with its decisions. A `created_feature_id` or `apply_action` means the scan was applied, which usually closed it
 7. Confirm the repo path and branch
 
 ### Phase 2: Repo Analysis & Candidate Extraction
@@ -131,8 +131,8 @@ fan-out of read-only analysis lenses, then consolidate in this main thread.
    `subagent_type: Explore`. Each agent gets: the repo path, the Phase 2 seed
    candidates, the existing features and journeys (dedup, from Phase 1), its single
    lens focus, and the per-lens output schema. A lens may run `Bash`; its
-   guard is no sandbox, so tell it to change nothing. Only Phase 2c may ask for another
-   parallel batch; everything else stays sequential.
+   guard is no sandbox, so tell it to change nothing. Only Phases 2c and 5b may ask
+   for another parallel batch; everything else stays sequential.
 2. **Adaptive lens count (cap 12).** Scale the roster to repo size:
    - `< 150 files` → ~4 lenses
    - `150–500 files` → ~8 lenses
@@ -187,9 +187,9 @@ Once the candidates are consolidated and the user has edited them, read `referen
 
    A candidate's optional `description` is Markdown: Zensu renders headings, lists and code, so write structured Markdown, not one unformatted paragraph. Apply copies it into the feature it creates, which renders it; the scan's review page shows it unrendered.
 
-2. **Pre-submit self-check.** Sum `detectedTestFiles` **and** `detectedDocFiles` across all candidates. If the Phase 2 walk surfaced test or doc files but either sum is 0 — or far below what you saw — the per-candidate mapping is broken: STOP and re-glob each candidate's source dirs (steps 6–7) before submitting. Importing source without its tests or docs understates real maturity and skews release gates.
-3. **Verify what was stored.** Exit 0 is not enough: compare `scan.candidates_total` and `dependenciesTotal` in the answer with what you sent. Without `dependenciesTotal` the server stored none of the dependencies, being older than Zensu backend v0.136.0: say so and go on with the candidates. A `bad_request` stored nothing at all; its message names the entry, counted from 0, or is `invalid request body` for a request over 1 MiB. Fix that and send the scan again.
-4. Output: "Scan created with {n} candidates ({x} high, {y} medium, {z} low confidence), {t} tests and {d} docs mapped across candidates, {e} dependencies. Ready for review."
+2. **Pre-submit self-check.** Sum `detectedTestFiles` **and** `detectedDocFiles` across all candidates. If the Phase 2 walk surfaced test or doc files but either sum is 0 — or far below what you saw — the per-candidate mapping is broken: STOP and re-glob each candidate's source dirs (steps 6–7) before submitting.
+3. **Verify what was stored.** Exit 0 is not enough: compare `scan.candidates_total` and `dependenciesTotal` in the answer with what you sent. Without `dependenciesTotal` the server stored none of the dependencies, being older than Zensu backend v0.136.0: say so and go on with the candidates. Name the scans in `supersededScanIds`, which this one replaced. A `bad_request` stored nothing at all; its message names the entry, counted from 0, or is `invalid request body` for a request over 1 MiB. Fix that and send the scan again.
+4. Output: "Scan {id} created with {n} candidates ({x} high, {y} medium, {z} low confidence), {t} tests and {d} docs mapped across candidates, {e} dependencies. Ready for review."
 
 ### Phase 4: Batch Review & Apply
 
@@ -219,7 +219,7 @@ Read `references/review-and-apply.md` first: it holds the dependency table, the 
 4. Run `zensu ghost batch <scan-id> --product <product-id> --json` once with every decision: `--approve-ids`, `--reject-ids`, `--approve-dependency-ids` and `--reject-dependency-ids` (JSON arrays of UUIDs, `[]` for none). `--reject-reason` gives every rejected candidate one reason. It is plain text: Zensu does not render Markdown there, so do not use Markdown syntax. It has no file flag: pass it as `--reject-reason "$(cat "$f")"`, written to `$f` as in Phase 3 step 1 and checked first with `grep -qI '[^[:space:]]' -- "$f" || exit 1`.
 5. **Apply only what the user saw.** Read both lists again, show every feature and every dependency the apply will take, and wait for the user's yes. Then run `zensu ghost apply` with exactly the IDs of that shown list in `--expect-candidate-ids-file` and `--expect-dependency-ids-file`, never with IDs from a read after the yes. On `scan_changed` nothing was applied: show the new state and ask again. With an older CLI or server, follow section 5 of the reference, which needs its own yes. Pass `--enrich-existing`, except on the very first scan of an empty product.
 6. Summary: "{n} features created, {e} features enriched, {m} components created, {t} tests linked, {d} docs linked, {s} source files linked, {c} dependencies created, {x} already there, {k} skipped"
-7. **Backfilling a scan that missed tests.** If features were already created with zero linked tests, do NOT re-create them. Re-run Phase 2 with co-located test globbing, create a fresh scan that **reuses the exact existing slugs**, and approve and apply it with `--enrich-existing` — apply matches by slug and attaches the newly detected tests to the existing features, no duplicates.
+7. **Backfilling a scan that missed tests.** If features were already created with zero linked tests, do NOT re-create them. Re-run Phase 2 with co-located test globbing, create a fresh scan that **reuses the exact existing slugs**, and take it through steps 1 to 5 — apply matches by slug and attaches the newly detected tests to the existing features, no duplicates.
 
 ### Phase 5: Journey Discovery & Creation
 
@@ -262,9 +262,8 @@ This mirrors `/zensu:bootstrap` Step 2.
    - `zensu journeys health --product <product-id> <journey-id>` on each created journey; report weak links to the user.
 
 > **Build-out baseline (automatic, server-side).** Each newly created feature is
-> seated at a `v1` "Discovered baseline" automatically by the scan apply — minted
-> server-side, no client step here. Older servers simply have no baseline;
-> harmless.
+> seated at a `v1` "Discovered baseline" by the scan apply, with no client step here.
+> Older servers simply have no baseline; harmless.
 
 ### Phase 5b: Cross-Component Pass (multi-component products)
 
@@ -286,7 +285,7 @@ Run this ONCE, after **every** component of a multi-component product has been s
    for them — ghost-scan links existing docs but never generates new ones.
 4. Recommend next steps:
    - `/zensu:implement` for feature implementation
-   - `/zensu:security-review` for a deep security review (threat model, pentest, data-sensitivity, auth/encryption posture) — the scan already set and persisted each feature's baseline `securityClassification` at apply, so this is the follow-up that hardens it, not where classification first happens
+   - `/zensu:security-review` for a deep security review (threat model, pentest, data-sensitivity, auth/encryption posture) — the scan already set and persisted each feature's baseline `securityClassification` at apply, so this is the follow-up that hardens it
    - `zensu doc claude-md --product <product-id> --variant full` for an updated CLAUDE.md
 5. **Hybrid — capture planned-but-unbuilt features.** If the repo also has a
    forward-looking plan/vision doc, diff it against the features just created. For
@@ -301,9 +300,9 @@ Run this ONCE, after **every** component of a multi-component product has been s
 | Command | Phase | Purpose |
 |---------|-------|---------|
 | `zensu products list` | 1 | Validate product |
-| `zensu features list` | 1, 2c, 5, 5b, 6 | Load existing features (dedup); resolve slug → feature UUID after apply |
+| `zensu features list` | 1, 2c, 4–6 | Load existing features (dedup); resolve slug → feature UUID after apply |
 | `zensu journeys list` | 1, 5 | Load existing journeys (dedup) |
-| `Agent` (`subagent_type: Explore`) | 2b, 2c | Parallel read-only analysis lenses (fan-out) |
+| `Agent` (`subagent_type: Explore`) | 2b, 2c, 5b | Parallel read-only analysis lenses (fan-out) |
 | `zensu doc gen-context` | 2c, 5b | Source files of a feature the product already has |
 | `zensu dependencies list` | 2c, 5b | Load the product's dependencies (dedup, cycles) |
 | `zensu ghost scan` | 1 (`--help`), 3, 5b | Create scan with candidates and dependencies |

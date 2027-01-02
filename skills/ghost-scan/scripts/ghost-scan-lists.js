@@ -16,7 +16,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const REFERENCE_RE = /^([^:\r\n]+):([1-9][0-9]{0,8})(?![0-9])/;
 const HOME_PATH_RE = /(?:^|[^\w.])(?:\/(?:Users|home)\/[^/\s]+\/|[A-Za-z]:[\\/]Users[\\/])/;
 const MARKDOWN_RE = /[\\`*|<>[\]~&]|(?<![a-z0-9])_|_(?![a-z0-9])/gi;
-const UNPRINTABLE_RE = /[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]+/g;
+const BREAK_RE = /[\t\n\v\f\r\u0085\u2028\u2029\ufeff]+/g;
+const HIDDEN_RE = /[\p{Cc}\p{Cf}\p{Cs}\p{Default_Ignorable_Code_Point}]+/gu;
 const CANDIDATE_IDS = 'candidate-ids.json';
 const DEPENDENCY_IDS = 'dependency-ids.json';
 const SHOWN = 'shown.json';
@@ -39,9 +40,9 @@ function refuse(message) {
 }
 
 function clean(value, limit) {
-  const text = String(value === undefined || value === null ? '' : value).replace(UNPRINTABLE_RE, ' ').trim();
+  const text = String(value === undefined || value === null ? '' : value).replace(BREAK_RE, ' ').replace(HIDDEN_RE, '\ufffd').trim();
   const signs = Array.from(text);
-  return limit && signs.length > limit ? `${signs.slice(0, limit - 1).join('')}…` : text;
+  return limit && signs.length > limit ? `${signs.slice(0, limit).join('')}\u2026 (${signs.length - limit} more characters)` : text;
 }
 
 function cell(value, limit) {
@@ -50,12 +51,6 @@ function cell(value, limit) {
 
 function plain(value, limit) {
   return clean(value, limit).replace(MARKDOWN_RE, '\\$&');
-}
-
-function shortened(value, limit) {
-  const signs = Array.from(clean(value));
-  if (signs.length <= limit) return plain(value);
-  return `${plain(signs.slice(0, limit).join(''))}… (${signs.length - limit} more characters)`;
 }
 
 function table(head, rows) {
@@ -132,16 +127,17 @@ function sourceLine(repos, evidence) {
   for (const repo of repos) {
     let file;
     let root;
+    let lines;
     try {
       root = fs.realpathSync(repo);
       file = fs.realpathSync(path.resolve(root, name));
       if (!file.startsWith(root + path.sep)) continue;
       const stat = fs.statSync(file);
       if (!stat.isFile() || stat.size > MAX_LINE_FILE_BYTES) continue;
+      lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
     } catch {
       continue;
     }
-    const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
     if (lines[lines.length - 1] === '') lines.pop();
     if (wanted <= lines.length) hits.push({ repo: path.basename(root), text: lines[wanted - 1].trim() });
     else found = lines.length;
@@ -194,6 +190,11 @@ function entryProblem(entry) {
   return '';
 }
 
+function productFeatures(dir) {
+  return rowsOf(readJson(dir, 'features.json', true), 'features.json')
+    .filter((feature) => feature && typeof feature.slug === 'string' && !GONE_LIFECYCLES.includes(feature.lifecycle));
+}
+
 function requestBytes(value) {
   const text = JSON.stringify(value);
   return Buffer.byteLength(text) + 5 * (text.match(/[<>&]/g) || []).length;
@@ -202,8 +203,7 @@ function requestBytes(value) {
 function check({ dir, repo }) {
   const entries = rowsOf(readJson(dir, 'dependencies.json', true), 'dependencies.json');
   const candidates = rowsOf(readJson(dir, 'candidates.json', false) || [], 'candidates.json');
-  const features = rowsOf(readJson(dir, 'features.json', true), 'features.json')
-    .filter((feature) => feature && typeof feature.slug === 'string' && !GONE_LIFECYCLES.includes(feature.lifecycle));
+  const features = productFeatures(dir);
   const known = rowsOf(readJson(dir, 'known.json', true), 'known.json')
     .filter((row) => row && row.dependent && row.prerequisite);
   const candidateSlugs = candidates.map((row) => (typeof row === 'string' ? row : row && row.slug)).filter((slug) => typeof slug === 'string' && slug !== '');
@@ -334,20 +334,41 @@ function show({ dir }) {
   }
   const state = readScan(dir);
   const { candidates, dependencies } = state.waiting;
+  const features = productFeatures(dir);
+  const bySlug = new Map(features.map((feature) => [feature.slug, feature]));
+  const featureOf = slugIndex([...bySlug.keys()]);
+  const productHas = (slug) => bySlug.get(featureOf(slug));
   const lines = [`Features this apply takes: ${candidates.length}`];
   if (candidates.length > 0) {
     const count = (list) => (Array.isArray(list) ? list.length : 0);
-    lines.push('', ...table(['#', 'Slug', 'Title', 'Component', 'Classification', 'Description', 'Source', 'Tests', 'Docs'], candidates.map((row, index) => [
-      index + 1, plain(row.candidate_slug, 120), plain(row.candidate_title, 160), plain(row.component_slug || 'none', 120),
-      plain(row.security_classification || 'not set', 40), row.description ? `${Array.from(row.description).length} characters` : 'none',
-      count(row.detected_source_files), count(row.detected_test_files), count(row.detected_doc_files),
-    ])));
+    const length = (value) => (typeof value === 'string' && value !== '' ? `${Array.from(value).length} characters` : 'none');
+    const extra = [['Priority', 'priority'], ['Effort', 'estimated_effort']].filter(([, name]) => candidates.some((row) => row[name]));
+    lines.push('', ...table([
+      '#', 'Slug', 'Title', 'Feature', 'Component', 'Classification', ...extra.map(([head]) => head), 'Description', 'Source', 'Tests', 'Docs',
+    ], candidates.map((row, index) => {
+      const existing = productHas(row.candidate_slug);
+      const own = (value) => (existing ? 'unchanged' : value);
+      const component = row.component_slug ? `${plain(row.component_slug, 120)}${row.component_exists === false ? ' (new)' : ''}` : 'none';
+      return [
+        index + 1, plain(row.candidate_slug, 120), plain(existing && existing.title ? existing.title : row.candidate_title, 160), existing ? 'exists' : 'new',
+        row.component_slug && row.component_exists === false ? component : own(component),
+        own(row.security_classification ? plain(row.security_classification, 40) : 'confidential (not set)'),
+        ...extra.map(([, name]) => own(row[name] ? plain(row[name], 40) : 'none')),
+        own(length(row.description)), count(row.detected_source_files), count(row.detected_test_files), count(row.detected_doc_files),
+      ];
+    })));
+    const legend = [
+      [(row) => productHas(row.candidate_slug), 'exists: the product has this feature already. The apply links these files to it and leaves the rest as it is'],
+      [(row) => row.component_slug && row.component_exists === false, '(new): the product lacks this component. The apply creates it'],
+      [(row) => count(row.detected_doc_files) > 1, 'Docs: a feature keeps one document of each type, so the apply can link fewer than listed'],
+    ].filter(([applies]) => candidates.some(applies)).map(([, text]) => text);
+    if (legend.length > 0) lines.push('', ...legend);
   }
   lines.push('', state.dependenciesRead ? `Dependencies this apply takes: ${dependencies.length}` : 'Dependencies: not read, so this list names features only. An apply would also take the dependencies that are approved in this scan');
   if (dependencies.length > 0) {
     lines.push('', ...table(['#', 'Dependent', 'Kind', 'Prerequisite', 'Confidence', 'Evidence'], dependencies.map((row, index) => [
       index + 1, plain(row.dependent_slug, 120), plain(row.kind, 20), plain(row.prerequisite_slug, 120),
-      plain(row.confidence_score, 10), shortened(row.evidence, SHOWN_EVIDENCE),
+      plain(row.confidence_score, 10), plain(row.evidence, SHOWN_EVIDENCE),
     ])));
   }
 
@@ -355,26 +376,27 @@ function show({ dir }) {
     ...state.candidates.filter((row) => row.review_status === 'pending').map((row) => `feature ${plain(row.candidate_slug, 120)}`),
     ...state.dependencies.filter((row) => row.review_status === 'pending').map((row) => `dependency ${plain(state.label(row))}`),
   ];
+  const undecided = state.dependenciesRead ? 'Undecided' : 'Undecided features';
   lines.push('', open.length > 0
-    ? `Undecided: ${open.length}. The apply closes the scan without them: ${open.join('; ')}`
-    : 'Undecided: none');
+    ? `${undecided}: ${open.length}. The apply closes the scan without them: ${open.join('; ')}`
+    : `${undecided}: none`);
 
-  const done = [state.candidates.filter((row) => row.created_feature_id).length, state.dependencies.filter((row) => row.apply_action).length];
-  if (done[0] + done[1] > 0) {
-    lines.push(`Applied before: ${done[0]} features and ${done[1]} dependencies of this scan. An apply closes its scan, so this one is probably closed, and an apply then answers scan_not_in_review`);
+  const applied = state.candidates.filter((row) => row.created_feature_id).length;
+  const added = state.dependencies.filter((row) => row.apply_action).length;
+  if (applied + added > 0) {
+    lines.push(`Applied before: ${applied} features${state.dependenciesRead ? ` and ${added} dependencies` : ''} of this scan. An apply closes its scan, so this one is probably closed, and an apply then answers scan_not_in_review`);
   }
-  for (const row of candidates.filter((candidate) => !candidate.component_slug)) {
-    lines.push(`No component: feature ${plain(row.candidate_slug, 120)}. The server refuses the whole apply unless the product has this feature already`);
+  for (const row of candidates.filter((candidate) => !candidate.component_slug && !productHas(candidate.candidate_slug))) {
+    lines.push(`No component: feature ${plain(row.candidate_slug, 120)}. It is new, so the server refuses the whole apply`);
   }
 
-  const left = new Map(state.candidates
-    .filter((row) => row.review_status !== 'approved' && !row.created_feature_id)
-    .map((row) => [row.candidate_slug, row.review_status]));
+  const creates = slugIndex(state.candidates.filter((row) => row.created_feature_id || row.review_status === 'approved').map((row) => row.candidate_slug));
+  const statusOf = new Map(state.candidates.map((row) => [row.candidate_slug, row.review_status]));
   for (const row of dependencies) {
-    const slug = [row.dependent_slug, row.prerequisite_slug].find((name) => left.has(name));
-    if (slug !== undefined) {
-      lines.push(`Skipped unless the product has a feature ${plain(slug, 120)}: dependency ${plain(state.label(row))}, because that candidate is ${plain(left.get(slug), 20)}`);
-    }
+    const reasons = [...new Set([row.dependent_slug, row.prerequisite_slug])]
+      .filter((slug) => !creates(slug) && !productHas(slug))
+      .map((slug) => `${plain(slug, 120)} is ${statusOf.has(slug) ? `a ${plain(statusOf.get(slug), 20)} candidate and ` : ''}no feature of the product`);
+    if (reasons.length > 0) lines.push(`Skipped: dependency ${plain(state.label(row))}, because ${reasons.join(', and ')}`);
   }
 
   const store = (name, text) => fs.writeFileSync(path.join(dir, name), `${text}\n`, { flag: 'wx', mode: 0o600 });
@@ -405,13 +427,14 @@ function compare({ shown, now }) {
     ...state.waiting.candidates.map((row) => [row.id.toLowerCase(), `feature ${clean(row.candidate_slug, 120)}`]),
     ...state.waiting.dependencies.map((row) => [row.id.toLowerCase(), `dependency ${state.label(row)}`]),
   ]);
-  const lines = [
-    ...[...is].filter(([id]) => !was.has(id)).map(([, name]) => `ADDED ${name}`),
-    ...[...was].filter(([id]) => !is.has(id)).map(([, name]) => `GONE ${clean(name, 300)}`),
-  ];
+  const lines = before.dependenciesRead && !state.dependenciesRead
+    ? ['UNREAD dependencies: the shown list had read them, this read has not']
+    : [
+      ...[...is].filter(([id]) => !was.has(id)).map(([, name]) => `ADDED ${plain(name)}`),
+      ...[...was].filter(([id]) => !is.has(id)).map(([, name]) => `GONE ${plain(name)}`),
+    ];
   if (lines.length > 0) return { lines: [...lines, 'CHANGED since the list was shown; show the new one and ask again'], status: 1 };
-  const compared = before.dependenciesRead && state.dependenciesRead;
-  return { lines: [compared
+  return { lines: [state.dependenciesRead
     ? `SAME ${before.candidates.length} features and ${before.dependencies.length} dependencies still wait as shown`
     : `SAME ${before.candidates.length} features still wait as shown; the dependencies of the scan were not compared`], status: 0 };
 }
@@ -427,8 +450,7 @@ if (require.main === module) {
     process.stdout.write(`${lines.join('\n')}\n`);
     process.exitCode = status;
   } catch (error) {
-    if (!(error instanceof Refusal)) throw error;
-    process.stderr.write(`ghost-scan-lists: ${error.message}\n`);
+    process.stderr.write(`ghost-scan-lists: ${error instanceof Refusal ? error.message : `unexpected ${error.name}: ${clean(error.message, 300)}`}\n`);
     process.exitCode = 2;
   }
 }

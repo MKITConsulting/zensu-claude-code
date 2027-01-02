@@ -12,7 +12,7 @@ A feature the product already has, without a candidate in this scan, takes part 
 
 ## 2. Find the references
 
-Search the source files of every candidate for the four kinds below. With more than about eight candidates, hand slices of them to read-only `Explore` agents in one parallel batch, under the rules of Phase 2b: each agent gets the whole file map and returns only entries of step 3, and you consolidate.
+Search the source files of every candidate for the four kinds below. With more than about eight candidates, hand slices of them to read-only `Explore` agents in one parallel batch, under the rules of Phase 2b: each agent gets the whole file map and returns only entries of section 3, and you consolidate.
 
 | Kind | In the dependent's files | The prerequisite owns |
 |---|---|---|
@@ -77,14 +77,14 @@ The check prints every entry with the source line its evidence names. Read each 
 
 The check knows only the candidate slugs, so a request with long descriptions can still be too large; the server then answers `invalid request body`. In that case, and with more than 1000 dependencies, send the strongest with the candidates and the rest in a dependency-only scan once those features exist, and tell the user.
 
-No dependency found is a result too. Say how many candidates you searched, and send the scan without `--dependencies-file`.
+No dependency found is a result too. Say how many candidates you searched, and send the scan without `--dependencies-file`. A scan of dependencies alone has nothing to send then, so stop here.
 
 ## 5. Scan only dependencies
 
 Use this for Phase 5b, and for a product whose features were imported before this pass existed. Every feature must exist, so every component is applied first.
 
-1. Take every feature of the product that is not archived or removed as a candidate of this pass, with the file maps of the scans you made, or with `sourceFiles` as in step 1. Keep one file map per repository: the same path in two repositories is two files. For Phase 5b look for references that cross a component: calls from one component into the routes of another, shared tables, published and consumed events, and packages one component takes from another.
-2. Run steps 2 to 4 with `[]` in `candidates.json` and one `--repo` per repository. Say in the evidence which repository holds the file.
+1. Take every feature of the product that is not archived or removed as a candidate of this pass, with the file maps of the scans you made, or with `sourceFiles` as in section 1. Keep one file map per repository: the same path in two repositories is two files. For Phase 5b look for references that cross a component: calls from one component into the routes of another, shared tables, published and consumed events, and packages one component takes from another.
+2. Go through sections 2 to 4 with `[]` in `candidates.json` and one `--repo` per repository. Say in the evidence which repository holds the file.
 3. Send the scan without candidates: `d="<that-directory>/dependencies.json"`, then `zensu ghost scan --product <product-id> --dependencies-file "$d" --json`. The code `unsupported` means that the server is older than Zensu backend v0.136.0 and stored nothing: say so, and stop this pass.
 4. Review and apply it as in Phase 4.
 

@@ -9,10 +9,12 @@ paths:
 # Ghost Scan Dependencies (`skills/ghost-scan/scripts/ghost-scan-lists.js`)
 
 **What the user confirms is what the apply takes.** `zensu ghost apply` takes everything that is
-approved when it runs, also what somebody approved in the web app after the list was shown. So
-the skill reads both lists again, shows every waiting row, waits for the yes, and passes the ids
-of that shown list as `--expect-candidate-ids` and `--expect-dependency-ids`. The server compares
-both sets under the lock of the scan and applies nothing when they differ (`scan_changed`).
+approved when it runs, also what somebody approved in the web app after the list was shown. So the
+skill reads both lists again, shows every waiting row, waits for the yes, and passes the ids of that
+shown list as `--expect-candidate-ids` and `--expect-dependency-ids`. The server compares both sets
+under the lock of the scan and applies nothing when they differ (`scan_changed`). No other step may
+describe an apply of its own: the backfill of Phase 4 step 7 and rule 8 of `agents/zensu-plm.md` send
+the reader through the same review, and `G4` fails on a bare apply there.
 
 **Why a script holds the ids.** `show` prints the list and writes `candidate-ids.json` and
 `dependency-ids.json` into the directory it read; the apply passes those two files. A scan holds
@@ -23,23 +25,36 @@ directory that holds a shown list already, so a new read needs a new directory a
 
 **Nothing in the list may be hidden.** The host cuts a command's output at about 30,000 characters,
 which 40 features with about 120 dependencies reach. So `show` also writes the list to `shown.md` and
-says so in its first line, and `check` prints its `ERROR` and `WARNING` lines before the table. `show`
-names what it shortens: the characters cut from evidence and the length of a description. It escapes
-Markdown, because a title such as `<!-- x -->` would vanish from the rendered message. The model puts
-up to 200 rows into its message; a longer list stays in `shown.md`, and the user reads it there.
+says so in its first line, and `check` prints its `ERROR` and `WARNING` lines before the table. Every
+text it shortens says how many characters it left out, and a description shows as its length. It
+escapes Markdown, because a title such as `<!-- x -->` would vanish from the rendered message, and
+prints a run of invisible characters as U+FFFD, because Unicode tag characters can carry text nobody
+sees. The model puts up to 200 rows into its message; a longer list stays in `shown.md`, and the user
+reads it there.
+
+**The list says what the apply does to a feature.** For a slug the product has, the apply links the
+files and leaves title, component, classification, priority and description as they are, and it still
+creates a component the product lacks. So `show` reads `features.json`, marks the row `exists` or
+`new`, prints the title the product has and `unchanged` for the rest, and marks a component `(new)`.
+It matches as the server does: without letter case, and not against archived and removed features.
+Those still hold their slug, `zensu features list` leaves them out, and the apply then answers
+`conflict`.
 
 **The list and the question stand in one message.** A question dialog can cover the message above
 it, so the reference asks for plain text here, unlike the confirmations of `/zensu:change`.
 
-**Without the comparison** (a server before v0.138.0 answers `unsupported`, a CLI before 0.29.0
-has no such flags) the skill needs a second yes, and `compare` reads both lists once more in the
-same call as the apply and stops it on any difference. That narrows the window; it does not close it.
+**Without the comparison** (a server before v0.138.0 answers `unsupported`, a CLI before 0.29.0 has no
+such flags) the skill needs a second yes, and `compare` reads both lists once more in the same call as
+the apply and stops it on any difference, and also when the shown list had read the dependencies and
+this read has not. A repeat runs the whole block again. That narrows the window; it does not close it.
 
-**A CLI before 0.29.0 never applies a resumed scan.** It cannot show the dependencies of a scan, but its
-apply takes the approved ones too. Only the creation of a scan stores dependencies, so a scan this run
-sent without them holds none; any other scan may hold some that nobody here has seen. A server before
-v0.136.0 stores none. `show` and `compare` say when the dependencies were not read, and never print a
-count of 0 for them.
+**A CLI before 0.29.0 applies only a scan this run sent itself.** It cannot show the dependencies of a
+scan, but its apply takes the approved ones too. Only the creation of a scan stores dependencies, so a
+scan this run sent without them holds none; any other scan, a resumed one or the newer one after
+`scan_superseded`, may hold some that nobody here has seen. A server before v0.136.0 stores none, and
+`zensu ghost dependencies` answers `unsupported` there, the same code an older server gives the
+comparing apply, so the reference tells the two apart by the command. `show` and `compare` say when
+the dependencies were not read, and never print a count of 0 for them.
 
 **The check before the scan** (`check`) exists because one bad entry makes the server refuse the whole
 scan, candidates included, and because a model is bad at finding cycles by eye. It repeats server
@@ -84,9 +99,9 @@ of the references against a stub `zensu`; the Dependencies and Ghost Scan catalo
 
 **Facts read from the sources, which nothing here checks again:** the answers and codes of the apply
 from `internal/cmd/ghost.go` of zensu-cli v0.29.0, and the whole path, `scan_changed`, a missing
-component and an existing slug included, run on 2027-01-02 with that CLI against a local Zensu backend
-v0.138.0. `bad_request` and `conflict` each have several causes, so the reference tells them apart by
-their message. Re-read both when a release changes the scan contract.
+component, an existing, an archived and a deprecated feature included, run on 2027-01-02 with that CLI
+against a local Zensu backend v0.138.0. `bad_request` and `conflict` each have several causes, so the
+reference tells them apart by their message. Re-read both when a release changes the scan contract.
 
 **Version: `patch` on its own.** Skill text, one script and tests. The write-gate part of the same
 change is `minor`: `.claude/rules/cli-command-classification.md`.
