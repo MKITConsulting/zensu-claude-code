@@ -94,30 +94,40 @@ To keep Claude on the Bash tool anyway, set `CLAUDE_CODE_USE_POWERSHELL_TOOL=0`;
 The main thread may run the AI-work capture commands without a workflow window,
 also during direct implementation: `ai-work bind` records the product the person
 confirmed, `ai-work start` and `ai-work submit` report an agreed goal and result,
+`ai-work report` sends the progress facts a session states about a piece of work,
 and `ai-work recover` inspects, archives or restores the local capture receipts of
 the capture key its `--session` names. They remain classified as mutations and are
 denied to subagents; this narrow exception does not admit other commands chained
-after them. `recover` sends no request, but its `--archive` form moves the active
-receipt that capture reports from into the archive and its `--restore` form copies an
-archived receipt back into an empty active slot, and the gate classifies the verb, not
-its flags, so its inspection is denied to a subagent as well. It reaches no backend,
-so a localhost backend reading never lifts that deny. The gate does not compare the
-`--session` key with the session's own capture key: the plugin supplies that key,
-and only the rule in `docs/ai-work-capture.md` keeps a call to it. Personal OAuth
-and the separate capture API enforce the reporting account of every capture command
-that reaches the backend. There is no CLI acceptance/revocation command.
+after them. `ai-work context`, `ai-work get` and `ai-work status`, which reads the
+status the server derives for a piece of work, are reads and pass for every principal.
+`report` sends its request to the backend the call names, so a localhost backend
+reading lifts a subagent's deny, as it does for `start` and `submit`. Its queue of unsent
+facts is bound to the API host, so such a call never hands a fact to the real backend, but
+with an explicit work id it discards the facts that work still has queued for another
+host. `recover` sends
+no request, but its `--archive` form moves the active receipt that capture reports
+from into the archive and its `--restore` form copies an archived receipt back into an
+empty active slot, and the gate classifies the verb, not its flags, so its inspection
+is denied to a subagent as well. It reaches no backend, so a localhost backend reading
+never lifts that deny. The gate does not compare the `--session` key of `report` or
+`recover` with the session's own capture key, and the CLI checks only the key's shape:
+the plugin supplies that key, and only the rules in `docs/ai-work-capture.md` keep a
+`recover` or `report` call to it. Personal OAuth and the separate capture API enforce
+the reporting account of every capture command that reaches the backend. There is no
+CLI acceptance/revocation command.
 
 The `zensu` CLI is **read-free, write-gated**. Any state-mutating command (creating or
-updating features, security classifications, tiers, journeys and their steps, revisions, mocks,
+updating features, dependencies, security classifications, tiers, journeys and their steps, revisions, mocks,
 work orders, work plans, …) run directly on the main thread is **denied by default** — it must
 run inside a skill that declared its work, so "freelance" writes cannot bypass the dedup,
 user-journey, baseline-revision and security-review conventions the skills enforce. Every mutation
 an agent may run has at least one such skill, and the deny names the skills that route the blocked
 command (`ZENSU_TOOL_ROUTES` in `hooks/lib/zensu-mcp-tools.sh`): `/zensu:change` for one change a
-user asks for, such as a new feature, a roadmap entry, a tier or a deprecation, beside the
+user asks for, such as a new feature, a dependency, a roadmap entry, a tier or a deprecation, beside the
 onboarding, implementation, documentation or security-review skill the command also belongs to, so
 a denied `zensu features create` names `/zensu:change`, `/zensu:bootstrap` and `/zensu:ghost-scan`
-and a denied `zensu roadmap delete` names `/zensu:change` alone. Reads and
+and a denied `zensu roadmap delete` or `zensu dependencies add` names `/zensu:change` alone. Reads, such as
+`zensu dependencies list` (alias `zensu deps`) and `zensu ghost dependencies`, and
 telemetry are allowed in a session that binds, except a PowerShell call the analyzer cannot judge
 (see [Shell Tools](#shell-tools)) and, while the gate cannot load the module that reads a call's
 words or the one that reads its backend, the calls the paragraphs on those modules below name; the gate binds before it classifies, so when the Session Control
@@ -132,12 +142,19 @@ installed CLI through Homebrew or a binary swap and so changes the toolchain of 
 machine. `zensu update --check` only reports whether a newer release exists and is a read, but only
 when the CLI is certain to set `--check`: every `--check` word, before or after `--`, must be bare
 or name a true value, at least one of them must stand before `--` and not right after a flag word
-that may take it as its value (`zensu update --json --check`), and the command must pass the
+that may take it as its value (`zensu update --json --check`), also when only a word of the command
+itself stands between the two, because the CLI drops that word before it reads the flags
+(`zensu --json --api-url update --check`), and the command must pass the
 plain-spelling test of the one-word `--api-url=` reading: no `$`, backtick, brace, glob character or
 carriage return, no `xargs` or `watch`, no backslash on Windows, and every `zensu` word of the
 command a call the shell model finds, so a `zensu` in a title, an `echo` argument or a path such as
 `~/src/zensu` keeps the call a decision. Anything else, a `--check=false` anywhere or a word the
-shell builds at run time included, leaves the call a decision. The CI uploads `zensu ci commits`,
+shell builds at run time included, leaves the call a decision. `zensu codex trust` is such a decision
+too: at a terminal it approves the pending Zensu hooks of the Codex plugin, which can then run
+outside the Codex sandbox in every project of that Codex home. `zensu codex trust --preview` and
+`zensu codex trust --json` only show the changed files and the pending hooks and write no approval, so
+they are reads by the same rule, with each of the two flags judged on its own: `--from 0.13.0 --preview`
+passes, while `--from --preview` and `--diff --preview` leave the call a decision. The CI uploads `zensu ci commits`,
 `zensu ci coverage` and `zensu ci pull-request` link commits, per-file coverage and pull requests
 to features, and `ci coverage` replaces each feature's previous coverage; they are mutations no
 skill window passes, denied with a reason that sends them to a CI pipeline step that hands its own
@@ -147,13 +164,15 @@ subagent, inside a skill window and behind a localhost backend, because its outp
 credential into the transcript; every `zensu` command sends the stored login by itself. The deny
 prevents an accident and confines nothing: the CLI keeps the credential in its own files, and a call
 inside an `env -S` string, an `xargs` that appends `token`, a command substitution that supplies it
-and a main-thread `Monitor` command are not read. For `zensu update`, `zensu auth token` and
-`zensu ai-work recover`, which send no request to the backend, a `--help` or `-h` word passes the
-call only where the CLI is certain to read it as help: before `--`, not right after a flag word that
-may take it as its value, with no other help word that switches help off (`--help=false`), no
-shorthand cluster that holds `h` (`-hh=false` switches help off), and in a command that passes the
-plain-spelling test of the `update --check` read above, so `zensu auth token --api-url --help`,
-`zensu auth token --help --help=false` and `zensu auth token --help -hh=false` are denied.
+and a main-thread `Monitor` command are not read. For `zensu update`, `zensu codex trust`,
+`zensu auth token` and `zensu ai-work recover`, which send no request to the Zensu backend, a
+localhost backend relaxes nothing, and a `--help` or `-h` word passes the call only where the
+CLI is certain to read it as help: before `--`, not right after a flag word that may take it as
+its value, the command's own words left out as for `--check`, with no other help word that
+switches help off (`--help=false`), no shorthand cluster that holds `h` (`-hh=false` switches
+help off), and in a command that passes the plain-spelling test of the `update --check` read
+above, so `zensu auth token --api-url --help`, `zensu auth token --help --help=false` and `zensu
+auth token --help -hh=false` are denied.
 `auth login`, `auth logout` and `auth status` stay
 ungated, and `meta scaffold-agent`, a stub that sends no request, is a read like the other two
 `meta` stubs. When one command holds several denied invocations, the reason follows a credential
@@ -172,8 +191,8 @@ read. This gate and the work-order gate read those words through one module,
 that holds a word that could name a subcommand and that `--help`, a localhost backend or an escape
 does not already pass, reads included, because it can no longer tell a read from a mutation.
 Without it neither `--help` nor a localhost backend passes a call whose words hold `recover`,
-`token` or `update`, because only the module tells `zensu auth token` or `zensu update` from an
-ordinary verb, so such an installation also denies `zensu features update` behind a localhost
+`token`, `trust` or `update`, because only the module tells `zensu auth token`, `zensu codex trust` or
+`zensu update` from an ordinary verb, so such an installation also denies `zensu features update` behind a localhost
 backend. A word counts unless it is empty, a flag, a redirection, a bare number or a path, so a call such as
 `command -v zensu`, `zensu --version` or `zensu --version >/dev/null 2>&1` still passes, while a
 flag's value, such as the `t` of `--title t`, and a redirection target written as a word of its
@@ -237,7 +256,7 @@ flowchart TD
     C -->|"yes (escape hatch)"| ALLOW
     C -->|"no"| T{"zensu auth token?"}
     T -->|"yes (every principal, every window)"| DENY
-    T -->|"no — state mutation"| K{"AI-work capture command?<br/>ai-work bind / start / submit / recover"}
+    T -->|"no — state mutation"| K{"AI-work capture command?<br/>ai-work bind / start / submit / report / recover"}
     K -->|"yes (main thread only)"| ALLOW
     K -->|"no"| E{"Inside an active main-thread skill workflow?<br/>workflowActive = true<br/>AND tool in workflowTools (per-skill scope),<br/>never a decision, a work-order verb or a CI upload"}
     E -->|"yes"| ALLOW
@@ -263,7 +282,7 @@ it (`zensu.exe`, `& 'C:\…\zensu.cmd'`, a call inside a block or a nested `pwsh
 its noun and verb in any letter case, and denies one it cannot read: a call another command starts, a noun or verb built at run time, an
 argument that Windows PowerShell 5.1 or a batch-file `zensu` would read differently, or text it
 cannot parse. The gate is scoped to its threat model (a low-context agent writing to the
-*real tracked product*), so for a call it can judge it never fires on `--help`/`-h` (on `update`, `auth token` and `ai-work recover` only where the CLI reads it as help), on a read in a session that binds, or on a write whose target backend
+*real tracked product*), so for a call it can judge it never fires on `--help`/`-h` (on `update`, `codex trust`, `auth token` and `ai-work recover` only where the CLI reads it as help), on a read in a session that binds, or on a write whose target backend
 is **localhost** — a throwaway dev/test DB where the conventions are meaningless. It reads that backend the way
 the CLI does: from every `--api-url` flag, given as two words (`--api-url <url>`) or as one (`--api-url=<url>`),
 and from `ZENSU_API_URL` as an inline prefix or in the hook's own environment. The call is local only when every
@@ -544,7 +563,7 @@ be refused there.
 At its default (off) nothing on this page refuses the commit or a `git worktree move` out of a
 session that was handed over; what still keys on the anchor is the review chain, whose reviewer
 subagents read only inside the recorded project root. A session that continues
-work started in a worktree its own anchor does **not contain** (see `/zensu:session-trail`) can edit
+work started in a worktree its own anchor does **not contain** (see `/session-hub:session-trail`, the skill of the `session-hub@zensu` companion) can edit
 files and run tests there — on the main thread no Edit-matcher hook compares a path against the
 project root, and the all-tool capability gate that does compare exempts the main principal — but with
 the gate enabled its first `git add`/`git commit` denies, because the session root is minted at SessionStart and only
@@ -560,32 +579,11 @@ companion's `/session-hub:session-trail` meets the same rule. The companion has 
 so its takeover briefs and `show` state the rule themselves. While this gate is on,
 `user-prompt-session-hub-takeover-notice.sh` adds one notice to a takeover command typed as
 `/session-hub:session-trail takeover …`, raw or in the command-tag form, that names the refusal and
-the fourth route below; in a session without a usable Session Control record it names
+the third route below; in a session without a usable Session Control record it names
 `/zensu:doctor` instead. A linked session started from a takeover brief and a takeover started
 through the Skill tool get no notice, so a missing notice is no evidence that the gate is off.
 
-**A third route needs no other session, and it works BECAUSE containment is the test.** It belongs
-to PLM's `/zensu:session-trail` alone: the companion's `/session-hub:session-trail` has no `--anchor`
-flag and renders no `CONTINUE` head, so a companion takeover takes the first, second or fourth
-route. Since a worktree nested inside the anchor is writable, the taking session can create its continuation there
-instead of writing into the escaping one: `show --anchor <your project root>` (and `takeover --json`)
-renders the whole block under a `CONTINUE` head — `git -C <anchor> worktree add -b claude/<slug>-cont
--- <anchor>/.claude/worktrees/<slug>-cont refs/heads/<source branch>`, plus the transfer of the
-uncommitted work the branch alone leaves behind. It serves the two SAME-REPOSITORY shapes above; a
-source in **another repository** is refused as `status: blocked` with `reasonCode: cross-repository` (the rendered head is prose, not the code), because the base
-ref is measured there and would resolve against your history instead. The plan is rendered and never
-executed so a human sees and approves it before anything runs — not because these rules cover it. Be
-precise about that, since the block invites the reader to substitute their own target: of its four
-writing commands only `git apply` and the patch redirect are judged here, and only while the gate
-is on. `git worktree add` is
-**not** — `worktree` is gated for `remove`/`move` only, as the table above says — and the `tar`
-extraction carries none of the channels rule (A)/(B) recognize. The renderer's own guards (same
-repository, existing anchor, resolved branch) are what stand in for that. A worktree the script
-created inside its own node process would not be seen either, which is why it renders instead.
-`/zensu:session-trail` flow 3 owns the routing rule and the `CONTINUE` states; this section
-names only the one refusal that bounds the offer above.
-
-**A fourth route moves the anchor instead of the work.** When the worktree belongs to the SAME
+**A third route moves the anchor instead of the work.** When the worktree belongs to the SAME
 repository, `/zensu:adopt-session --reanchor`, run from inside it, re-mints this session's Session
 Control record with that worktree's top-level as its project root — after verifying that the recorded
 root still exists, that the target is a registered, non-prunable worktree with the same git common
@@ -616,7 +614,11 @@ decides the anchor only for a **fresh** source — `--fork-session`, or a sessio
 pruned — and there it matters: compare the `WORKTREE` and `CWD` rows and start in `WORKTREE` if they
 differ, or the forked session anchors *inside* the worktree and, while the gate is enabled, still
 cannot commit at its root.
-Flow 3 of the session-trail skill, in `skills/session-trail/references/takeover.md`, carries the routing rule and is the authority.
+Zensu itself no longer ships a takeover: the `--anchor` flag and the `CONTINUE` block of its old
+`/zensu:session-trail` went with that skill. The companion's takeover offers a worktree of the
+taking session's own instead, its create route, and step 3 of its `references/takeover.md`
+(`plugins/session-hub/skills/session-trail/references/takeover.md`) carries what a takeover tells the
+model about this gate.
 
 ## Secret Scan
 

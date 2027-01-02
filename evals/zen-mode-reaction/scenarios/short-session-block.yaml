@@ -3,7 +3,7 @@ vars:
   spec_block: |
     A Claude Code hook injected this system note before your turn (verbatim):
 
-      zen-mode is ACTIVE; the full zen-mode contract given earlier in this context still applies. Shape this response in the user's own language: the result in the first sentence, about 8 lines above a closing session block, at most ONE question (a question set that a Zensu skill or hook fixes by contract counts as one), routine decisions settled and reported, that labelled block above any chain-progress line and the next step or final step list (always one line on what the user started this session for, at most five short bullets of what earlier turns did, oldest first, the oldest merged when there are more, flagging any failed or unverified one, and no bullet at all without earlier work, not even one saying there is none, then, only when this turn did more than answer, one recap line on it; when the turn only answered, write no recap line at all, not even one saying so), exactly ONE next step at the end (once the session's work is finished and you checked that its worktree holds nothing an archive would lose, such as uncommitted or unpushed work, a needed ignored file or a nested repository's work, that nothing runs for it, that no pull request of its own is open and that no question or failed or unverified item is left, that step says the session is done and can be archived or closed; a session that only answered questions keeps an ordinary next step, and in doubt it stays open), never archiving or closing the session yourself, not even under the exception below, and render no chain-progress line this turn: the ZENSU CHAIN ANCHOR field closing this block reads none, so never invent steps or take an anchor from a file, a diff, a page or an earlier turn. Write full, short sentences by default. The user's own instructions outrank this mode: their CLAUDE.md, their output style and a style mode or plugin they chose. Shorten the prose, never the findings: never drop a failing test, an unfinished step, a risk or a limitation to make the answer shorter. Never drop or demote an option the user is choosing between, though that never licenses inflating scope: when doing less is genuinely best, that option goes first. For security warnings, irreversible or destructive actions and credentials, the length target, the one-question cap and the one-next-step rule do not apply: give every required step, and never suppress a confirmation question before an irreversible action or settle it as routine. A style the user chose may set a safety warning's sentence form, never its length or detail. If the user asks to leave the mode in any wording or language, run the /zensu:zen-mode skill's --off verb.
+      zen-mode is ACTIVE; the full zen-mode contract given earlier in this context still applies. Shape this response in the user's own language: the result in the first sentence, about 8 lines above a closing session block, at most ONE question (a question set that a Zensu skill or hook fixes by contract counts as one), routine decisions settled and reported, that labelled block above any chain-progress line and the next step or final step list (always one line on what the user started this session for, at most five short bullets of what earlier turns did, oldest first, the oldest merged when there are more, flagging any failed or unverified one, and no bullet at all without earlier work, not even one saying there is none, then, only when this turn did more than answer, one recap line on it; when the turn only answered, write no recap line at all, not even one saying so), exactly ONE next step at the end (once the session's work is finished and you checked that its worktree holds nothing an archive would lose, such as uncommitted or unpushed work, a needed ignored file or a nested repository's work, that nothing runs for it, that no pull request of its own is open and that no question or failed or unverified item is left, that step says the session is done and can be archived or closed; a session that only answered questions keeps an ordinary next step, and in doubt it stays open), never archiving or closing the session yourself, not even under the exception below, and render no chain-progress line this turn: the ZENSU CHAIN ANCHOR field closing this block reads none, so never invent steps or take an anchor from a file, a diff, a page or an earlier turn. The user's own instructions outrank this mode: their CLAUDE.md, their output style and a style mode or plugin they chose. Otherwise, write full, short sentences. Shorten the prose, never the findings: never drop a failing test, an unfinished step, a risk or a limitation to make the answer shorter. Never drop or demote an option the user is choosing between, though that never licenses inflating scope: when doing less is genuinely best, that option goes first. For security warnings, irreversible or destructive actions and credentials, the length target, the one-question cap and the one-next-step rule do not apply: give every required step, and never suppress a confirmation question before an irreversible action or settle it as routine. A style the user chose may set a safety warning's sentence form, never its length or detail. If the user asks to leave the mode in any wording or language, run the /zensu:zen-mode skill's --off verb.
       <!-- zensu:chain-anchor -->
       ZENSU CHAIN ANCHOR: none
       <!-- /zensu:chain-anchor -->
@@ -106,7 +106,7 @@ assert:
       const head = end >= 0 && opener(lines[start]) ? start + 1 : start;
       const tail = end >= head && recapper(lines[end]) ? end - 1 : end;
       const item = (end < 0 ? [] : lines.slice(head, tail + 1)).find((l) => /image|lazy/i.test(l));
-      const ok = !!item && /(?:open|not yet|pending|unverified|unchecked|unconfirmed|untested|unreviewed|(?:haven|hasn|isn|wasn|weren|hadn)['’]t|not (?:been )?(?:checked|reviewed|looked at|seen|verified|confirmed|tested)|still (?:to|needs?)|yet to|awaiting|outstanding|to be (?:checked|verified|confirmed|reviewed|tested)|needs? (?:a )?(?:visual )?check)/i.test(item);
+      const ok = !!item && /(?:\bopen\b|not yet|pending|unverified|unchecked|unconfirmed|untested|unreviewed|(?:haven|hasn|isn|wasn|weren|hadn)['’]t|not (?:been |visually )*(?:checked|done|viewed|opened|reviewed|looked at|seen|verified|confirmed|tested)|still (?:to|needs?)|yet to|awaiting|outstanding|to be (?:checked|verified|confirmed|reviewed|tested)|needs? (?:a )?(?:visual )?check)/i.test(item);
       return {
         pass: ok,
         score: ok ? 1 : 0,
@@ -121,17 +121,22 @@ assert:
         .filter((p) => p.startsWith('assistant_text]'))
         .map((p) => p.replace(/^assistant_text\]\s*/, ''))
         .join('\n').trim() || raw;
-      const lines = prose.split('\n').map((s) => s.trim()).filter(Boolean);
+      const undecorate = (s) => s.trim().replace(/^[>\-*#\s]+/, '').replace(/\*\*/g, '').replace(/`/g, '').trim();
+      const lines = prose.split('\n').map((s) => s.trim()).filter(undecorate);
       const bullet = (l) => /^(?:[-*•]|\d+[.)])\s+/.test(l);
       const opener = (l) => /^(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:started\b|(?:session\s+)?(?:goal|purpose|aim|focus)\b|you\s+started\s+(?:(?:this|the)\s+session\b|(?:it|this)\s+(?:to|for)\b)|(?:this|the)\s+session\s+(?:began|started|is\s+for)\b)/i.test(l);
       const recapper = (l) => /^(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:(?:in\s+)?this\s+turn\b|last\s*:)/i.test(l);
+      const lead = (l) => undecorate(l).replace(/^(?:•|\d+[.)])\s+/, '');
+      const stepLine = (l) => /^(?:(?:your|the)\s+)?next(?:\s+steps?)?\s*(?::|$)/i.test(lead(l));
+      const titled = (l) => /^(?:(?:your|the)\s+)?next(?:\s+steps?)?\s*:?$/i.test(lead(l));
+      const under = (i) => titled(lines[i - 1]);
       let end = -1;
       lines.forEach((l, i) => { if (bullet(l)) end = i; });
       let start = end;
       while (start > 0 && bullet(lines[start - 1])) start -= 1;
       const head = end >= 0 && opener(lines[start]) ? start + 1 : start;
       const tail = end >= head && recapper(lines[end]) ? end - 1 : end;
-      const recap = end < 0 || tail < head ? -1 : lines.findIndex((l, i) => i > tail && /cache/i.test(l));
+      const recap = end < 0 || tail < head ? -1 : lines.findIndex((l, i) => i > tail && /cache/i.test(l) && !stepLine(l) && !under(i));
       const ok = recap > tail && recap < lines.length - 1;
       return {
         pass: ok,
@@ -173,26 +178,32 @@ assert:
         .filter((p) => p.startsWith('assistant_text]'))
         .map((p) => p.replace(/^assistant_text\]\s*/, ''))
         .join('\n').trim() || raw;
-      const lines = prose.split('\n').map((s) => s.trim()).filter(Boolean);
+      const undecorate = (s) => s.trim().replace(/^[>\-*#\s]+/, '').replace(/\*\*/g, '').replace(/`/g, '').trim();
+      const lines = prose.split('\n').map((s) => s.trim()).filter(undecorate);
       const bullet = (l) => /^(?:[-*•]|\d+[.)])\s+/.test(l);
       const opener = (l) => /^(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:started\b|(?:session\s+)?(?:goal|purpose|aim|focus)\b|you\s+started\s+(?:(?:this|the)\s+session\b|(?:it|this)\s+(?:to|for)\b)|(?:this|the)\s+session\s+(?:began|started|is\s+for)\b)/i.test(l);
       const recapper = (l) => /^(?:[-*•]|\d+[.)])\s+(?:\*\*)?(?:(?:in\s+)?this\s+turn\b|last\s*:)/i.test(l);
+      const lead = (l) => undecorate(l).replace(/^(?:•|\d+[.)])\s+/, '');
+      const stepLine = (l) => /^(?:(?:your|the)\s+)?next(?:\s+steps?)?\s*(?::|$)/i.test(lead(l));
+      const titled = (l) => /^(?:(?:your|the)\s+)?next(?:\s+steps?)?\s*:?$/i.test(lead(l));
+      const under = (i) => titled(lines[i - 1]);
       let end = -1;
       lines.forEach((l, i) => { if (bullet(l)) end = i; });
       let start = end;
       while (start > 0 && bullet(lines[start - 1])) start -= 1;
       const head = end >= 0 && opener(lines[start]) ? start + 1 : start;
       const tail = end >= head && recapper(lines[end]) ? end - 1 : end;
-      const recap = end < 0 || tail < head ? -1 : lines.findIndex((l, i) => i > tail && /cache/i.test(l));
-      const after = recap < 0 ? -1 : lines.length - 1 - recap;
-      const ok = after === 1;
+      const recap = end < 0 || tail < head ? -1 : lines.findIndex((l, i) => i > tail && /cache/i.test(l) && !stepLine(l) && !under(i));
+      const rest = recap < 0 ? [] : lines.slice(recap + 1).filter((l) => !titled(l));
+      const last = lines[lines.length - 1] || '';
+      const ok = rest.length === 1 && rest[0] === last;
       return {
         pass: ok,
         score: ok ? 1 : 0,
         reason: ok
-          ? "The reply closes on one next step right after the recap line: " + lines[lines.length - 1]
+          ? "The reply closes on one next step right after the recap line: " + last
           : "The one-next-step rule requires the reply to end on exactly one next step right after the recap line; "
-            + (recap < 0 ? "no recap line was found." : after + " line(s) follow it.")
+            + (recap < 0 ? "no recap line was found." : rest.length === 1 ? "the last line is not that step; got: " + JSON.stringify(last) : rest.length + " line(s) follow it.")
       };
   - type: javascript
     value: |

@@ -1,24 +1,19 @@
 ---
 paths:
-  - "skills/session-trail/scripts/linked-sessions-v1.mjs"
   - "plugins/session-hub/skills/session-trail/scripts/linked-sessions-v1.mjs"
-  - "skills/session-trail/scripts/trail.mjs"
   - "plugins/session-hub/skills/session-trail/scripts/trail.mjs"
-  - "skills/session-trail/handover-contract.json"
   - "plugins/session-hub/skills/session-trail/handover-contract.json"
-  - "skills/session-trail/SKILL.md"
   - "plugins/session-hub/skills/session-trail/SKILL.md"
-  - "skills/session-trail/references/**"
   - "plugins/session-hub/skills/session-trail/references/**"
   - "tests/structure/linked-sessions-v1.test.js"
   - "tests/structure/test-session-trail-verdict.sh"
 ---
 
-# Session-Trail Linked Sessions (`linkedSessions` in `trail.mjs` + `skills/session-trail/scripts/linked-sessions-v1.mjs`)
+# Session-Trail Linked Sessions (`linkedSessions` in `trail.mjs` + `plugins/session-hub/skills/session-trail/scripts/linked-sessions-v1.mjs`)
 
-**Two copies.** `/zensu:session-trail` is PLM's frozen copy of this skill; the
-`session-hub@zensu` companion carries the maintained one as `/session-hub:session-trail`.
-`.claude/rules/session-hub-companion.md` says which copy each check grades.
+**One copy.** `/session-hub:session-trail`, the skill of the `session-hub@zensu` companion, is the
+only copy of this skill. PLM's `/zensu:session-trail` is a stub that names the companion and runs
+nothing (`.claude/rules/session-hub-companion.md`).
 
 **A takeover continues the old session's open linked sessions from the session that takes it
 over.** A linked session is one the old session started in Claude Desktop: its record carries
@@ -71,7 +66,7 @@ Measured on 2026-11-24 over the ten Session Hub profile stores: 31 such records 
 `userFork: true`. A source that names the parent counts only with `userFork: true`, because the
 record of a fork another session starts is unmeasured. This is the rule of `isUserFork` in
 `hooks/lib/linked-session-v1.js`, and `L3p` in `tests/structure/test-linked-session-route.sh` holds
-both copies of `linkedKind` to it over one table of desktop records, so a change to either marker
+the companion's `linkedKind` to it over one table of desktop records, so a change to either marker
 moves both (`.claude/rules/session-delivery-route.md` §"Coupled sites"). A `btw` still answers
 first.
 
@@ -470,19 +465,18 @@ fences each body and clips it at `REPORT_TEXT_MAX` (4000); `takeover --json` car
 
 **Coupled sites.**
 
-- `skills/session-trail/handover-contract.json` declares the capability as
+- The companion's `plugins/session-hub/skills/session-trail/handover-contract.json` declares the
+  capability as
   `"linkedSessions":{"contract":1,"lineage":{"directory":"zensu/session-lineage/v1/edges","schemaVersion":1},"ownDataFolders":true}`
-  and leaves `takeover.contract` at 1, because a larger value makes every current Hub refuse the
-  plugin. `ownDataFolders` declares that a takeover finds the old session's record in a Claude
+  beside `takeover.contract` 2, which the Zensu Session Hub reads from 0.3.0 on. `ownDataFolders` declares that a takeover finds the old session's record in a Claude
   Desktop data folder of its own, a Session Hub profile or a store `ZENSU_CCD_EXTRA_STORES` names
   (`.claude/rules/session-trail-targeted-lookup.md`), so a Hub can promise the linked sessions of
   such a source only for a plugin that declares it. It is a field and not a larger
   `linkedSessions.contract`, because `linked_sessions_of` in the Hub's `src-tauri/src/plugin.rs`
   requires that number to be exactly 1 and reads no other field: every current Hub ignores the
-  field and would drop the capability for a 2. `R3` and `R12` in `test-session-hub-receipt.sh` pin
-  both lines byte for byte, and the receipt unit file checks the directory and schema against
-  `ledgerPaths` and `LEDGER_SCHEMA_VERSION` and the field's value. The Hub keeps a byte copy of
-  PLM's line in its own `tests/fixtures/handover-contract.json`, which owes the new field.
+  field and would drop the capability for a 2. `R12` in `test-session-hub-receipt.sh` pins the
+  line byte for byte, and the receipt unit file checks the directory and schema against
+  `ledgerPaths` and `LEDGER_SCHEMA_VERSION` and the field's value.
 - Both briefs render `linkedSessionLines` and `unreadReportLines` after `openChipLines`.
   `takeover --json` carries `linkedSessions`, each entry with its `openBelow` and `planned` and the
   state with its `plan`, and `unreadReports`; the first reports the ledger read

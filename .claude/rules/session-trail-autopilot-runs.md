@@ -1,8 +1,5 @@
 ---
 paths:
-  - "skills/session-trail/scripts/autopilot-runs-v1.mjs"
-  - "skills/session-trail/scripts/trail.mjs"
-  - "skills/session-trail/references/**"
   - "plugins/session-hub/skills/session-trail/scripts/autopilot-runs-v1.mjs"
   - "plugins/session-hub/skills/session-trail/scripts/trail.mjs"
   - "plugins/session-hub/skills/session-trail/references/**"
@@ -13,11 +10,9 @@ paths:
 
 # Session-Trail Autopilot Runs (`autopilot-runs-v1.mjs` + `autopilotRunsOf` in `trail.mjs`)
 
-**Two copies.** `/zensu:session-trail` is PLM's frozen copy of this skill; the
-`session-hub@zensu` companion carries the maintained one as `/session-hub:session-trail`.
-`.claude/rules/session-hub-companion.md` says which copy each check grades. A fix lands in both:
-the module is one of the companion's byte-identical copies (H4), and `autopilotRunsOf` is equal in
-both `trail.mjs` copies (H16).
+**One copy.** `/session-hub:session-trail`, the skill of the `session-hub@zensu` companion, is the
+only copy of this skill. PLM's `/zensu:session-trail` is a stub that names the companion and runs
+nothing (`.claude/rules/session-hub-companion.md`).
 
 **A takeover names the old session's durable Autopilot runs, because nothing else carries them.**
 On 2026-11-10 a session drove run `run_ad0149b5fdc8d879` to `TEAM_REVIEW`, hit a rate limit, was
@@ -42,9 +37,9 @@ must match the `lstat`, mirroring the state library's `guardedRead`; it must par
 name and name an owner.
 Every other record is listed as **unreadable** with its reason, never skipped in silence. `ownerKey`
 is a function, so the key is computed only when a run record exists: `autopilotRunsOf` resolves it
-through `worktreeKeepModules` and `keepKeyOf`, the loader `release` already uses. PLM's copy takes
-`sessionKey` from `hooks/lib/session-control-core-v1.js`, the companion computes the same `scv1_`
-key itself (H7), and that key is what the state library stores as `ownerSessionId`. A key that
+through `worktreeKeepModules` and `keepKeyOf`, the loader `release` already uses. The companion computes the
+`scv1_` key itself with core's domain-separated hash (H7), and that key is what the state library
+stores as `ownerSessionId`. A key that
 cannot be computed makes the whole state `measured: false`, rendered as not attributed. A run of
 another owner is counted in `others`. When that owner is the running session's own key (`selfKey`,
 computed the same lazy way through `selfSessionId`), the run is already carried and nothing more is
@@ -93,7 +88,7 @@ when any run records a pull request, and the foreign paragraph once when a forei
 still names no foreign run in the section. Step 1 of `references/takeover.md` names that route in the
 plan confirmation without a question of its own, step 4 runs it right after the yes, before that
 worktree moves and before any adoption or release, and flows 4 and 5 of `references/handoff.md` carry
-it, in both copies.
+it.
 
 **Four carriers.** Both briefs render `## Autopilot run` after their linked-session reports, the
 takeover before `## Recent instructions` and the handoff before `## Open threads`, and render
@@ -154,16 +149,15 @@ change fails there.
 `mutant_path`, `cont_mutant` and the `OM` sandbox in `tests/structure/test-session-trail-verdict.sh`,
 and the `TDZ` tree in `tests/structure/test-session-trail-lineage.sh`. The import line and the
 `show` lines moved the two line citations of `docs/multi-repo-chains-spec.md` and
-`docs/multi-repo-chains-overview.html`, which `T36` grades. The skill texts, in both copies: the
+`docs/multi-repo-chains-overview.html`, which `T36` grades. The skill texts: the
 *Autopilot run* sentences of steps 1 and 4 of `references/takeover.md`, flows 4 and 5 of
 `references/handoff.md`, the `show`, `handoff`, `takeover` and `release` rows of
 `references/commands.md`, the `show --json` and `release` paragraphs of `references/disclosure.md`,
 and the data-source row of `SKILL.md`; the companion's texts name Zensu PLM (`zensu@zensu`) as the
 owner of the two slash commands. Outside the skill: the moved-tree procedure of
 `skills/autopilot-adopt/SKILL.md`. Pins: the `AP` family in
-`tests/structure/test-session-trail-verdict.sh`, which runs against each copy on one rebuilt real
-repository with worktrees, and `AP10`, which requires both copies to render the same sections,
-`AUTOPILOT` line, `autopilotRuns` and release blockers; and `tests/structure/autopilot-runs-v1.test.js`,
+`tests/structure/test-session-trail-verdict.sh`, which runs against the companion's copy on one
+rebuilt real repository with worktrees; and `tests/structure/autopilot-runs-v1.test.js`,
 which imports the companion's copy and whose `registered` count and win32 skip ceiling in
 `tests/profiles/unit-files.v1.json` are exact.
 
@@ -191,4 +185,4 @@ workflow-state field and no strict key set moves. The relocation rewrites two ex
 fields with values an older installation already accepts, a nested `workspaceRoot` included, and
 writes no event. No hook is added, removed or re-matched, no `permissionDecision` and no attestation
 changes, and no config key is added. The `--json` key and the `release` refusal are new outputs of
-a skill CLI, and `skills/session-trail/scripts/session-lineage-v1.mjs` is untouched.
+a skill CLI, and `session-lineage-v1.mjs` is untouched.

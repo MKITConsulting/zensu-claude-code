@@ -46,7 +46,7 @@ const walking = rest[0] === '--walk';
 const anchors = walking ? rest.slice(1) : [];
 const RUNTIME_ROOTS = ['hooks', 'skills', 'agents', 'templates', 'scripts'];
 const NAME = String.raw`(?:ZENSU_(?:[A-Z]+_)*GATE|ZENSU_CHAIN|ZENSU_SECRET_SCAN|ZENSU_TEST_WITNESS)(?![A-Z0-9_])`;
-const NAME_EXCLUDED = ['AUTOPILOT', 'SESSION_LINEAGE'];
+const NAME_EXCLUDED = ['AUTOPILOT'];
 if (rest[0] === '--stems') {
   const stems = (process.env.ESCAPE_STEMS_LIST || '').split(/\s+/).filter(Boolean);
   const whole = new RegExp(String.raw`^${NAME}$`);
@@ -452,8 +452,8 @@ STEM_COUNT="$(field "$STEM_REAL" stems)"
 if is_count "$STEM_COUNT" && [ "$STEM_COUNT" -ge 1 ] \
   && [ "$(field "$STEM_REAL" unmatched)" = "-" ] && [ "$(field "$STEM_REAL" excluded_stale)" = "-" ] \
   && [ "$(field "$STEM_BITE" unmatched)" = "NEW_ESCAPE" ] \
-  && [ "$(field "$STEM_STALE" excluded_stale)" = "AUTOPILOT,SESSION_LINEAGE" ]; then
-  check "W9 every escape stem test-gauntlet-loop-skill.sh lists is in the lint's vocabulary or on its named exclusions (AUTOPILOT, SESSION_LINEAGE), and an unmatched stem or a stale exclusion is reported ($STEM_COUNT stems)" PASS
+  && [ "$(field "$STEM_STALE" excluded_stale)" = "AUTOPILOT" ]; then
+  check "W9 every escape stem test-gauntlet-loop-skill.sh lists is in the lint's vocabulary or on its named exclusion (AUTOPILOT), and an unmatched stem or a stale exclusion is reported ($STEM_COUNT stems)" PASS
 else
   check "W9 escape stems against the lint's vocabulary (real: $(printf '%s' "$STEM_REAL" | tr '\n' ' '); bite: $(printf '%s' "$STEM_BITE" | tr '\n' ' '); stale: $(printf '%s' "$STEM_STALE" | tr '\n' ' '))" FAIL
 fi

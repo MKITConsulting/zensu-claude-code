@@ -13,14 +13,10 @@ paths:
   - "cliff.toml"
   - "hooks/user-prompt-session-hub-takeover-notice.sh"
   - "hooks/lib/session-hub-takeover-notice-v1.js"
-  - "hooks/user-prompt-session-hub-receipt.sh"
-  - "hooks/lib/session-hub-receipt-v1.mjs"
   - "hooks/lib/claude-path-v1.js"
   - "hooks/lib/desktop-store-read-v1.js"
   - "hooks/lib/git-environment-v1.js"
   - "hooks/lib/worktree-keep-v1.js"
-  - "hooks/usage-feed.ts"
-  - "hooks/usage-feed-contract.json"
   - "tests/structure/test-session-hub-*.sh"
   - "tests/structure/test-session-trail-*.sh"
   - "tests/structure/session-hub-receipt-v1.test.js"
@@ -39,77 +35,46 @@ that leaves the tree and on a `require`, `requireFromHere` or `import()` whose a
 a quoted literal, which the scan could not follow; H1 holds the tree to an allowlist, and H12
 runs the receipt entry and `trail.mjs list --json` from a `cp -R` copy outside the repository.
 
-**Byte-identical copies, not a build step.** Nine files are copies of PLM files, and H4 fails
+**Byte-identical copies, not a build step.** Five files are copies of PLM files, and H4 fails
 on any byte that differs: the root `LICENSE`, `hooks/lib/claude-path-v1.js`,
-`desktop-store-read-v1.js`, `git-environment-v1.js`, `worktree-keep-v1.js`,
-`hooks/usage-feed.ts`, `hooks/usage-feed-contract.json`,
-`skills/session-trail/scripts/session-lineage-v1.mjs` and
-`skills/session-trail/scripts/autopilot-runs-v1.mjs`. The license is copied because an install
-copies only the subdirectory. A change to one of those PLM files copies the file into the
-companion in the same commit. `trail.mjs`, `linked-sessions-v1.mjs`, `session-release-v1.mjs`,
-`takeover-plan-v1.mjs`, `remaining-work-v1.mjs`, `SKILL.md`, the references, `handover-contract.json` and
-the receipt module are the companion's own. Three of its modules have no counterpart in PLM:
-`session-release-v1.mjs`, the release records of `.claude/rules/session-lineage-ledger.md`, which builds on
-the exports of the shared `session-lineage-v1.mjs`, and `takeover-plan-v1.mjs` with `remaining-work-v1.mjs`,
-the plan call of `.claude/rules/session-trail-plan-card.md`. H13 holds
-`linked-sessions-v1.mjs` equal to PLM's once its command and plugin names are mapped back. The
-copy dropped the write-anchor feature, the GATE probe and the Session Control core (H6),
-computes the keep key itself with core's domain-separated hash (H7 compares it with
-`sessionKey`), and names `/session-hub:session-trail` in every file it runs or loads (H6). Its
-references name a PLM doc by its GitHub URL, because an installed companion carries no `docs/`
-(B8 in `test-skill-text-budget.sh`).
+`desktop-store-read-v1.js`, `git-environment-v1.js` and `worktree-keep-v1.js`. The license is
+copied because an install copies only the subdirectory. A change to one of those PLM files copies
+the file into the companion in the same commit. Everything else is the companion's own and has no
+copy in PLM: `trail.mjs`, `session-lineage-v1.mjs`, `autopilot-runs-v1.mjs`,
+`linked-sessions-v1.mjs`, `session-release-v1.mjs`, `takeover-plan-v1.mjs` with
+`remaining-work-v1.mjs` (the plan call of `.claude/rules/session-trail-plan-card.md`), `SKILL.md`,
+the references, `handover-contract.json`, the receipt module and the usage feed. The companion carries no
+write-anchor feature, no GATE probe and no Session Control core (H6), computes the keep key itself
+with core's domain-separated hash (H7 compares it with `sessionKey`), and names
+`/session-hub:session-trail` in every file it runs or loads (H6). Its references name a PLM doc by
+its GitHub URL, because an installed companion carries no `docs/` (B8 in
+`test-skill-text-budget.sh`).
 
-**H16 holds the two `trail.mjs` copies together.** Every top-level function and constant both
-copies define must be equal once full-line comments are removed and the command names are mapped
-back, except the reviewed allowlist inside the check, each entry with its reason: the
-write-anchor removal (`parseArgs`, `COMMAND_FLAGS`, `refuseForeignFlags`, `cmdShow`,
-`cmdTakeover`, `cmdHandoff`, of which `parseArgs`, `COMMAND_FLAGS`, `refuseForeignFlags` and `cmdTakeover`
-also carry the companion's plan pass, `cmdShow` and `cmdTakeover` its task-list reader, and `cmdTakeover` the
-folder states its brief measures: a folder in no repository or in one without a commit, one with another branch or
-on a commit without one, a gone start folder in a standing worktree and another folder the session last worked in,
-`.claude/rules/session-trail-plan-card.md`), the plan call itself (`COMMANDS`), the GATE-probe removal (`canonicalPair`, `whereAdviceLines`), the
-core removal (`worktreeKeepModules`, `cmdRelease`), the release record (`cmdRelease`, which writes
-and prints it, and `lineageForget`, which lists and removes it), `hostPath`, which throws so an importer can
-catch a missing `claude-path-v1.js`, and `main`, which resolves the roots inside its dispatch
-guard so that throw is reported like a handler's, opens the JSON report of the plan call before it parses
-the arguments and waits for that one asynchronous handler. An allowlisted name both copies hold equal
-fails as stale, and a planted one-character drift fails. Imports, the claude-path loader, the
-`export` statements and the entry line are not compared. A change to a shared function lands in
-both copies, or its entry joins the allowlist with the reason.
-
-**PLM's copy is frozen, and the maintained copy is the companion's.** PLM keeps
-`skills/session-trail/`, `hooks/user-prompt-session-hub-receipt.sh`,
-`hooks/lib/session-hub-receipt-v1.mjs` and `hooks/usage-feed.ts` until the release that
-removes them. They take fixes only, and a fix lands in both copies. That removal is P4 of the
-cross-repository plan, and decision D11 sets its earliest date: four weeks after the Session Hub
-release of phase P2, the one that reads handover contract 2. PLM's `handover-contract.json` stays contract 1 byte for
-byte; the companion's is contract 2 with the prefix `/session-hub:session-trail takeover ` and
-carries two entries PLM's lacks: `release`, which names the directory and the schema of its release
-records, and `plan`, which declares the plan call a program starts. Both leave the takeover contract at 2
-(R12 in `test-session-hub-receipt.sh`). PLM's receipt module runs behind a shell hook that exits 0 on
-every path; the companion's exec-form entry is total on its own: a lineage module that fails to
-load, a throwing home lookup or clock and any other throw end with exit 0, no output and no
-receipt, which three child-process cases in `session-hub-receipt-v1.test.js` prove. The
-home-lookup and the lineage-module case pin `Date.now` in every child they spawn to a time read
-from a file the kernel just stamped, through the same `-r` preload: the entry lands a receipt and
-prunes with its own `Date.now()` in one call, so on the shifted clock of the scheduled pass the
-fresh receipt would read older than the seven-day retention and be removed. No test of the unit
-file is on `tests/profiles/clock-shift-allowlist.v1.json`. The suites
-grade the companion: `test-session-trail-{skill,lineage,verdict}.sh`, the unit files they drive
-and `test-session-hub-{plugin,receipt,usage-feed}.sh`. PLM's copy is graded for what the
-companion removed: the write-anchor checks (`W*`, `WC*`), the PLM census in
-`worktree-advice-v1.test.js` and the rows that rebind `TRAIL_MJS="$PLM_TRAIL_MJS"`. Every label
-of `test-session-trail-verdict.sh` names the copy it graded, `[hub]` or `[plm]` from the
-`TRAIL_MJS` it ran under and `[both]` for `PL1`, and `PL-copy` fails a label that ran under
-neither. `PL1` runs both copies on the LS family's fixture and requires the same
-`show --all --json` and `takeover --all --no-record --json`, apart from the command name and
-PLM's `writes` and `continuation` keys. A shared behavior that regresses in PLM's copy alone on
-another path is still not caught. The skill's description budget and argument placeholders are
-graded by `test-skill-text-budget.sh` and `AP1`, which scan each `plugins/*/` root. The rules for
-the skill (`session-trail-*`, `takeover-destination`, `session-lineage-ledger`) name
-`skills/session-trail/…`; read each as naming both copies, except the write-anchor material
-(`writeAnchor`, `continuationPlan`, `--anchor`, the `WRITES` and `CONTINUE` lines), which PLM's
-copy alone carries.
+**PLM keeps a stub and a tombstone, and nothing else of the Session Hub's.**
+`skills/session-trail/SKILL.md` stays registered in `.claude-plugin/plugin.json` as a stub that
+names `/session-hub:session-trail`, shows the two install commands and runs nothing, so a user who
+types `/zensu:session-trail` learns where the skill went. `skills/session-trail/handover-contract.json`
+is the tombstone `{"schemaVersion":2}`: a Zensu Session Hub from 0.3.0 on reads it as a plugin
+that offers no takeover, and an older one asks the user to update the Session Hub
+(`.claude/rules/session-hub-receipt.md`). R1, R3 and R4 in `test-session-hub-receipt.sh` pin the
+absent PLM receipt, the tombstone's bytes and the stub, and U11 in
+`test-session-hub-usage-feed.sh` the absent PLM feed. The companion's `handover-contract.json` is
+contract 2 with the prefix `/session-hub:session-trail takeover ` and carries `release`, which
+names the directory and the schema of its release records, and `plan`, which declares the plan call
+a program starts; both leave the takeover contract at 2
+(R12). Its exec-form receipt entry is total on its own: a lineage module that fails to load, a
+throwing home lookup or clock and any other throw end with exit 0, no output and no receipt, which
+three child-process cases in `session-hub-receipt-v1.test.js` prove. The home-lookup and the
+lineage-module case pin `Date.now` in every child they spawn to a time read from a file the kernel
+just stamped, through the same `-r` preload: the entry lands a receipt and prunes with its own
+`Date.now()` in one call, so on the shifted clock of the scheduled pass the fresh receipt would
+read older than the seven-day retention and be removed. No test of the unit file is on
+`tests/profiles/clock-shift-allowlist.v1.json`. The suites grade the companion:
+`test-session-trail-{skill,lineage,verdict}.sh`, the unit files they drive and
+`test-session-hub-{plugin,receipt,usage-feed}.sh`. Every label of `test-session-trail-verdict.sh`
+names the copy it graded, `[hub]` from the `TRAIL_MJS` it ran under, and `PL-copy` fails a label
+that ran under no known copy. The skill's description budget and argument placeholders are graded
+by `test-skill-text-budget.sh` and `AP1`, which scan each `plugins/*/` root.
 
 **The takeover notice is PLM's.** The companion has no write gate.
 `hooks/user-prompt-session-hub-takeover-notice.sh` answers the companion's raw or command-tag
@@ -129,8 +94,7 @@ line), `show` prints it as its `COMMITS` lines (`PLM_GATE_SHOW_LINES`), and
 `references/takeover.md` step 3 tells the model to read `hooks.bashWriteGate` rather than the
 absence of a notice. T40 in `test-session-trail-skill.sh` pins one definition of each and the
 three call sites, and PG1 to PG3 in `test-session-trail-verdict.sh` render the takeover brief,
-the handoff brief and `show`, each against a planted copy without the lines. The third route of
-`docs/gates.md`, the `CONTINUE` block, is PLM's alone.
+the handoff brief and `show`, each against a planted copy without the lines.
 
 **Changelogs and tags split by path.** Root `cliff.toml` keeps its `vX.Y.Z` `tag_pattern` and
 adds `exclude_paths = ["plugins/session-hub/**"]`. `plugins/session-hub/cliff.toml` uses
@@ -167,8 +131,8 @@ Every checkout sets `persist-credentials: false`, and both pushes run with
   `release/session-hub-vX.Y.Z` on top of the dispatched SHA, runs
   `.github/scripts/session-hub-release-gate.sh` against that commit and uploads it as a git
   bundle of the branch over its parent. A `dry_run` stops before the commit. `supersede: true` is
-  the way out of a version that can never be published at the commit that introduced it, for
-  example after a Zensu release changed the usage feed: the version script accepts it only while
+  the way out of a version that can never be published at the commit that introduced it: the
+  version script accepts it only while
   the current version has no tag and every companion tag is older,
   `.github/scripts/session-hub-release-supersede.sh` marks that version's
   `## [X.Y.Z] - YYYY-MM-DD` heading `(superseded by <next>, never published)`, so the notes
@@ -304,24 +268,26 @@ the `release-tag-creation` and `release-tags` rulesets live outside this tree. A
 `vars.RELEASE_APP_CLIENT_ID` or the `RELEASE_APP_PRIVATE_KEY` secret is missing from that
 environment, and it cannot tag through any other token.
 
-**Order of releases.** While both plugins ship the usage feed, both copies write
-`<session id>.json` under one rule, so PLM releases no later than the companion: an installed
-PLM older than the companion writes by the older rule. `.github/scripts/session-hub-release-order.sh`
-enforces it in both `prepare-commit` and `publish-gate`: it takes the newest `vX.Y.Z` tag by
-version, ignoring pre-release tags, and refuses unless that tag carries `hooks/usage-feed.ts` and
-`hooks/usage-feed-contract.json` byte for byte as the companion's working tree and ships
-`hooks/user-prompt-session-hub-takeover-notice.sh` and `skills/autopilot-settle/SKILL.md`, the skill
-the companion's takeover names first for an Autopilot run that records a pull request
-(`.claude/rules/autopilot-settle.md`). H14 drives it on a scratch history. The order bounds
-releases, not installs: a user who updates the companion and keeps an older PLM runs two writers
-by different rules until PLM is updated, and the last write wins. Both writers stay, because
-AC-006 keeps the schema and PLM's copy is frozen. The release that removes PLM's feed (P4) must
-change the byte comparison in that script, which then finds no `hooks/usage-feed.ts` in the
-newest PLM tag and refuses every companion release.
+**Order of releases.** The companion relies on PLM's takeover notice and names
+`/zensu:autopilot-settle`, so PLM releases no later than the companion.
+`.github/scripts/session-hub-release-order.sh` enforces it in both `prepare-commit` and
+`publish-gate`: it takes the newest `vX.Y.Z` tag by version, ignoring pre-release tags, and refuses
+unless that tag ships `hooks/user-prompt-session-hub-takeover-notice.sh` and
+`skills/autopilot-settle/SKILL.md`, the skill the companion's takeover names first for an
+Autopilot run that records a pull request (`.claude/rules/autopilot-settle.md`). While that tag
+still ships PLM's usage feed, both `hooks/usage-feed.ts` and `hooks/usage-feed-contract.json`, it
+also refuses unless the two equal the companion's byte for byte, because both copies write
+`<session id>.json` under one rule; a tag that ships neither file passes that check, and a tag that
+ships only one of them fails it. H14 drives every arm on a scratch history. The order bounds
+releases, not installs: a user who updates the companion and keeps a PLM that still ships the feed
+runs two writers until PLM is updated, and the last write wins.
 
-**Known gaps.** Moving a session through the companion needs a Session Hub release that reads
-handover contract 2; until it exists, the Hub moves sessions through PLM's contract-1 copy. The
-companion README and its 1.0.0 changelog entry say so.
+**Known gaps.** Moving a session needs the companion and Zensu Session Hub 0.3.0 or newer, the
+first Session Hub release that reads handover contract 2 and PLM's tombstone. With Zensu PLM
+alone the Hub offers no takeover, and an older Session Hub asks the user to update it. The
+companion's released changelog entries keep their wording of the time.
 
-**Version: `patch` for PLM.** An added advisory hook, an added catalog entry, CI and docs: no
-schema, strict key set, matcher, config key or attestation moves.
+**Version.** The companion's arrival was `patch` for PLM: an added advisory hook, an added catalog
+entry, CI and docs. Removing PLM's Session Hub parts is `minor` for PLM, because it removes a
+registered hook, the receipt entry, as well as the hooks module and the takeover of
+`/zensu:session-trail` (`.claude/rules/runtime-lineage.md`); the Release workflow sets it.

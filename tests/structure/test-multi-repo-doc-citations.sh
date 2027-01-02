@@ -19,7 +19,7 @@
 #
 # ONE family of citations IS graded that way, and it is graded ELSEWHERE: `T36` in
 # `tests/structure/test-session-trail-skill.sh` pairs every citation from these two
-# documents into `skills/session-trail/` with a needle naming the cited CONTENT, across
+# documents into `plugins/session-hub/skills/session-trail/` with a needle naming the cited CONTENT, across
 # both carriers. It lives in that suite rather than here because the files that MOVE those
 # targets are the skill's, not the docs'. The pointer is here so an editor working from
 # the docs' side — who would naturally run this suite and read this header — finds it:
@@ -171,7 +171,7 @@ const BASENAME_PATH = Object.assign(Object.create(null), {
   "pre-bash-zensu-gate.sh": "hooks/pre-bash-zensu-gate.sh",
   "pre-reviewer-capability-gate.sh": "hooks/pre-reviewer-capability-gate.sh",
   "pre-write-secret-scan.sh": "hooks/checks/pre-write-secret-scan.sh",
-  "trail.mjs": "skills/session-trail/scripts/trail.mjs",
+  "trail.mjs": "plugins/session-hub/skills/session-trail/scripts/trail.mjs",
   "stop-chain-enforcer.sh": "hooks/stop-chain-enforcer.sh",
   "CLAUDE.md": "CLAUDE.md",
   "package.json": "package.json",

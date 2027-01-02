@@ -1,17 +1,15 @@
 ---
 paths:
-  - "skills/session-trail/scripts/trail.mjs"
   - "plugins/session-hub/skills/session-trail/scripts/trail.mjs"
-  - "skills/session-trail/references/gotchas.md"
   - "plugins/session-hub/skills/session-trail/references/gotchas.md"
   - "tests/structure/test-session-trail-verdict.sh"
 ---
 
-# Session-Trail Fork Anchor (`sessionAnchor`, `forkOwnCwd` and `firstCwdOf` in `skills/session-trail/scripts/trail.mjs`)
+# Session-Trail Fork Anchor (`sessionAnchor`, `forkOwnCwd` and `firstCwdOf` in `plugins/session-hub/skills/session-trail/scripts/trail.mjs`)
 
-**Two copies.** `/zensu:session-trail` is PLM's frozen copy of this skill; the
-`session-hub@zensu` companion carries the maintained one as `/session-hub:session-trail`.
-`.claude/rules/session-hub-companion.md` says which copy each check grades.
+**One copy.** `/session-hub:session-trail`, the skill of the `session-hub@zensu` companion, is the
+only copy of this skill. PLM's `/zensu:session-trail` is a stub that names the companion and runs
+nothing (`.claude/rules/session-hub-companion.md`).
 
 **A session's directory is the cwd of its first own record**: the first record that carries the
 session's own id (the transcript's file stem, `transcriptSessionId`) and a `cwd`. For a session
@@ -81,7 +79,7 @@ byte, and an unreadable file throws into the callers' existing `SKIPPED` account
 - `firstCwdOf`, the sibling probe, classifies the same line with `inheritedRecord` and answers a
   fork with `forkOwnCwd`, so the probe and the row agree.
   `.claude/rules/session-trail-targeted-lookup.md` records the probe.
-- The fork bullet in `skills/session-trail/references/gotchas.md` states the rule and the
+- The fork bullet in `plugins/session-hub/skills/session-trail/references/gotchas.md` states the rule and the
   precedence for the model.
 
 **Pins.** `FK0` to `FK9` in `tests/structure/test-session-trail-verdict.sh` build a git repository
@@ -109,5 +107,5 @@ one read chunk, and whose tail shows only a nested worktree. `FK0` and `FK7` are
 
 **Version: `patch`.** No context-record or workflow-state field, strict key set, hook, matcher,
 config key or attestation changes; `--json` keeps its keys and their types; and
-`skills/session-trail/scripts/session-lineage-v1.mjs` is untouched, so the ledger's endpoint shape
+`session-lineage-v1.mjs` is untouched, so the ledger's endpoint shape
 is byte-identical.

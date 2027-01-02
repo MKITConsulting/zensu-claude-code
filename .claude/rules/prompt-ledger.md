@@ -17,9 +17,9 @@ Zensu's context on a prompt stays in the transcript until the next compaction, s
 every prompt is paid again on every turn. The contracts are therefore sent in full once per
 **context generation**, the stretch between two `SessionStart` events, and every later prompt of
 that generation carries a short line; the saving is every later prompt.
-`tests/structure/test-user-prompt-budget.sh` holds the figures. It measures 14,221 characters for
-the first typed prompt of a generation and 8,431 for every later one, 4,924 and 3,177 for a
-task notification, a `!` input or a subagent hand-back, and 5,288 and 3,541 for a CI-monitor
+`tests/structure/test-user-prompt-budget.sh` holds the figures. It measures 14,222 characters for
+the first typed prompt of a generation and 8,431 for every later one, 4,925 and 3,177 for a
+task notification, a `!` input or a subagent hand-back, and 5,289 and 3,541 for a CI-monitor
 event.
 
 **Every short line is written to work ALONE.** The full text is not guaranteed to be in context
@@ -63,7 +63,7 @@ is not needed on that turn; the needles in `R13f`, `R13g`, `C24`, `Z101`, `Z103`
   **The reminder's budgets.** The decided line's cap in `U10` and `R13f` is 1,575, the ask short
   line's 3,640 (the budget suite's repeat row and `R13g`), the reminder's first-prompt row 6,630,
   and the typed totals 14,234 for the first prompt and 8,442 for a repeat. The suite measures
-  6,621 for the vanilla full text, 3,626 for the vanilla short line and 14,221 and 8,431 for the
+  6,621 for the vanilla full text, 3,626 for the vanilla short line and 14,222 and 8,431 for the
   two typed totals. Every sentence in these shapes is an obligation its shape must carry alone,
   so no trim in the same text offsets a new one. The strict shapes carry `TDD_STRICT_ASK` too and
   stay under the same caps. Every ask shape asks for the recommended option first with

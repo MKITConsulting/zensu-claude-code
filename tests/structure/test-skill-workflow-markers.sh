@@ -54,7 +54,7 @@ check() {
   else echo "  FAIL  $label"; FAIL=$((FAIL+1)); fi
 }
 
-for t in get_feature list_features search_knowledge suggest_workflow analyze_journey_health validate_feature_security ghost_get_candidates pulse_start_session pulse_end_session pulse_session_summary analyze_feature_security generate_threat_model generate_claude_md list_mocks get_mock get_design_context get_automation_policy list_product_repositories list_work_plan_followups scaffold_agent check_cli_update; do
+for t in get_feature list_features search_knowledge suggest_workflow analyze_journey_health validate_feature_security ghost_get_candidates ghost_get_dependencies list_feature_dependencies pulse_start_session pulse_end_session pulse_session_summary analyze_feature_security generate_threat_model generate_claude_md list_mocks get_mock get_design_context get_automation_policy list_product_repositories list_work_plan_followups scaffold_agent check_cli_update preview_codex_hooks; do
   if zensu_is_read_tool "$t" 2>/dev/null && ! zensu_is_mutation_tool "$t" 2>/dev/null; then
     check "T-read $t -> read, not mutation" PASS
   else
@@ -62,7 +62,7 @@ for t in get_feature list_features search_knowledge suggest_workflow analyze_jou
   fi
 done
 
-for t in set_security_classification create_feature complete_security_review link_test ghost_apply apply_bootstrap update_feature bootstrap_from_vision create_mock update_journey_step delete_journey_step approve_work_plan set_automation_policy ask_work_order_question push_work_plan update_cli upload_ci_commits upload_ci_coverage upload_ci_pull_request; do
+for t in set_security_classification create_feature complete_security_review link_test ghost_apply apply_bootstrap update_feature bootstrap_from_vision create_mock update_journey_step delete_journey_step approve_work_plan set_automation_policy ask_work_order_question push_work_plan update_cli trust_codex_hooks upload_ci_commits upload_ci_coverage upload_ci_pull_request add_feature_dependency remove_feature_dependency update_feature_dependency; do
   if zensu_is_mutation_tool "$t" 2>/dev/null && ! zensu_is_read_tool "$t" 2>/dev/null; then
     check "T-mut $t -> mutation, not read" PASS
   else
@@ -792,6 +792,8 @@ const SITES = [
   ['skills/ghost-scan/SKILL.md', 'per step (`--title` and a 1-based', PLAIN, true],
   ['skills/ghost-scan/SKILL.md', '`--reject-reason` gives every rejected candidate one reason', PLAIN, true],
   ['skills/ghost-scan/references/cross-component-journeys.md', 'citation into the step `--description`', PLAIN, true],
+  ['skills/ghost-scan/references/dependency-detection.md', 'It becomes the note of the dependency', PLAIN, false],
+  ['skills/change/references/commands.md', 'The note says why the dependency exists', PLAIN, true],
   ['skills/security-review/SKILL.md', '`--findings`: the findings summary', MD, false],
   ['skills/implement/SKILL.md', '`--scope-details` are plain text', PLAIN, true],
 ];
@@ -816,8 +818,8 @@ for (const [file, anchor, phrase, fileForm] of SITES) {
 console.log('CHECKED ' + checked);
 NODE
 FF_OUT="$(node "$FF_PROBE" "$CLAUDE_PLUGIN_ROOT" 2>&1)"
-if ! printf '%s\n' "$FF_OUT" | grep -q '^MISS ' && printf '%s\n' "$FF_OUT" | grep -qx 'CHECKED 13'; then
-  check "FT5 each of the 13 free-text field sites of bootstrap, ghost-scan, security-review and implement states its text format, and each flag site passes its value through a file, as a file flag or inline" PASS
+if ! printf '%s\n' "$FF_OUT" | grep -q '^MISS ' && printf '%s\n' "$FF_OUT" | grep -qx 'CHECKED 15'; then
+  check "FT5 each of the 15 free-text field sites of bootstrap, ghost-scan, security-review, implement and change states its text format, and each flag site passes its value through a file, as a file flag or inline" PASS
 else
   printf '%s\n' "$FF_OUT" | sed 's/^/      /'
   check "FT5 a free-text field site lost its text-format sentence or its file form" FAIL
@@ -854,7 +856,26 @@ else
 fi
 
 FT8_FLOOR="$(node -p 'require(process.argv[1]).MIN_VERSION' "$CLAUDE_PLUGIN_ROOT/hooks/lib/zensu-cli-version-v1.js" 2>/dev/null)"
-FT8_OUT="$(cd "$CLAUDE_PLUGIN_ROOT" && node tests/structure/lib-skill-free-text.js judge . "tests/structure/fixtures/zensu-cli-${FT8_FLOOR:-unread}-floor-help.json" "${FT8_FLOOR:-unread}" 2>&1)"
+FT8_LATER="$(find "$CLAUDE_PLUGIN_ROOT/tests/structure/fixtures" -maxdepth 1 -name 'zensu-cli-*-later-help.json' | sed 's#.*/##' | LC_ALL=C sort)"
+FT8_LATER_VERSION="$(node -p 'require(process.argv[1]).recordedVersion(require(process.argv[2]))' "$CLAUDE_PLUGIN_ROOT/tests/structure/lib-skill-free-text.js" "$CLAUDE_PLUGIN_ROOT/tests/structure/fixtures/$FT8_LATER" 2>/dev/null)"
+FT8_OUT="$(cd "$CLAUDE_PLUGIN_ROOT" && node tests/structure/lib-skill-free-text.js judge . "tests/structure/fixtures/zensu-cli-${FT8_FLOOR:-unread}-floor-help.json" "${FT8_FLOOR:-unread}" ${FT8_LATER:+"tests/structure/fixtures/$FT8_LATER"} 2>&1)"
+FT8_SINCE="$(printf '%s\n' "$FT8_OUT" | sed -n 's/^LATER //p')"
+FT8_SINCE_ALLOWED='dependencies add --note-file
+dependencies update --note-file
+ghost apply --expect-candidate-ids-file
+ghost apply --expect-dependency-ids-file
+ghost scan --dependencies-file'
+ft8_later_ok() {
+  [ "$2" = "$1" ] || return 1
+  if [ -z "$1" ]; then [ -z "$3" ]; else [ "$3" = "zensu-cli-$4-later-help.json" ]; fi
+}
+FT8_LATER_BITE=''
+ft8_later_ok '' '' '' '' || FT8_LATER_BITE="$FT8_LATER_BITE no-flag-no-fixture"
+ft8_later_ok '' '' zensu-cli-9.9.9-later-help.json 9.9.9 && FT8_LATER_BITE="$FT8_LATER_BITE fixture-without-a-flag"
+ft8_later_ok a a zensu-cli-9.9.9-later-help.json 9.9.9 || FT8_LATER_BITE="$FT8_LATER_BITE flag-with-its-fixture"
+ft8_later_ok a b zensu-cli-9.9.9-later-help.json 9.9.9 && FT8_LATER_BITE="$FT8_LATER_BITE another-flag"
+ft8_later_ok a a zensu-cli-9.9.9-later-help.json 9.9.8 && FT8_LATER_BITE="$FT8_LATER_BITE another-version"
+ft8_later_ok a a '' '' && FT8_LATER_BITE="$FT8_LATER_BITE flag-without-a-fixture"
 FT8_SITES="$(printf '%s\n' "$FT8_OUT" | sed -n 's/^SITES //p')"
 FT8_FIXTURES="$(find "$CLAUDE_PLUGIN_ROOT/tests/structure/fixtures" -maxdepth 1 -name 'zensu-cli-*-floor-help.json' | sed 's#.*/##' | LC_ALL=C sort)"
 FT8_KINDS="$(cd "$CLAUDE_PLUGIN_ROOT" && node tests/structure/lib-skill-free-text.js sites . 2>&1 | awk -F'\t' '{ sub(/:[0-9]+$/, "", $1); print $1 "|" $2 "|" $3 "|" $4 "|" $5 }')"
@@ -906,10 +927,22 @@ cat > "$FT8_FIX/fixtures/floor.json" <<'EOF'
 EOF
 FT8_FX_OUT="$(cd "$FT8_FIX" && node "$CLAUDE_PLUGIN_ROOT/tests/structure/lib-skill-free-text.js" judge . fixtures/floor.json 9.9.9 2>&1)"
 FT8_FX_OLD="$(cd "$FT8_FIX" && node "$CLAUDE_PLUGIN_ROOT/tests/structure/lib-skill-free-text.js" judge . fixtures/floor.json 1.0.0 2>&1)"
+cat > "$FT8_FIX/fixtures/later.json" <<'EOF'
+{
+  "version": "zensu 10.0.0 (commit fixture, built now)",
+  "commands": {
+    "features split": "Flags:\n      --children string   children\n      --children-file path   read the --children value from path\n",
+    "features revision": "Flags:\n      --reason string   reason\n      --reason-file path   read the --reason value from path\n",
+    "mocks create": "Flags:\n      --description-file path   read the --description value from path\n"
+  }
+}
+EOF
+FT8_FX_LATER="$(cd "$FT8_FIX" && node "$CLAUDE_PLUGIN_ROOT/tests/structure/lib-skill-free-text.js" judge . fixtures/floor.json 9.9.9 fixtures/later.json 2>&1)"
 rm -rf "$FT8_FIX"
 ft8_has() { printf '%s\n' "$FT8_FX_OUT" | grep -qxF -- "$1"; }
 if [ -n "$FT8_FLOOR" ] && [ "$FT8_FIXTURES" = "zensu-cli-$FT8_FLOOR-floor-help.json" ] \
   && [ "${FT8_SITES:-0}" -gt 0 ] && ! printf '%s\n' "$FT8_OUT" | grep -q '^BAD ' \
+  && [ -z "$FT8_LATER_BITE" ] && ft8_later_ok "$FT8_SINCE_ALLOWED" "$FT8_SINCE" "$FT8_LATER" "$FT8_LATER_VERSION" \
   && ft8_kind 'skills/docs/SKILL.md|file|content|link docs|zensu' \
   && ft8_kind 'skills/change/references/commands.md|inline|reason|features deprecate|zensu' \
   && ft8_kind 'skills/implement/SKILL.md|file|content|wiki update|zensu' \
@@ -926,11 +959,15 @@ if [ -n "$FT8_FLOOR" ] && [ "$FT8_FIXTURES" = "zensu-cli-$FT8_FLOOR-floor-help.j
   && ft8_has 'BAD skills/ft8b/SKILL.md:6 --content follows a zensu call whose noun and verb the scanner cannot read' \
   && ft8_has 'BAD skills/ft8b/SKILL.md:8 --content follows a zensu call whose noun and verb the scanner cannot read' \
   && ft8_has 'SITES 13' && [ "$(printf '%s\n' "$FT8_FX_OUT" | grep -c '^BAD ')" = 11 ] \
-  && printf '%s\n' "$FT8_FX_OLD" | grep -qxF 'BAD the floor fixture records 9.9.9, the floor is 1.0.0'; then
-  check "FT8 every free-text flag site of the skills ($FT8_SITES) matches the help the floor release $FT8_FLOOR recorded: a file flag it declares, the inline form only where it has no file flag; the scanner reads a continued fenced line, a reference table row, a prose span and a foreign program in the real tree, the floor fixture is the only one and carries the floor's name, and a fixture bites every arm and the floor check" PASS
+  && printf '%s\n' "$FT8_FX_OLD" | grep -qxF 'BAD the floor fixture records 9.9.9, the floor is 1.0.0' \
+  && ! printf '%s\n' "$FT8_FX_OUT" | grep -q '^LATER ' \
+  && [ "$(printf '%s\n' "$FT8_FX_LATER" | sed -n 's/^LATER //p')" = "$(printf '%s\n' 'features split --children-file' 'mocks create --description-file')" ] \
+  && printf '%s\n' "$FT8_FX_LATER" | grep -qxF 'BAD skills/ft8/SKILL.md:21 zensu features revision reads --reason-file in the later release, so pass the file instead of "$(cat "$f")"' \
+  && [ "$(printf '%s\n' "$FT8_FX_LATER" | grep -c '^BAD ')" = 7 ]; then
+  check "FT8 every free-text flag site of the skills ($FT8_SITES) matches the help the floor release $FT8_FLOOR recorded: a file flag it declares, the inline form only where it has no file flag; the scanner reads a continued fenced line, a reference table row, a prose span and a foreign program in the real tree, the floor fixture is the only one and carries the floor's name, exactly the allowed file flags come from a later release (${FT8_LATER_VERSION:-none}) recorded beside it, which goes once none is left, and a fixture bites every arm, the floor check and the later release" PASS
 else
-  printf '%s\n' "$FT8_OUT" "$FT8_FX_OUT" "$FT8_FX_OLD" "floor fixtures: $(printf '%s' "$FT8_FIXTURES" | tr '\n' ' ')" | sed 's/^/      /'
-  check "FT8 a free-text flag site disagrees with the floor release's recorded help, the scanner lost a site kind, or the floor fixture is missing, stale or not the only one (floor ${FT8_FLOOR:-unread})" FAIL
+  printf '%s\n' "$FT8_OUT" "$FT8_FX_OUT" "$FT8_FX_OLD" "$FT8_FX_LATER" "floor fixtures: $(printf '%s' "$FT8_FIXTURES" | tr '\n' ' ')" "later fixture: $FT8_LATER" "later check:$FT8_LATER_BITE" | sed 's/^/      /'
+  check "FT8 a free-text flag site disagrees with the floor release's recorded help, the scanner lost a site kind, the flags a later release brought are not the allowed ones, or the floor or later fixture is missing, stale, not the only one or no longer needed (floor ${FT8_FLOOR:-unread}, later ${FT8_LATER_VERSION:-unread})" FAIL
 fi
 
 echo "----"

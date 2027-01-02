@@ -1,13 +1,12 @@
 ---
 paths:
-  - "skills/session-trail/scripts/trail.mjs"
   - "plugins/session-hub/skills/session-trail/scripts/trail.mjs"
   - "hooks/lib/git-environment-v1.js"
   - "plugins/session-hub/hooks/lib/git-environment-v1.js"
   - "tests/structure/test-session-trail-verdict.sh"
 ---
 
-# Session-Trail Read-Only Git (`git()` and `READ_ONLY_GIT` in `skills/session-trail/scripts/trail.mjs`)
+# Session-Trail Read-Only Git (`git()` and `READ_ONLY_GIT` in `plugins/session-hub/skills/session-trail/scripts/trail.mjs`)
 
 **Every git call in `trail.mjs` goes through `git()`, and `git()` prepends `READ_ONLY_GIT`.**
 `gitState` and `gitDiffText` run in the SOURCE session's worktree on every `takeover`, `show`
@@ -94,7 +93,7 @@ exported driver cannot stand in for the fixture's. Measured, removing either dif
 
 - Without its fsmonitor, a large source worktree is scanned in full and can hit the helper's
   8 s timeout. That collapses to an empty result like every other git failure, as
-  `skills/session-trail/references/archive.md` states.
+  `plugins/session-hub/skills/session-trail/references/archive.md` states.
 - `gitDiffText` passes `--no-ext-diff --no-textconv` to its three diffs. Measured with both
   flags, git runs no textconv driver, no `diff.external` driver, no `diff.<driver>.command` and
   no exported `GIT_EXTERNAL_DIFF`, and either flag alone leaves the other kind running. The

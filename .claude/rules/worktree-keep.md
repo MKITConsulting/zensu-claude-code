@@ -307,11 +307,11 @@ folded, never the raw message, whose path a co-tenant can name. The drift senten
 `driftSentence`, `describeBranch` and `remedyLines`, so the DISCLOSURE and this row cannot
 disagree about the recipe — scope that to those two, because a THIRD renderer of the same advice
 exists and deliberately differs: `TAKE_YOUR_OWN` / `continuationSlug` in
-`skills/session-trail/scripts/trail.mjs` (§"Takeover Destination") strips a `claude/` prefix and
+`plugins/session-hub/skills/session-trail/scripts/trail.mjs` (§"Takeover Destination") strips a `claude/` prefix and
 always passes `-b …-cont`, where `branchSlug` here strips nothing and offers `-b` only as the
 checked-out-elsewhere fallback, so the two name DIFFERENT directories for one continuation. Each
 is graded by its own suite alone; a reader who follows the doctor row and then runs
-`/zensu:session-trail` gets two answers. Extracting one owner is the durable fix and is NOT taken
+`/session-hub:session-trail` gets two answers. Extracting one owner is the durable fix and is NOT taken
 here. The idle window comes from the module's `idleMsFromHours` over
 `ZDOC_WORKTREE_KEEP_IDLE_HOURS`, so the renderer holds no copy of the getter's bounds, and the
 marker-state, verdict, ignore, remedy and branch-state WORDS and the marker's own name come from
@@ -330,7 +330,7 @@ lists and a green row claiming zero live anchors over a directory it never read 
 the sibling doctor rows exist to prevent.
 
 **A fourth caller ends anchors, and it is not a hook: `release` in
-`skills/session-trail/scripts/trail.mjs`.** It calls `retireAnchors` on behalf of a session whose
+`plugins/session-hub/skills/session-trail/scripts/trail.mjs`, through the companion's copy of this module.** It calls `retireAnchors` on behalf of a session whose
 work moved away and which never aged its own anchor. Measured on 2026-09-29, that is the case
 behind two archived worktrees Claude Desktop left on disk with `[WorktreePool] <name> has
 .worktree-keep; leaving on disk`; the anchors still read `endedAt: null` days later.
@@ -417,7 +417,7 @@ pass none and are bounded by entries alone. `WK_SCAN_DEADLINE_MS` overrides it o
 JSON test mode, the `WK_NOW` rule, and a blank value falls back.
 
 **The taker's own worktree, and why it needs no special case.** The move route of
-`/zensu:session-trail` (§"Takeover Destination") runs `git worktree move` with `<path>` inside
+`/session-hub:session-trail` (§"Takeover Destination") runs `git worktree move` with `<path>` inside
 the taker's anchor, which nests the old worktree in the taker's. Without the hold, the taker's
 SessionEnd would drop its marker and the next archive of the TAKING session would delete the moved
 tree with it. The moved tree is a nested worktree of the same repository, so the hold covers it;
@@ -513,7 +513,7 @@ it.
 `MARKER_STATES` / `VERDICTS` / `IGNORE_STATES` / `ANCHOR_REMEDIES` / `BRANCH_STATES` / `ACTIONS` /
 `EXCLUDE_COMMENT` and the three verbs in the module; `MAX_NESTED_SCAN_ENTRIES` / `NESTED_KINDS`
 with `nestedRepositories` and `retireAnchors`, whose consumer outside the module is
-`worktreeKeepModules` / `cmdRelease` in `skills/session-trail/scripts/trail.mjs`;
+`worktreeKeepModules` / `cmdRelease` in `plugins/session-hub/skills/session-trail/scripts/trail.mjs`;
 `NESTED_HOLDS` / `NESTED_SCAN_DEADLINE_MS` with `nestedHold`, the verdict `reconcileKeep` holds
 on and the doctor's `nestedHoldVerdict` / `nestedHoldRow` render, and the `WK_SCAN_DEADLINE_MS`
 test-mode override in `inputFromEnv`; `anchorTargetCheck` and `anchorRemedy` (the

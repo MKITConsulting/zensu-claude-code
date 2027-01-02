@@ -25,7 +25,7 @@ set -u
 # Every negative check — the ones that PASS by finding nothing — is paired with a
 # control fixture it MUST match, so a pattern that stops matching fails the suite
 # instead of degrading into an unconditional PASS. T7/T8/T11/T15/T23 keep their
-# controls in the T0 fixture block; the later arms (T26's escape literal, T26c,
+# controls in the T0 fixture block; the later arms (T26b's escape literal, T26c,
 # T28's ordinal, T29's raw-carrier scan) carry theirs as paired `*b` checks
 # alongside, which report their own failure line rather than folding into T0's.
 # T29b additionally asserts the pattern in BOTH directions, because that scan had
@@ -35,11 +35,6 @@ set -u
 
 PLUGIN_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 SKILL_DIR="$PLUGIN_DIR/plugins/session-hub/skills/session-trail"
-PLM_SKILL_DIR="$PLUGIN_DIR/skills/session-trail"
-PLM_TRAIL_MJS="$PLM_SKILL_DIR/scripts/trail.mjs"
-PLM_REF_COMMANDS="$PLM_SKILL_DIR/references/commands.md"
-PLM_REF_LIMITS="$PLM_SKILL_DIR/references/limits.md"
-PLM_REF_TAKEOVER="$PLM_SKILL_DIR/references/takeover.md"
 # Named the same way the lineage suite names its own file, and for the same
 # reason: T10c scans it for unsandboxed invocations of the script under test.
 SELF_SUITE_FILE="$PLUGIN_DIR/tests/structure/test-session-trail-skill.sh"
@@ -185,9 +180,6 @@ section_of() {
 
 all_md() {
   cat "$SKILL_MD" "$REF_DIR"/*.md
-}
-plm_all_md() {
-  cat "$PLM_SKILL_DIR/SKILL.md" "$PLM_SKILL_DIR/references"/*.md
 }
 
 
@@ -933,7 +925,6 @@ H5_RECORD_AT="$(printf '%s\n' "$H5_FLOW" | grep -nF '`takeover <selector> --all 
 # not an emission, and a `// print('…')` would otherwise satisfy the pin with the
 # live call deleted.
 TRAIL_CODE="$(grep -vE '^[[:space:]]*(//|\*|/\*)' "$TRAIL_MJS")"
-PLM_TRAIL_CODE="$(grep -vE '^[[:space:]]*(//|\*|/\*)' "$PLM_TRAIL_MJS")"
 printf '%s\n' "$TRAIL_CODE" | grep -qiF "$OLD_GO_NO_GO" && DOCTRINE_MISS="$DOCTRINE_MISS [script:retired-go-no-go-is-back]"
 [ "$(printf '%s\n' "$TRAIL_CODE" | grep -cE "code: 'source-(busy|unmeasured)', text: .*is the go\.")" = "2" ] || DOCTRINE_MISS="$DOCTRINE_MISS [script:release-blockers-ask]"
 # Two anchors, because the doctrine now has two shapes in the script. The
@@ -1364,203 +1355,26 @@ else
   check "T25 --force authorization channel:$FORCE_MISS" FAIL
 fi
 
-# ── T26-T29 — the write-anchor routing rule and its carriers ────────────────
-# The skill tells a takeover to work in the target worktree, and the Bash
-# source-write gate, while it is opted in, refuses to commit there: the session's
-# project root is minted at SessionStart and only /zensu:adopt-session --reanchor moves it. Editing and testing still succeed,
-# because no Edit-matcher hook compares a path against that root — so the failure
-# surfaces only at `git commit`, after the work is done. These pins hold the
-# disclosure and the route in the file, since prose is the entire fix.
-
+# ── T26-T29 — the escape literal, the Limits asymmetry and the brief carriers ──
 # One spelling per needle, consumed by BOTH the negative arm and its control —
 # the idiom HOME_SKILL_PATH/BARE_COMMAND_REF already establish in this file. Two
 # independent literals let a narrowed arm keep a control that fences the old one.
 ESCAPE_LITERAL='ZENSU_BASH_WRITE_GATE'
 ORDINAL_NEEDLE='Flow 3 step'
 
-FLOW3="$(cat "$PLM_REF_TAKEOVER")"
-ANCHOR_MISS=""
-[ -n "$FLOW3" ] || ANCHOR_MISS="$ANCHOR_MISS [flow-3-heading-not-found]"
-printf '%s\n' "$FLOW3" | grep -qF 'anchored to that worktree' || ANCHOR_MISS="$ANCHOR_MISS [route-rule-missing]"
-printf '%s\n' "$FLOW3" | grep -qF 'immutable project root' || ANCHOR_MISS="$ANCHOR_MISS [anchor-not-named]"
-printf '%s\n' "$FLOW3" | grep -qF 'commit incapable' || ANCHOR_MISS="$ANCHOR_MISS [capability-split-not-stated]"
-# The boundary test. Stating it as equality is the defect this arm exists to
-# catch: the gate uses containment, so a nested `.claude/worktrees/*` worktree is
-# writable, and prose that says otherwise sends the reader to open a session they
-# do not need.
-printf '%s\n' "$FLOW3" | grep -qF 'containment, not equality' || ANCHOR_MISS="$ANCHOR_MISS [boundary-test-not-stated]"
-printf '%s\n' "$FLOW3" | grep -qF '.claude/worktrees/' || ANCHOR_MISS="$ANCHOR_MISS [nested-layout-not-named]"
-printf '%s\n' "$FLOW3" | grep -qF 'rule (C)' || ANCHOR_MISS="$ANCHOR_MISS [rule-c-not-named]"
-printf '%s\n' "$FLOW3" | grep -qF 'rule (B)' || ANCHOR_MISS="$ANCHOR_MISS [rule-b-not-named]"
-# The escape hatch is refused by the host, and the deny no longer names it, so a
-# reader told only "there is a prefix" is sent down a route that does not exist.
-printf '%s\n' "$FLOW3" | grep -qF 'Auto-Mode classifier' || ANCHOR_MISS="$ANCHOR_MISS [classifier-caveat-missing]"
-printf '%s\n' "$FLOW3" | grep -qF 'hooks.bashWriteGate' || ANCHOR_MISS="$ANCHOR_MISS [opt-in-key-not-named]"
-printf '%s\n' "$FLOW3" | grep -qF 'With the gate off — the default — the commit lands too' || ANCHOR_MISS="$ANCHOR_MISS [default-off-not-stated]"
-# Derived from THIS step's own sentence, not from the bare command names: both
-# `claude --resume` and `handoff brief` already occur in step 2, so needling them
-# alone cannot detect deletion of the routing sentence this change added.
-printf '%s\n' "$FLOW3" | grep -qF 'Routes that do work' || ANCHOR_MISS="$ANCHOR_MISS [routing-sentence-missing]"
-# The SPELLING the script actually prints.
-printf '%s\n' "$FLOW3" | grep -qF 'cd -- <cwd> && claude --resume <id>' || ANCHOR_MISS="$ANCHOR_MISS [terminal-route-missing]"
-# The CORRECTED claim, and it is the opposite of what an earlier revision of this
-# pin held in place. A `--resume` re-anchors nothing: `FRESH_SESSION_SOURCES` is
-# {startup, clear, fork}, so a resume reuses the target session's own immutable
-# record and the cd operand cannot change the anchor. Needling `WORKTREE` alone
-# was satisfied by the old, wrong sentence that told the reader to cd there for a
-# resume, so CI held incorrect routing advice in place. Pin the mechanism by name
-# and pin the fresh-source case that the cd advice actually belongs to.
-printf '%s\n' "$FLOW3" | grep -qF 're-anchors nothing' || ANCHOR_MISS="$ANCHOR_MISS [resume-reanchor-claim-missing]"
-printf '%s\n' "$FLOW3" | grep -qF 'FRESH_SESSION_SOURCES' || ANCHOR_MISS="$ANCHOR_MISS [fresh-source-mechanism-not-named]"
-# Naming the identifier is not the same as quoting its VALUE, and flow 3 quotes the value.
-# That is a hand-copy of a constant owned by Session Control, a wholly separate subsystem
-# that `trail.mjs` never imports — so if its Set ever loses or gains a member, SKILL.md's
-# claim that `--fork-session` is the route whose anchor is the directory it starts in goes
-# silently false while a presence-only grep stays green. Compare the actual members.
-FRESH_SRC_FILE="$PLUGIN_DIR/hooks/lib/claude-session-control-v1.js"
-FRESH_SRC_MEMBERS="$(grep -oE "FRESH_SESSION_SOURCES = new Set\(\[[^]]*\]" "$FRESH_SRC_FILE" 2>/dev/null | grep -oE "'[a-z]+'" | tr -d "'" | sort | tr '\n' ',')"
-if [ -z "$FRESH_SRC_MEMBERS" ]; then
-  ANCHOR_MISS="$ANCHOR_MISS [fresh-source-set-unreadable-at-$(basename "$FRESH_SRC_FILE")]"
-else
-  # Scoped to the BRACED value, exactly like the reverse arm below. A bare substring over
-  # the whole flow-3 slice is not a membership check: `resume` occurs three times in that
-  # prose as `claude --resume`, so adding it to the Set would leave the quoted
-  # `{startup, clear, fork}` stale while this arm passed — the silent-false the comment
-  # above says it prevents. Any member whose name is an ordinary word in the prose has the
-  # same problem, which is why both directions read the braces.
-  for m in $(printf '%s' "$FRESH_SRC_MEMBERS" | tr ',' ' '); do
-    printf '%s\n' "$FLOW3" | grep -qE "\{[^}]*\b$m\b[^}]*\}" || ANCHOR_MISS="$ANCHOR_MISS [fresh-source-member-$m-not-quoted]"
-  done
-  # And the other direction: a member REMOVED from the Set must not survive in the prose.
-  for m in startup clear fork resume compact; do
-    case ",$FRESH_SRC_MEMBERS" in
-      *",$m,"*) ;;
-      *) printf '%s\n' "$FLOW3" | grep -qE "\{[^}]*\b$m\b[^}]*\}" && ANCHOR_MISS="$ANCHOR_MISS [fresh-source-$m-quoted-but-not-in-set]" ;;
-    esac
-  done
-fi
-printf '%s\n' "$FLOW3" | grep -qF -- '--fork-session' || ANCHOR_MISS="$ANCHOR_MISS [fork-case-not-named]"
-printf '%s\n' "$FLOW3" | grep -qF 'WORKTREE' || ANCHOR_MISS="$ANCHOR_MISS [cwd-vs-worktree-distinction-missing]"
-printf '%s\n' "$FLOW3" | grep -qF 'handoff brief (flow 4)' || ANCHOR_MISS="$ANCHOR_MISS [desktop-route-missing]"
-# The escape literal belongs in docs/gates.md only — a shipped prefix teaches the
-# hatch. Control: T26b below must match this same pattern.
-printf '%s\n' "$FLOW3" | grep -qF "$ESCAPE_LITERAL" && ANCHOR_MISS="$ANCHOR_MISS [escape-literal-shipped-in-skill]"
-if [ -z "$ANCHOR_MISS" ]; then
-  check "T26 flow 3 carries the routing rule, the containment test, both gate rules, the classifier caveat and both routes, without shipping the escape literal" PASS
-else
-  check "T26 flow 3 write-anchor rule:$ANCHOR_MISS" FAIL
-fi
-
-# The negative arm above passes by finding nothing, so it gets a control fixture
+# T26c below passes by finding nothing, so its pattern gets a control fixture
 # it MUST match, the way every other negative check in this file does.
 ESCAPE_LITERAL_CONTROL='   **Do not plan around it.** An inline `ZENSU_BASH_WRITE_GATE=off` prefix is refused.'
 if printf '%s\n' "$ESCAPE_LITERAL_CONTROL" | grep -qF "$ESCAPE_LITERAL"; then
   check "T26b the escape-literal pattern bites its control fixture" PASS
 else
-  check "T26b the escape-literal pattern no longer matches its control fixture — T26's negative arm is inert" FAIL
+  check "T26b the escape-literal pattern no longer matches its control fixture — T26c's negative arm is inert" FAIL
 fi
 # The whole file, not just flow 3: the Limits bullet carried the literal too.
 if all_md | grep -qF "$ESCAPE_LITERAL"; then
   check "T26c no escape literal survives anywhere in the skill's markdown" FAIL
 else
   check "T26c no escape literal survives anywhere in the skill's markdown" PASS
-fi
-
-# T27 — the script's own line is a CONVENIENCE with a stated caveat, not the
-# authority. Neither env channel normally reaches a subprocess a session spawns,
-# so the line normally reports `unknown — assume denied`; it is never derived from
-# the script's own cwd.
-WRITES_MISS=""
-# The label and the three verdict words are DERIVED from the renderer, not
-# hardcoded here: with both sides pinned as independent literals a rename in the
-# script plus a matching fixup in the W checks re-greens everything while this
-# paragraph goes stale — the drift T24 established this idiom to catch.
-#
-# What the paragraph must SAY has changed once already: an earlier build derived
-# the caller root from the git toplevel of its own cwd, and the doc described that.
-# The shipped reader is env-only — no channel means `unknown — assume denied`,
-# never a cwd guess — which is what W3/W3b pin and what the caveat arm below
-# requires the prose to state.
-# Derived from the RENDERER'S BODY, not from one branch's return spelling. The
-# earlier form matched the literal `  if (w.covered === true) return ['...`, so it
-# pinned the SHAPE of that branch rather than the label: giving `allowed` its
-# necessary-not-sufficient caveat turned the one-liner into a block and the
-# derivation went empty, failing this check on a change that strengthened the
-# render. Anchoring on the body means any branch whose first rendered token is the
-# label supplies it.
-WRITES_LABEL="$(sed -n '/^function writesLines(/,/^}/p' "$PLM_TRAIL_MJS" | sed -n "s/.*['\`]\([A-Z][A-Z]*\)   [a-z].*/\1/p" | head -1)"
-# Both quote styles: the `allowed` head is a plain string, the other two are
-# template literals. Matching only one style silently derives a single verb and
-# the loop below then pins a third of the vocabulary.
-WRITES_VERBS="$(sed -n "s/.*[\`']${WRITES_LABEL:-WRITES}   \([a-z]*\).*/\1/p" "$PLM_TRAIL_MJS" | sort -u | tr '\n' ' ')"
-WRITES_VERB_COUNT="$(printf '%s\n' $WRITES_VERBS | grep -c .)"
-# One implementation of the verb arm, so T27 and its T27b control cannot diverge.
-#
-# ANCHORED to the line carrying the label, not matched anywhere in flow 3. The
-# unanchored form searched ~35 lines of prose that already use the same English
-# words for a different purpose — flow 3 describes containment with "a worktree
-# *inside* the anchor is writable" and "is the blocked case" — so renaming the
-# renderer's `allowed` to `writable`, or `denied here` to `blocked here`, left two
-# of three arms green against a paragraph documenting neither. T27b is the control
-# that holds this anchoring in place.
-writes_verb_documented() { # <verb>
-  printf '%s\n' "$FLOW3" | grep -F "$WRITES_LABEL" | grep -qF "$1"
-}
-if [ -z "$WRITES_LABEL" ]; then
-  WRITES_MISS="$WRITES_MISS [label-not-derivable-from-renderer]"
-elif [ "$WRITES_VERB_COUNT" -lt 3 ]; then
-  # The renderer has three verdict states; deriving fewer means the extraction
-  # broke, not that the vocabulary shrank. Fail rather than pin a subset.
-  WRITES_MISS="$WRITES_MISS [only-$WRITES_VERB_COUNT-verdict-words-derivable: $WRITES_VERBS]"
-else
-  printf '%s\n' "$FLOW3" | grep -qF "$WRITES_LABEL" || WRITES_MISS="$WRITES_MISS [label-$WRITES_LABEL-undocumented]"
-  for verb in $WRITES_VERBS; do
-    writes_verb_documented "$verb" || WRITES_MISS="$WRITES_MISS [verdict-word-$verb-undocumented]"
-  done
-fi
-printf '%s\n' "$FLOW3" | grep -qF 'ZENSU_PROJECT_ROOT' || WRITES_MISS="$WRITES_MISS [measurement-caveat-missing]"
-# The caveat must name what the line is NOT derived from, or a reader takes an
-# `unknown` for a tool failure rather than the ordinary state.
-printf '%s\n' "$FLOW3" | grep -qF 'not derived from the script' || WRITES_MISS="$WRITES_MISS [cwd-independence-not-stated]"
-printf '%s\n' "$FLOW3" | grep -qF 'writes.covered' || WRITES_MISS="$WRITES_MISS [json-carrier-fields-undocumented]"
-if [ -z "$WRITES_MISS" ]; then
-  check "T27 flow 3 documents the derived WRITES vocabulary (${WRITES_VERBS}), its measurement caveat and the JSON carrier" PASS
-else
-  check "T27 WRITES line documentation:$WRITES_MISS" FAIL
-fi
-
-# T27b — control for T27's verb arms, and the reason they needed one. The arms
-# derive their words from the renderer (right) and then matched them anywhere in
-# flow 3 (wrong): ~35 lines of prose that already use the same English vocabulary
-# for a DIFFERENT purpose. Flow 3 says "a worktree *inside* the anchor is writable"
-# and "is the blocked case" while describing containment, so renaming the
-# renderer's `allowed` to `writable` or `denied here` to `blocked here` left two of
-# three arms green against a paragraph that documents neither.
-#
-# The probe must be a word flow 3 REALLY uses, or the control is inert — but it
-# must not be a word the PIN then requires flow 3 to keep. Requiring the literals
-# `writable` and `blocked` made incidental prose contractual: the natural remedy
-# for the hazard this control documents is to reword flow 3 so it stops using them,
-# and that remedy failed the test. So the probe set is DISCOVERED from flow 3 at
-# run time out of a candidate list, and only the words actually present are used.
-# An empty intersection is still a failure — a control with nothing to control
-# proves nothing — but WHICH word carries it is flow 3's business, not the pin's.
-T27B_BAD=""
-T27B_PROBES=""
-for candidate in writable blocked writeable refused permitted allowed-here denied-there; do
-  printf '%s\n' "$FLOW3" | grep -qF "$candidate" && T27B_PROBES="$T27B_PROBES $candidate"
-done
-if [ -z "$T27B_PROBES" ]; then
-  T27B_BAD="$T27B_BAD [no-candidate-word-present-in-flow3-control-inert]"
-fi
-for probe in $T27B_PROBES; do
-  writes_verb_documented "$probe" \
-    && T27B_BAD="$T27B_BAD [$probe-accepted-as-a-documented-verdict-word]"
-done
-if [ -z "$T27B_BAD" ]; then
-  check "T27b a word flow 3 uses for another purpose does not satisfy T27's verdict-word arm" PASS
-else
-  check "T27b verdict-word arm anchoring:$T27B_BAD" FAIL
 fi
 
 # T28 — the Limits bullet. The asymmetry is the part that gets rediscovered: a
@@ -1578,7 +1392,7 @@ printf '%s\n' "$LIMITS_SECTION" | grep -qF 'pre-write-secret-scan.sh' || LIMITS_
 # omission this repo's CLAUDE.md records as having been missed twice already.
 printf '%s\n' "$LIMITS_SECTION" | grep -qF 'main thread' || LIMITS_MISS="$LIMITS_MISS [principal-not-qualified]"
 printf '%s\n' "$LIMITS_SECTION" | grep -qF 'capability gate' || LIMITS_MISS="$LIMITS_MISS [capability-gate-not-named]"
-# Containment, not equality — same defect as T26's arm, in the carrier a reader
+# Containment, not equality — the defect flow 3 once carried, in the carrier a reader
 # reaches from the other direction.
 printf '%s\n' "$LIMITS_SECTION" | grep -qF 'not contained by' || LIMITS_MISS="$LIMITS_MISS [boundary-test-not-stated]"
 # An ordinal pointer is unstable: inserting this very step renumbered the one
@@ -1598,70 +1412,13 @@ else
   check "T28b the unstable-ordinal pattern no longer matches its control fixture — T28's negative arm is inert" FAIL
 fi
 
-# T29 — the caution in the two BRIEFS, and in docs/gates.md.
-#
-# The brief's sentence is static where `show`'s line is measured, and that is
-# deliberate: a brief is written by one session for a DIFFERENT one to open, so a
-# verdict measured against the writer's anchor would be reported to a reader it
-# was never about. Pinned as ONE definition with TWO call sites, so a renderer
-# that stops emitting it fails here rather than going quiet.
+# T29 — the bounded carriers of the two BRIEFS, and the routing paragraph in docs/gates.md.
 #
 # The gates.md half is pinned from this suite because nothing else pins it: the
 # claim is session-trail's routing rule, it just happens to live in the gate doc
 # where a reader hits the deny.
 GATES_MD="$PLUGIN_DIR/docs/gates.md"
 CAUTION_MISS=""
-# Counted against COMMENT-STRIPPED source, the way T23 does it: an emission-shaped
-# line inside a comment is not an emission, and commenting both call sites out
-# would otherwise leave this pin green with the caution gone from both briefs.
-CAUTION_TOTAL="$(printf '%s\n' "$PLM_TRAIL_CODE" | grep -c 'writeAnchorCaution(')"
-CAUTION_DEF="$(printf '%s\n' "$PLM_TRAIL_CODE" | grep -c '^function writeAnchorCaution(')"
-CAUTION_USES="$(printf '%s\n' "$PLM_TRAIL_CODE" | grep -c 'L.push(writeAnchorCaution(')"
-[ "$CAUTION_DEF" = "1" ] || CAUTION_MISS="$CAUTION_MISS [caution-definitions=$CAUTION_DEF]"
-[ "$CAUTION_USES" = "2" ] || CAUTION_MISS="$CAUTION_MISS [brief-renderers-emitting-it=$CAUTION_USES, expected takeover and handoff]"
-# Reconciled against the total, the way T25 reconciles its verdict call sites: a
-# third occurrence in some other spelling is invisible to a def+use count alone.
-[ "$((CAUTION_TOTAL - CAUTION_DEF))" = "$CAUTION_USES" ] \
-  || CAUTION_MISS="$CAUTION_MISS [unaccounted-occurrences total=$CAUTION_TOTAL def=$CAUTION_DEF uses=$CAUTION_USES]"
-printf '%s\n' "$PLM_TRAIL_CODE" | grep -qF 'can edit files there but cannot commit' || CAUTION_MISS="$CAUTION_MISS [caution-text-missing]"
-# The persisted sentence must state CONTAINMENT: it outlives any later correction,
-# because a brief already written to ~/.claude/handoffs/ is never re-measured.
-printf '%s\n' "$PLM_TRAIL_CODE" | grep -qF 'does not CONTAIN' || CAUTION_MISS="$CAUTION_MISS [caution-states-equality-not-containment]"
-# And it must BOUND its transcript-derived path — the brief is persisted and read
-# by an instance that need not have this skill loaded.
-printf '%s\n' "$PLM_TRAIL_CODE" | grep -A3 '^function writeAnchorCaution(' | grep -qF 'briefPath(wt)' || CAUTION_MISS="$CAUTION_MISS [caution-path-unbounded]"
-# Both raw-carrier scans are keyed on an EMITTER (`L.push(` / `print(`), so a
-# line-BUILDER that returns strings for someone else to emit is invisible to them.
-# `writesLines` is exactly that shape, and its emitting line carries no `${...}`
-# for the extraction to reach. Same bespoke treatment `writeAnchorCaution` gets.
-WRITES_LINES_BODY="$(printf '%s\n' "$PLM_TRAIL_CODE" | sed -n '/^function writesLines(/,/^}/p')"
-[ -n "$WRITES_LINES_BODY" ] || CAUTION_MISS="$CAUTION_MISS [writesLines-body-not-extracted]"
-for root in targetRoot callerRoot; do
-  printf '%s\n' "$WRITES_LINES_BODY" | grep -qF "flatPath(w.${root})" \
-    || CAUTION_MISS="$CAUTION_MISS [writesLines-${root}-unbounded]"
-done
-# ABSENCE, not presence. The loop above asserts two KNOWN names are bounded; a
-# third interpolation added later is bounded by nothing and seen by nothing —
-# neither raw-carrier scan reaches this function, and `grep -A24` silently stopped
-# at a fixed offset the function has already outgrown. Scan the whole extracted
-# body for any `${...}` carrying a value and require each to route through a
-# bound. `target`, `why` and `head` are locals this function computed from values
-# already bounded above, so they are named as the accepted exceptions rather than
-# left to a wildcard.
-# The wrapper alternation is spelled HERE and not taken from `$PRINT_WRAPPED`:
-# that variable is defined ~120 lines below this block, so an unquoted reference
-# expanded to the empty string and `grep -Ev ""` matched every line — the scan
-# filtered out everything it was meant to inspect and reported zero unbounded
-# carriers against a body that had one. It is asserted non-empty for the same
-# reason, and the assertion is what makes a future rename fail loudly.
-WRITES_LINES_WRAPPED='flatPath\(|briefPath\(|briefShellArg\(|statusOf\(|ago\(|instanceId\(|sessionTag\(|livePid\('
-[ -n "$WRITES_LINES_WRAPPED" ] || CAUTION_MISS="$CAUTION_MISS [writesLines-wrapper-pattern-empty]"
-WRITES_LINES_RAW="$(printf '%s\n' "$WRITES_LINES_BODY" | grep -oE '\$\{[^{}]*\}' \
-  | grep -Ev "$WRITES_LINES_WRAPPED" \
-  | grep -Ev '^\$\{(target|why|head|queueNote|rejectedChannel)\}$' || true)"
-WRITES_LINES_RAW_N="$(printf '%s\n' "$WRITES_LINES_RAW" | grep -c . || true)"
-[ "${WRITES_LINES_RAW_N:-0}" = "0" ] \
-  || CAUTION_MISS="$CAUTION_MISS [writesLines-unbounded-carriers=$WRITES_LINES_RAW_N: $(printf '%s\n' "$WRITES_LINES_RAW" | head -2 | tr '\n' ' ')]"
 # And the shared bound is real: `briefPath` must clip, neutralize backticks, and
 # strip the control class, or routing through it buys nothing. Pinned at the
 # definition because every brief path carrier now depends on it.
@@ -1857,9 +1614,9 @@ done
   || CAUTION_MISS="$CAUTION_MISS [roster-flags-a-bounded-carrier]"
 
 if [ -z "$CAUTION_MISS" ]; then
-  check "T29 both briefs carry the bounded containment caution from one accounted-for definition, and docs/gates.md routes the legitimate rule-(C) hit here" PASS
+  check "T29 every brief carrier routes through a bound, briefPath clips, neutralizes backticks and strips the control class, and docs/gates.md routes the legitimate rule-(C) hit here" PASS
 else
-  check "T29 write-anchor caution carriers:$CAUTION_MISS" FAIL
+  check "T29 brief carrier bounds:$CAUTION_MISS" FAIL
 fi
 
 # Control for T29's raw-carrier arm, which passes by finding nothing. Both halves
@@ -1958,47 +1715,6 @@ if [ -z "$BDC_MISS" ]; then
   check "T29c both briefs open with the data caution: one definition, two pushes, each the first push of its brief and ahead of the title" PASS
 else
   check "T29c brief data caution:$BDC_MISS" FAIL
-fi
-
-# T31 — the `--json` cause contract. `writeAnchor` gained a CLOSED `reasonCode` set
-# because the only branchable field before it, `source`, separates just two of the
-# seven ways `covered` can be null — so SKILL.md was sending a machine consumer to
-# free-text prose it would have had to substring-match. The prose is still there and
-# still the thing a person reads; what must stay true is that the CODE set is the one
-# a consumer branches on, and that every value the script can emit is documented.
-#
-# The roster is derived from the SCRIPT, not restated here: a new cause added to
-# `writeAnchor` without a matching line in SKILL.md fails this check without anyone
-# having to remember to edit it. That is the failure this file keeps paying for.
-T31_BAD=""
-# Every quoted literal on a line that mentions `reasonCode`, whatever shape the
-# expression takes — a bare value, a ternary, or a nested one. Keying on a single
-# spelling found three of the seven and made the loop below nearly vacuous.
-T31_CODES="$(grep -F 'reasonCode' "$PLM_TRAIL_MJS" | grep -oE "'[a-z][a-z-]+'" | tr -d "'" | sort -u)"
-T31_N="$(printf '%s\n' "$T31_CODES" | grep -c . || true)"
-if [ "${T31_N:-0}" -lt 5 ]; then
-  T31_BAD="$T31_BAD reasonCode-set-not-extractable(found=${T31_N:-0})"
-else
-  for c in $T31_CODES; do
-    plm_all_md | grep -qF "\`$c\`" || T31_BAD="$T31_BAD undocumented-reasonCode($c)"
-  done
-fi
-# The branchable field must be NAMED as such, and the prose field marked as not one.
-plm_all_md | grep -qF 'Branch on `writes.reasonCode`' || T31_BAD="$T31_BAD skill-does-not-name-the-branchable-field"
-plm_all_md | grep -qF 'do not match on it' || T31_BAD="$T31_BAD skill-does-not-warn-against-matching-the-prose"
-# The fail-safe reading, which is the one a consumer gets wrong by writing the
-# natural `=== false`.
-plm_all_md | grep -qF 'Treat `null` as denied' || T31_BAD="$T31_BAD skill-does-not-state-the-fail-safe-reading"
-# `sourceTrusted` exists so the soundness downgrade stops being keyed on a display
-# label at two independent sites; a consumer needs to know which way it reads.
-plm_all_md | grep -qF 'writes.sourceTrusted' || T31_BAD="$T31_BAD skill-does-not-document-sourceTrusted"
-# Control: the extraction must find the codes it is meant to check, or the loop
-# above passes by iterating over nothing.
-case "$T31_CODES" in *weak-channel*) ;; *) T31_BAD="$T31_BAD extraction-missed-a-known-code" ;; esac
-if [ -z "$T31_BAD" ]; then
-  check "T31 every reasonCode the script emits is documented, and SKILL.md names the branchable field and the fail-safe reading" PASS
-else
-  check "T31 json cause contract:$T31_BAD" FAIL
 fi
 
 # T32 — the persisted field list, which is a PRIVACY claim, not a description.
@@ -2473,10 +2189,10 @@ t36_cite() { # <cited-file> <needle> <citing-file> <citation-regex>
 }
 T36_SPEC="$PLUGIN_DIR/docs/multi-repo-chains-spec.md"
 T36_HTML="$PLUGIN_DIR/docs/multi-repo-chains-overview.html"
-t36_cite "$PLM_TRAIL_MJS" 'function gitState' "$T36_SPEC" 'skills/session-trail/scripts/trail\.mjs:[0-9]+'
-t36_cite "$PLM_TRAIL_MJS" 'claude --resume' "$T36_SPEC" '`trail\.mjs:[0-9]+`'
-t36_cite "$PLM_REF_COMMANDS" 'ONLY write channel' "$T36_SPEC" 'skills/session-trail/references/commands\.md:[0-9]+'
-t36_cite "$PLM_REF_LIMITS" 'scopes by transcript-directory' "$T36_SPEC" 'skills/session-trail/references/limits\.md:[0-9]+'
+t36_cite "$TRAIL_MJS" 'function gitState' "$T36_SPEC" 'plugins/session-hub/skills/session-trail/scripts/trail\.mjs:[0-9]+'
+t36_cite "$TRAIL_MJS" 'claude --resume' "$T36_SPEC" '`trail\.mjs:[0-9]+`'
+t36_cite "$REF_COMMANDS" 'ONLY write channel' "$T36_SPEC" 'plugins/session-hub/skills/session-trail/references/commands\.md:[0-9]+'
+t36_cite "$REF_LIMITS" 'scopes by transcript-directory' "$T36_SPEC" 'plugins/session-hub/skills/session-trail/references/limits\.md:[0-9]+'
 # For THESE three the HTML spells each citation as its own `<p class="src">` line, so the
 # two trail.mjs rows need distinguishing regexes. That is not a property of the document — elsewhere it puts two citations on one
 # `<p class="src">` line separated by a middot, which is what the match-count guard above
@@ -2494,7 +2210,7 @@ t36_cite "$PLM_REF_LIMITS" 'scopes by transcript-directory' "$T36_SPEC" 'skills/
 # An earlier wording of this paragraph claimed both moved with
 # the target, which contradicted the row comment directly beneath it from the round that
 # widened that second class.
-t36_cite "$PLM_TRAIL_MJS" 'function gitState' "$T36_HTML" 'trail\.mjs:[23][0-9][0-9][0-9]'
+t36_cite "$TRAIL_MJS" 'function gitState' "$T36_HTML" 'trail\.mjs:[23][0-9][0-9][0-9]'
 # The HTML cites `trail.mjs` TWICE, so this row cannot use the generic `trail\.mjs:[0-9]+` its
 # spec-side siblings use — it would match the other citation. The class is the whole 4000-and-up
 # range rather than a fixed band: it still separates this citation from the `gitState` one below
@@ -2503,8 +2219,8 @@ t36_cite "$PLM_TRAIL_MJS" 'function gitState' "$T36_HTML" 'trail\.mjs:[23][0-9][
 # first time the citation crossed 4000 — a band is a hand-maintained numeral wearing a class's
 # clothes. A LOWER BOUND with an open top is what survives growth; it costs the ability to tell
 # this citation from a future third one above 4000, which is a trade to re-take if one lands.
-t36_cite "$PLM_TRAIL_MJS" 'claude --resume' "$T36_HTML" 'trail\.mjs:[4-9][0-9][0-9][0-9]'
-t36_cite "$PLM_REF_LIMITS" 'scopes by transcript-directory' "$T36_HTML" 'skills/session-trail/references/limits\.md:[0-9]+'
+t36_cite "$TRAIL_MJS" 'claude --resume' "$T36_HTML" 'trail\.mjs:[4-9][0-9][0-9][0-9]'
+t36_cite "$REF_LIMITS" 'scopes by transcript-directory' "$T36_HTML" 'plugins/session-hub/skills/session-trail/references/limits\.md:[0-9]+'
 # The POPULATION, scanned out of the documents rather than counted off the row table
 # above. `T36_ROWS` counts rows this test declares; it can never notice a citation the
 # docs grew that no row covers — a `session-lineage-v1.mjs:NNN` would be graded by
@@ -2520,37 +2236,6 @@ elif [ -z "$T36_MISS" ]; then
 else
   check "T36 a multi-repo citation into this skill points at the wrong line:$T36_MISS" FAIL
 fi
-
-# T37 — the `WRITES` sentence is what a consumer reads to decide whether `allowed`
-# is even REACHABLE, so an absolute in it is not merely stale. It said the line
-# answers `allowed` or `denied here` only when one of the two ENVIRONMENT variables
-# is present, which `flag:--anchor` made false: that channel is ranked first and
-# carried as trusted, and the verdict suite's own WC arms invoke
-# `env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR … --anchor` and assert a verdict.
-# The positive half is DERIVED from `writeAnchor`'s own candidate labels, so a fourth
-# channel has to reach this sentence too; the negative half carries a control,
-# because a needle that stops matching would otherwise degrade into a free PASS.
-T37_LABELS="$(awk '/const candidates = \[/{f=1} f{print} f&&/\];/{exit}' "$PLM_TRAIL_MJS" \
-  | grep -oE "label: '[A-Za-z:_-]+'" | sed "s/label: '//; s/'$//" | sed 's/^env://; s/^flag://' | sort -u)"
-T37_ABSOLUTE='**only** when `ZENSU_PROJECT_ROOT` or `CLAUDE_PROJECT_DIR` is present in its own environment'
-T37_LINE="$(grep -F 'answers `allowed` or `denied here`' "$PLM_REF_TAKEOVER" | head -1)"
-T37_MISS=""
-[ -n "$T37_LINE" ] || T37_MISS="$T37_MISS writes-sentence-not-found"
-[ -n "$T37_LABELS" ] || T37_MISS="$T37_MISS candidate-labels-not-derived"
-for t37_lab in $T37_LABELS; do
-  case "$T37_LINE" in *"$t37_lab"*) ;; *) T37_MISS="$T37_MISS channel-unnamed:$t37_lab" ;; esac
-done
-case "$T37_LINE" in *"$T37_ABSOLUTE"*) T37_MISS="$T37_MISS still-claims-the-two-variables-are-the-only-channels" ;; *) ;; esac
-[ -z "$T37_MISS" ] \
-  && check "T37 the WRITES sentence names every channel writeAnchor ranks and claims no two of them are the only ones" PASS \
-  || check "T37 WRITES channel sentence wrong:$T37_MISS" FAIL
-
-# The control for T37's negative half: the needle must still match the sentence it
-# was written against, or the check above passes for the wrong reason.
-case "but it answers \`allowed\` or \`denied here\` $T37_ABSOLUTE — neither normally reaches" in
-  *"$T37_ABSOLUTE"*) check "T37b the absolute-claim needle still matches the wording it forbids" PASS ;;
-  *) check "T37b the absolute-claim needle matches nothing — T37's negative half is inert" FAIL ;;
-esac
 
 # -- T38 -- the ADOPT-ADVICE carriers, which shipped restating renderer behaviour on trust --
 # Four passages in this file describe the `adopt` route's advice and NONE of them was pinned:
@@ -2667,9 +2352,8 @@ fi
 plm_gate_sites() {
   node -e '
     const fs = require("fs");
-    const [hubFile, plmFile] = process.argv.slice(1);
+    const [hubFile] = process.argv.slice(1);
     const t = fs.readFileSync(hubFile, "utf8");
-    const plm = fs.readFileSync(plmFile, "utf8");
     const bad = [];
     const count = (s, n) => s.split(n).length - 1;
     const body = (name) => {
@@ -2686,13 +2370,12 @@ plm_gate_sites() {
     for (const fn of ["cmdTakeover", "cmdHandoff"]) if (count(body(fn), cautionCall.trimEnd()) !== 1) bad.push(fn + "-caution-call");
     const showCall = "  for (const line of PLM_GATE_SHOW_LINES) print(line);";
     if (count(t, "PLM_GATE_SHOW_LINES") !== 2 || count(body("cmdShow"), showCall) !== 1) bad.push("show-lines-call");
-    if (/plmGateCaution|PLM_GATE_SHOW_LINES/.test(plm)) bad.push("in-plm-copy");
     process.stdout.write(bad.join(" "));
-  ' "$1" "$2" 2>&1
+  ' "$1" 2>&1
 }
-T40_BAD="$(plm_gate_sites "$TRAIL_MJS" "$PLM_TRAIL_MJS")"
+T40_BAD="$(plm_gate_sites "$TRAIL_MJS")"
 [ -z "$T40_BAD" ] \
-  && check "T40 the companion's trail.mjs defines plmGateCaution and PLM_GATE_SHOW_LINES once each, cmdTakeover and cmdHandoff push the caution once each, cmdShow prints the lines once, and PLM's frozen copy carries neither" PASS \
+  && check "T40 the companion's trail.mjs defines plmGateCaution and PLM_GATE_SHOW_LINES once each, cmdTakeover and cmdHandoff push the caution once each, and cmdShow prints the lines once" PASS \
   || check "T40 the companion's PLM-gate lines moved, doubled or lost a carrier: $T40_BAD" FAIL
 T40_SANDBOX="$(mktemp -d -t session-trail-t40-XXXXXX)"
 for spec in "handoff-call|cmdHandoff-caution-call|a handoff brief that no longer pushes the caution" "show-call|show-lines-call|a show that no longer prints the lines"; do
@@ -2710,7 +2393,7 @@ for spec in "handoff-call|cmdHandoff-caution-call|a handoff brief that no longer
     check "T40-control $what could not be built ($T40_ERR)" FAIL
     continue
   fi
-  case " $(plm_gate_sites "$T40_SANDBOX/$mode.mjs" "$PLM_TRAIL_MJS") " in
+  case " $(plm_gate_sites "$T40_SANDBOX/$mode.mjs") " in
     (*" $want "*) check "T40-control $what fails the site check as $want" PASS ;;
     (*) check "T40-control $what passes the site check" FAIL ;;
   esac
@@ -2884,10 +2567,6 @@ T41_BAD="$(release_timing_sites "$REF_TAKEOVER" "$REF_HANDOFF" "$REF_ARCHIVE" "$
 [ -z "$T41_BAD" ] \
   && check "T41 [hub] the takeover reference releases the old session after the linked sessions, the chips and the Autopilot hand-over and before its remaining work, its plan pass runs the release dry run and the plan confirmation carries the blockers, the archive is reported at once with the wait for linked sessions, the release is held back for every session the brief or the dry run names as sharing the old worktree and applied only after a dry run that answered RELEASABLE or READY, and flow 5, the archive reference, the release row and the script's release step follow and quote the dry-run line and the --json anchor entry as the script writes them, and the script's releasable dry run holds its --apply hint for each session it names that way and keeps its plain hint otherwise" PASS \
   || check "T41 [hub] release timing:$T41_BAD" FAIL
-T41_BAD="$(release_timing_sites "$PLM_REF_TAKEOVER" "$PLM_SKILL_DIR/references/handoff.md" "$PLM_SKILL_DIR/references/archive.md" "$PLM_REF_COMMANDS" "$PLM_TRAIL_MJS")"
-[ -z "$T41_BAD" ] \
-  && check "T41 [plm] PLM's frozen copy carries the same release timing and the same hold in its takeover, handoff, archive and command references, in its script's release step and in its releasable dry-run hint" PASS \
-  || check "T41 [plm] release timing:$T41_BAD" FAIL
 T41_SANDBOX="$(mktemp -d -t session-trail-t41-XXXXXX)"
 for spec in \
   "heading|step-order=|a release paragraph that calls the release the last step again" \

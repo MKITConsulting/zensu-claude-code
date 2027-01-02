@@ -2,16 +2,20 @@
 
 const COMMAND_DEPTH = 3;
 const NOUNS = Object.freeze([
-  'products', 'features', 'subfeatures', 'roadmap', 'tiers', 'security', 'journeys', 'mocks', 'design', 'link',
-  'ci', 'ghost', 'wiki', 'doc', 'knowledge', 'pulse', 'ai-work', 'work', 'plan', 'meta', 'org', 'auth',
+  'products', 'features', 'subfeatures', 'dependencies', 'roadmap', 'tiers', 'security', 'journeys', 'mocks', 'design',
+  'link', 'ci', 'ghost', 'wiki', 'doc', 'knowledge', 'pulse', 'ai-work', 'work', 'plan', 'meta', 'org', 'auth', 'codex',
 ]);
 const LEAVES = Object.freeze({ update: '--check' });
+const READ_FLAGS = Object.freeze({
+  codex: Object.freeze({ trust: Object.freeze(['--preview', '--json']) }),
+});
 const TRUE_VALUES = Object.freeze(['1', 't', 'T', 'TRUE', 'true', 'True']);
 const HELP_FLAGS = Object.freeze(['--help', '-h']);
 const NOUN_ALIASES = Object.freeze({
   product: 'products',
   feature: 'features',
   subfeature: 'subfeatures',
+  deps: 'dependencies',
   roadmaps: 'roadmap',
   tier: 'tiers',
   sec: 'security',
@@ -37,14 +41,15 @@ const NOUN_LOOKUP = new Map([
 ]);
 const VERB_LOOKUP = new Map(Object.entries(VERB_ALIASES).map(([noun, aliases]) => [noun, new Map(Object.entries(aliases))]));
 const GROUP_LOOKUP = new Map(Object.entries(GROUPS).map(([noun, verbs]) => [noun, new Set(verbs)]));
+const READ_FLAG_LOOKUP = new Map(Object.entries(READ_FLAGS).map(([noun, verbs]) => [noun, new Map(Object.entries(verbs))]));
 
 function takesNextWord(word) {
   return !word.includes('=') && (word.length === 2 || word[1] === '-');
 }
 
-function commandWords(args) {
-  const words = [];
-  for (let index = 0; index < args.length && words.length < COMMAND_DEPTH; index += 1) {
+function commandPositions(args) {
+  const positions = [];
+  for (let index = 0; index < args.length && positions.length < COMMAND_DEPTH; index += 1) {
     const word = args[index];
     if (word === '--') break;
     if (word === '') continue;
@@ -52,9 +57,13 @@ function commandWords(args) {
       if (takesNextWord(word)) index += 1;
       continue;
     }
-    words.push(word);
+    positions.push(index);
   }
-  return words;
+  return positions;
+}
+
+function commandWords(args) {
+  return commandPositions(args).map((index) => args[index]);
 }
 
 function commandNoun(word) {
@@ -86,7 +95,16 @@ function shorthandCluster(word, letters) {
   return cluster.length > 1 && letters.some((letter) => cluster.includes(letter));
 }
 
-function certainlyTrue(args, names) {
+function ownPositions(args) {
+  const positions = commandPositions(args);
+  const noun = commandNoun(args[positions[0]]);
+  if (isLeaf(noun)) return positions.slice(0, 1);
+  return positions.slice(0, isGroup(noun, args[positions[1]]) ? 3 : 2);
+}
+
+function certainlyTrue(line, names) {
+  const own = ownPositions(line);
+  const args = line.filter((_word, index) => !own.includes(index));
   const end = args.indexOf('--');
   const letters = names.filter((flag) => /^-[^-]$/.test(flag)).map((flag) => flag.slice(1));
   let certain = false;
@@ -105,6 +123,12 @@ function leafVerb(noun, args) {
   return certainlyTrue(args, [LEAVES[noun]]) ? LEAVES[noun] : '';
 }
 
+function readFlag(noun, verb, args) {
+  const verbs = READ_FLAG_LOOKUP.get(noun);
+  const flags = verbs && verbs.get(verb);
+  return (flags && flags.find((flag) => certainlyTrue(args, [flag]))) || '';
+}
+
 function helpRequested(args) {
   return certainlyTrue(args, HELP_FLAGS);
 }
@@ -114,6 +138,7 @@ module.exports = {
   LEAVES,
   NOUNS,
   NOUN_ALIASES,
+  READ_FLAGS,
   VERB_ALIASES,
   commandNoun,
   commandVerb,
@@ -122,4 +147,5 @@ module.exports = {
   isGroup,
   isLeaf,
   leafVerb,
+  readFlag,
 };

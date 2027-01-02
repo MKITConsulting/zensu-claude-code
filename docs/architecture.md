@@ -14,13 +14,13 @@ main-thread skills       /zensu:build         Zensu Dashboard
 /zensu:implement         (main thread)
 ```
 
-**Layer 1 — Planning (WHAT is being built?):** Bootstrap a greenfield product from a vision document (`/zensu:bootstrap`), or scan an existing codebase to discover and import undocumented features (`/zensu:ghost-scan`) — or, for a brownfield repo that *also* ships a forward plan doc, run the **hybrid**: ghost-scan what is built, then add the plan's not-yet-built items as `planned` features. One later change to a tracked product, such as a new feature or a roadmap entry, runs through `/zensu:change`. All end with features tracked in Zensu with security profiles, user journeys, and pricing tiers. Each discovered feature is seated at a **v1 build-out baseline** (a revision); features grow from there through deeper revisions (stages) and subfeatures (parts).
+**Layer 1 — Planning (WHAT is being built?):** Bootstrap a greenfield product from a vision document (`/zensu:bootstrap`), or scan an existing codebase to discover and import undocumented features and the dependencies between them (`/zensu:ghost-scan`) — or, for a brownfield repo that *also* ships a forward plan doc, run the **hybrid**: ghost-scan what is built, then add the plan's not-yet-built items as `planned` features. One later change to a tracked product, such as a new feature, a dependency or a roadmap entry, runs through `/zensu:change`. All end with features tracked in Zensu with security profiles, user journeys, and pricing tiers. Each discovered feature is seated at a **v1 build-out baseline** (a revision); features grow from there through deeper revisions (stages) and subfeatures (parts).
 
 **Layer 2 — Implementation (HOW is it built securely?):** `/zensu:build` runs in the main thread in vanilla implementation mode by default. Opt-in strict TDD (Test-Driven Development — write a failing test first, then the minimum implementation to make it pass, then refactor) is available via `hooks.tddImplementation:true` and enforced by the PreToolUse RED→IMPL→GREEN FSM gate (`pre-edit-tdd-reminder.sh`); `/zensu:tdd-mode` switches the same discipline for one session without touching config, and a specification can request it per run with a single `TDD-MODE: strict` line. Both modes keep the evidence audits and the Stop-enforced read-only review chain: parallel specialist aspects (three by default, five with `hooks.reviewPanel: full`) → optional judge (default on; on the lean panel for the first review only, and on any review the Stop hook resumes) → consume-mode code-reviewer → auto-fix loop → self-review.
 
 **Layer 3 — Tracking (HOW is progress tracked?):** Web dashboard for POs and stakeholders — security scores, tier matrix, journey health, coverage trends. No terminal required.
 
-**A second plugin, outside the three layers.** The `zensu` marketplace also lists `session-hub@zensu`, the Zensu Session Hub companion in `plugins/session-hub/`: `/session-hub:session-trail`, one Node receipt hook and the usage-feed module, with no Session Control, no gate and no review chain. It loads nothing from this plugin. Its vendored libraries, the usage-feed module with its contract, and the lineage ledger module are byte-identical copies of this plugin's files, and `tests/structure/test-session-hub-plugin.sh` fails on any byte that differs. This plugin answers the companion's takeover command only with the advisory notice of `user-prompt-session-hub-takeover-notice.sh`, and only while `hooks.bashWriteGate` is on. Each plugin has its own version, tags and release workflow; see the [companion's README](../plugins/session-hub/README.md).
+**A second plugin, outside the three layers.** The `zensu` marketplace also lists `session-hub@zensu`, the Zensu Session Hub companion in `plugins/session-hub/`: `/session-hub:session-trail`, one Node receipt hook and the usage-feed module, with no Session Control, no gate and no review chain. It loads nothing from this plugin. Its four vendored libraries are byte-identical copies of this plugin's files, and `tests/structure/test-session-hub-plugin.sh` fails on any byte that differs. This plugin ships no Session Hub part of its own: its `/zensu:session-trail` is a stub that points at the companion, and its handover contract is a tombstone the Session Hub reads as no takeover. This plugin answers the companion's takeover command only with the advisory notice of `user-prompt-session-hub-takeover-notice.sh`, and only while `hooks.bashWriteGate` is on. Each plugin has its own version, tags and release workflow; see the [companion's README](../plugins/session-hub/README.md).
 
 ## Agent & Workflow Overview
 
@@ -212,8 +212,7 @@ the review's routing directive, and, with the review packet gate on, for the gat
 background panel reviewer's report; it exits before any `node` child on a prompt that carries neither
 marker while no arrival note is pending, and on one that does while no background review is
 pending in the plugin's store.
-`user-prompt-session-hub-receipt.sh` never emits text; it only writes a receipt for the Session Hub's
-takeover command. `user-prompt-session-hub-takeover-notice.sh` emits text only for the takeover
+`user-prompt-session-hub-takeover-notice.sh` emits text only for the takeover
 command of the `session-hub@zensu` companion, and only while `hooks.bashWriteGate` is on. With
 zen-mode active — the shipped default — a typed code request with a planning keyword therefore
 costs about **14.2 K characters on the first prompt of a generation and 8.4 K on every later
@@ -276,7 +275,7 @@ Still open, and narrower: the row reports the carrier this plugin root ships, so
 sibling install — which `servesRecordedRuntime` permits — is diagnosed through the executing tree
 rather than the recorded one. That is the same limit the tamper-evidence sentence above states.
 
-Finally, the rule yields where another contract already fixes an order or the option set. A skill that prescribes its offer sequence — `/zensu:pilot` derives its offers from a decision table — keeps that sequence, and this rule then governs only which options are in the set. A skill whose contract fixes the set as well and reserves an option for the user to name keeps that set too — the plan confirmation of a `/zensu:session-trail` takeover offers no answer option that leaves a linked session marked start out, and the user leaves one out by naming it — and the rule then governs one line beside the choice: the recommendation, marked as such, with its cost. Output whose shape an agent contract fixes, such as a reviewer's `CRITICAL` before `IMPORTANT`, is never reordered by it. The precedence is stated inside the injected block, so it travels with the directive instead of living only here.
+Finally, the rule yields where another contract already fixes an order or the option set. A skill that prescribes its offer sequence — `/zensu:pilot` derives its offers from a decision table — keeps that sequence, and this rule then governs only which options are in the set. A skill whose contract fixes the set as well and reserves an option for the user to name keeps that set too — the plan confirmation of a `/session-hub:session-trail` takeover offers no answer option that leaves a linked session marked start out, and the user leaves one out by naming it — and the rule then governs one line beside the choice: the recommendation, marked as such, with its cost. Output whose shape an agent contract fixes, such as a reviewer's `CRITICAL` before `IMPORTANT`, is never reordered by it. The precedence is stated inside the injected block, so it travels with the directive instead of living only here.
 
 ## Context Added to Every Session
 
@@ -356,7 +355,7 @@ on it. What the suite enforces is the 9,000-character ceiling, never the host's 
 ### Existing Codebase
 
 ```
-1. /zensu:ghost-scan         → Discover features + journeys + docs (multi-agent fan-out); seat each at a v1 build-out baseline
+1. /zensu:ghost-scan         → Discover features + dependencies + journeys + docs (multi-agent fan-out); apply exactly the list you confirm; seat each feature at a v1 build-out baseline
 2. /zensu:security-review    → Assess security posture per feature
 3. /zensu:cover ZEN-7        → Backfill durable tests for a feature that has too few (a path glob, a PR or a behavior works as the target too)
 ```
@@ -376,7 +375,7 @@ No separate skill for the hybrid itself — ghost-scan creates the remainder ins
 ### One Change to a Tracked Product
 
 ```
-1. /zensu:change             → One requested change: a new feature, a roadmap entry, a tier, a link, a deprecation or a merge
+1. /zensu:change             → One requested change: a new feature, a dependency, a roadmap entry, a tier, a link, a deprecation or a merge
 ```
 
 `/zensu:change` checks for a duplicate before every create, asks before a command that removes
@@ -406,7 +405,7 @@ The Zensu workflow and its review chain work **without a Zensu account**. No `ze
 tracking happens only in the skills that call the CLI, once it is installed and authenticated:
 - `/zensu:implement` runs `/zensu:build` and then, in its own later steps, links tests and sources (`zensu link test`, `zensu link source`), publishes and links docs, creates a revision (`zensu features revision`) and validates the release gate (`zensu security validate`)
 - `/zensu:pilot` updates feature status (`zensu features status`) as it moves a tracked feature along
-- `/zensu:change` makes the one change a user asks for, such as `zensu features create`, `zensu roadmap add-feature` or `zensu features deprecate`
+- `/zensu:change` makes the one change a user asks for, such as `zensu features create`, `zensu dependencies add`, `zensu roadmap add-feature` or `zensu features deprecate`
 - `/zensu:security-review` records the review and its findings (`zensu security review`)
 - `/zensu:docs` publishes code-grounded documentation and updates the docs score (`zensu link docs`)
 
