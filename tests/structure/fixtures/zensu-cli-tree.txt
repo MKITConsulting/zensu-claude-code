@@ -1,9 +1,11 @@
-version 0.23.0
+version 0.29.0
 leaf ai-work bind
 leaf ai-work context
 leaf ai-work get
 leaf ai-work recover
+leaf ai-work report
 leaf ai-work start
+leaf ai-work status
 leaf ai-work submit
 leaf auth login
 leaf auth logout
@@ -12,10 +14,16 @@ leaf auth token
 leaf ci commits
 leaf ci coverage
 leaf ci pull-request
+leaf codex trust
 leaf completion bash
 leaf completion fish
 leaf completion powershell
 leaf completion zsh
+alias dependencies deps
+leaf dependencies add
+leaf dependencies list
+leaf dependencies remove
+leaf dependencies update
 leaf design context
 alias doc docs
 leaf doc claude-md
@@ -36,6 +44,7 @@ leaf ghost apply
 leaf ghost approve
 leaf ghost batch
 leaf ghost candidates
+leaf ghost dependencies
 leaf ghost reject
 leaf ghost scan
 leaf help

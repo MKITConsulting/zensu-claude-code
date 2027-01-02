@@ -10,8 +10,8 @@ source "$PLUGIN_DIR/hooks/lib/zensu-mcp-tools.sh"
 source "$CLI_MAP"
 
 ONBOARDING_TOOLS="create_product create_product_vision bootstrap_from_vision apply_bootstrap update_bootstrap_step ghost_scan ghost_apply ghost_batch_review complete_security_review"
-CONFIRM_COMMANDS="features deprecate|features merge|features split|subfeatures promote|roadmap delete|roadmap milestone-delete|journeys step-delete|tiers set-feature"
-CREATE_COMMANDS="features create|features revision|features merge|features split|subfeatures add|roadmap create|roadmap milestone-create|tiers create|journeys create|journeys step|mocks create|wiki create"
+CONFIRM_COMMANDS="features deprecate|features merge|features split|subfeatures promote|roadmap delete|roadmap milestone-delete|journeys step-delete|dependencies remove|tiers set-feature"
+CREATE_COMMANDS="features create|features revision|features merge|features split|subfeatures add|dependencies add|roadmap create|roadmap milestone-create|tiers create|journeys create|journeys step|mocks create|wiki create"
 
 PASS=0; FAIL=0
 check() {
@@ -138,9 +138,11 @@ if [ "$(sorted_set "$CONFIRM_SEEN")" = "$(sorted_set "$CONFIRM_COMMANDS")" ] && 
   && printf '%s' "$STEP_CONFIRM" | grep -qF 'names the entity' \
   && printf '%s' "$STEP_CONFIRM" | grep -qF 'the consequence from the row' \
   && printf '%s' "$STEP_CONFIRM" | grep -qF 'Run the command only after "Yes, run it"' \
+  && printf '%s' "$STEP_CONFIRM" | grep -qF 'For a dependency it names both features and the kind' \
+  && grep -E '^\| Remove a dependency \|' "$COMMANDS_MD" | grep -qF 'the question names both features, each by its title and its `KEY-N`, and the kind' \
   && printf '%s' "$STEP_CONFIRM" | grep -qF 'replaces every tier assignment' \
   && printf '%s' "$STEP_CONFIRM" | grep -qF 'copy every entry the feature keeps into the new `--tiers` list unchanged'; then
-  check "S7 exactly the removing or replacing commands of D4(b) carry a confirm row, and Step 4 asks for each one by name with the entity and the consequence before it runs" PASS
+  check "S7 exactly the removing or replacing commands of D4(b) carry a confirm row, and Step 4 asks for each one by name with the entity and the consequence before it runs, a dependency by both of its features" PASS
 else
   check "S7 confirmation pin broken (rows: $(sorted_set "$CONFIRM_SEEN" | tr '\n' ',') step 4 missing:${STEP_CONFIRM_BAD:- none})" FAIL
 fi
@@ -149,8 +151,10 @@ STEP_DUP="$(awk '/^### Step 3/ { f = 1 } /^### Step 4/ { f = 0 } f' "$SKILL_MD")
 if [ "$(sorted_set "$CREATE_SEEN")" = "$(sorted_set "$CREATE_COMMANDS")" ] && [ -z "$READ_BAD" ] \
   && printf '%s' "$STEP_DUP" | grep -qF 'compare the new title and slug with every entry it returns' \
   && printf '%s' "$STEP_DUP" | grep -qF "compare the merged feature's \`--title\` and \`--slug\` and each child's \`title\` and \`slug\` the same way" \
+  && printf '%s' "$STEP_DUP" | grep -qF 'For a dependency, compare the pair: a row of `depends_on` whose `feature.id` is the prerequisite is a match, whatever its kind.' \
+  && printf '%s' "$STEP_DUP" | grep -qF 'ask whether to change the kind or the note of the existing one instead' \
   && printf '%s' "$STEP_DUP" | grep -qF 'On a match, do not create'; then
-  check "S8 every create command, merge and split included, carries a duplicate check through a list read before any confirmation, and Step 3 compares title and slug and stops on a match" PASS
+  check "S8 every create command, merge and split included, carries a duplicate check through a list read before any confirmation, and Step 3 compares title and slug, a dependency by its pair, and stops on a match" PASS
 else
   check "S8 duplicate-check pin broken (rows: $(sorted_set "$CREATE_SEEN" | tr '\n' ',')${READ_BAD})" FAIL
 fi
@@ -188,6 +192,13 @@ if printf '%s' "$RULES" | grep -qF 'One window per session, never nested' \
   check "S12 the rules forbid a window over another skill's window and end a run that cannot get an answer before the window opens" PASS
 else
   check "S12 the nested-window or no-answer rule is missing from the Rules" FAIL
+fi
+
+PREREQ="$(awk '/^## Prerequisites/ { f = 1; next } /^## / { f = 0 } f' "$SKILL_MD")"
+if printf '%s' "$PREREQ" | grep -qF 'The `zensu dependencies` commands came with zensu-cli 0.27.0. An older release answers them with `unknown command "dependencies"`. Then tell the user to upgrade and leave that part of the change undone.'; then
+  check "S13 a zensu-cli without the dependencies commands is named to the user and that part stays undone" PASS
+else
+  check "S13 the skill does not say what an older zensu-cli lacks for dependencies" FAIL
 fi
 
 finish

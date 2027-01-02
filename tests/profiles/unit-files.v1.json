@@ -108,6 +108,16 @@
       "summary": "The pure half of source-write rule (C): gitTargets() repository resolution and the git mutation and option lattice, plus the shell word and command reader, the program-name reading of the wrappers and its comparison with the other gates, the Session Control check with the entry-point inputs and the code a command hands to a shell, eval or trap, the write channels, the comparison of the shell readers with the subagent shell guard, and targets mode under a directory named at run time."
     },
     {
+      "path": "tests/structure/ghost-scan-lists.test.js",
+      "registered": 20,
+      "runs": [
+        {
+          "driver": "tests/structure/test-ghost-scan-dependencies.sh"
+        }
+      ],
+      "summary": "Ghost scan lists: the check of a detected dependency list before it is sent (slugs, evidence lines, repeated pairs, requires cycles through what the product has, hubs and the limits), and the shown list an apply is tied to: every waiting row with what the apply does to it, its stored ids that nothing replaces, and the comparison with a later read."
+    },
+    {
       "path": "tests/structure/hook-dispatch-v1.test.js", "registered": 19,
       "runs": [{ "driver": "tests/structure/test-hook-process-budget.sh" }],
       "summary": "The tool-call dispatcher: which checks run for each tool, the wrapper and body each check names, the failure policy, the exec-form registration, the host's aggregation order and the fast-path pre-checks."
@@ -406,15 +416,14 @@
       "summary": "Dispatcher-controlled values reach workflow run scripts only through env or a trusted runner variable."
     },
     {
-      "path": "tests/structure/worktree-advice-v1.test.js", "registered": 67, "skips": {"win32": 2},
+      "path": "tests/structure/worktree-advice-v1.test.js", "registered": 66, "skips": {"win32": 2},
       "guards": [
-        "the briefShellArg carrier population is derived, and a twelfth carrier fails here",
         "the companion's briefShellArg carrier population is derived, and a sixth carrier fails here",
         "the create route and the move alternative are not in the same paste unit",
         "the move alternative states its stop condition before the command"
       ],
       "runs": [{ "driver": "tests/structure/test-session-trail-verdict.sh" }],
-      "summary": "The companion's session-trail takeover destination advice: every arm on both legs, the carry-over recipe and the move alternative, plus the briefShellArg carrier census of both trail.mjs copies."
+      "summary": "The companion's session-trail takeover destination advice: every arm on both legs, the carry-over recipe and the move alternative, plus its briefShellArg carrier census."
     },
     {
       "path": "tests/structure/worktree-keep-v1.test.js", "registered": 102,
@@ -422,7 +431,7 @@
       "summary": "Worktree keep: managed-worktree detection, the nested-repository scan and hold, and anchor retirement."
     },
     {
-      "path": "tests/structure/zen-anchor-assertions.test.js", "registered": 23,
+      "path": "tests/structure/zen-anchor-assertions.test.js", "registered": 24,
       "runs": [{ "driver": "tests/structure/test-zen-mode.sh" }],
       "summary": "The zen-mode eval graders: every assertion body compiled and a pinned pass and fail vector."
     },
@@ -444,7 +453,7 @@
     {
       "path": "tests/structure/zensu-cli-words-v1.test.js", "registered": 9,
       "runs": [{ "driver": "tests/structure/test-bash-zensu-gate.sh" }],
-      "summary": "The zensu-cli word reader both gates share: cobra's subcommand search over value flags, empty words and --, the noun table with its aliases, the work verb alias, the group verbs, the update leaf and the certain reading of its --check flag, the help word cobra reads as help, and the frozen tables."
+      "summary": "The zensu-cli word reader both gates share: cobra's subcommand search over value flags, empty words and --, the noun table with its aliases, the work verb alias, the group verbs, the update leaf and the certain reading of its --check flag and of the codex trust read flags, the help word cobra reads as help, and the frozen tables."
     },
     {
       "path": "tests/structure/zensu-doctor-invocation.test.js", "registered": 27,

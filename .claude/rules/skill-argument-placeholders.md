@@ -196,8 +196,8 @@ concatenates it, because change keeps all of its inline sites in `references/com
 planted skill whose only inline site sits in a reference fails without the check and passes with
 it. `FT3` and `FT4` pin the
 five flagged spellings and five near misses on fixtures. `FT5` pins the text-format sentence at
-each of the thirteen free-text field sites of bootstrap, ghost-scan, security-review and
-implement, and a file, as a file flag or inline, at each flag site among them: a Markdown field
+each of the fifteen free-text field sites of bootstrap, ghost-scan, security-review, implement and
+change, and a file, as a file flag or inline, at each flag site among them: a Markdown field
 says Zensu renders headings, lists and code, a plain-text field says Zensu does not render
 Markdown there. `FT6` fails on any Markdown file under `skills/` that spells the retired fixed
 delimiter `ZENSU_TEXT_END`, writes a heredoc into a temporary file with a plain `>` or checks it
@@ -222,7 +222,16 @@ site against the help the floor release recorded in
 `tests/structure/fixtures/zensu-cli-<MIN_VERSION>-floor-help.json`: the file flag must be
 declared for that command, the inline form is allowed only for a flag the command declares
 without a file flag, a `-file` flag never takes `"$(cat …)"`, and a `"$(cat …)"` outside a flag,
-a flag after no `zensu` command and a command the fixture does not hold all fail. The fixture's
+a flag after no `zensu` command and a command the fixture does not hold all fail. A flag that only
+a later release declares is judged against a second fixture, `zensu-cli-<version>-later-help.json`,
+recorded by the same recorder with the floor fixture as its third argument: it holds the help of
+just the commands whose sites the floor release lacks. `FT8_SINCE_ALLOWED` lists every such flag
+exactly, five of zensu-cli 0.29.0 today (`ghost scan --dependencies-file`, the two
+`ghost apply --expect-…-ids-file` and the `--note-file` of `dependencies add` and `update`), so a new
+one fails until somebody adds it on purpose, and its skill must say what an older CLI cannot do
+(`G3` of `tests/structure/test-ghost-scan-dependencies.sh`, `S13` of
+`tests/structure/test-change-skill.sh`). A floor raised to that release empties the list, and `FT8`
+then asks for the fixture to go. The floor fixture's
 version line must equal `MIN_VERSION`, and it must be the only `zensu-cli-*-floor-help.json`, so a
 raise that keeps the old fixture fails. A fixture tree bites every verdict, at a continued fenced
 line and in a prose span as well, and the version check. In the real tree `FT8` also requires four

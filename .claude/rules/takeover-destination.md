@@ -1,21 +1,18 @@
 ---
 paths:
-  - "skills/session-trail/scripts/trail.mjs"
   - "plugins/session-hub/skills/session-trail/scripts/trail.mjs"
-  - "skills/session-trail/SKILL.md"
   - "plugins/session-hub/skills/session-trail/SKILL.md"
-  - "skills/session-trail/references/**"
   - "plugins/session-hub/skills/session-trail/references/**"
   - "tests/structure/worktree-advice-v1.test.js"
   - "tests/structure/test-session-trail-verdict.sh"
   - "tests/structure/test-session-trail-skill.sh"
 ---
 
-# Takeover Destination (`worktreeAdvice` in `skills/session-trail/scripts/trail.mjs`)
+# Takeover Destination (`worktreeAdvice` in `plugins/session-hub/skills/session-trail/scripts/trail.mjs`)
 
-**Two copies.** `/zensu:session-trail` is PLM's frozen copy of this skill; the
-`session-hub@zensu` companion carries the maintained one as `/session-hub:session-trail`.
-`.claude/rules/session-hub-companion.md` says which copy each check grades.
+**One copy.** `/session-hub:session-trail`, the skill of the `session-hub@zensu` companion, is the
+only copy of this skill. PLM's `/zensu:session-trail` is a stub that names the companion and runs
+nothing (`.claude/rules/session-hub-companion.md`).
 
 _Where this text says "this file" or names `CLAUDE.md`, it means the repository conventions as a whole: `CLAUDE.md` plus `.claude/rules/`._
 
@@ -25,15 +22,14 @@ branch prefix and offers `-b <branch>-cont` only as the checked-out-elsewhere fa
 `TAKE_YOUR_OWN` / `continuationSlug` here strip `refs/heads/` and `claude/` and pass `-b`
 unconditionally. For a recorded branch `claude/foo` they name different directories. Each is
 graded by its own suite alone, so a one-sided edit leaves the other stale with everything green,
-and a user who reads the doctor's `worktree:` row and then runs `/zensu:session-trail` is handed
+and a user who reads the doctor's `worktree:` row and then runs `/session-hub:session-trail` is handed
 two answers. One exported owner is the durable fix and is NOT taken; until it is, edit both.
 
-**A THIRD session-trail axis, and the one most easily confused with the other two.**
-§"Git Mutation Tables" tracks the WRITE-ANCHOR contract — *may I write there* — in NINE
-carriers (that section enumerates nine). §"Session Lineage Ledger" tracks a chain of sessions handing work to each
-other. This one asks *will the directory still exist while I work in it*, and it shares
-no code with either. All three live in the same skill; a change to one lands in none of
-the others.
+**A THIRD axis, and the one most easily confused with the other two.**
+§"Git Mutation Tables" tracks the gate's ANCHOR contract — *may I write there*.
+§"Session Lineage Ledger" tracks a chain of sessions handing work to each other. This one
+asks *will the directory still exist while I work in it*, and it shares no code with either;
+a change to one lands in none of the others.
 
 **The answer is the same on every arm: a worktree of the taker's OWN.** No arm adopts a
 surviving directory in place, an already-archived session's included, and that arm would
@@ -53,12 +49,11 @@ forbidden needle is the LONGER `add <path> -b claude/`, because its own prose le
 offers `-b claude/<name>-cont` as the remedy when git reports the branch already checked
 out somewhere.
 
-**Two states have no worktree to offer, and the companion alone measures them.** A folder that lies in no
-git repository has nothing to create a worktree from, and a repository without a commit gives one nothing to
-start from, so the companion's plan call and takeover brief send the taker into that folder itself
-(`SAME_FOLDER_ADVICE` in its `trail.mjs`, `.claude/rules/session-trail-plan-card.md`). Neither is an arm of
-`worktreeAdvice`, which `H16` holds equal in both copies: `show`, `handoff`, `adopt` and PLM's copy still advise a
-worktree there.
+**Two states have no worktree to offer, and only the plan call and the takeover brief measure them.** A folder that
+lies in no git repository has nothing to create a worktree from, and a repository without a commit gives one nothing
+to start from, so both send the taker into that folder itself (`SAME_FOLDER_ADVICE` in `trail.mjs`,
+`.claude/rules/session-trail-plan-card.md`). Neither is an arm of `worktreeAdvice`: `show`, `handoff` and `adopt`
+still advise a worktree there.
 
 **The release closes the takeover before the old session's remaining work, never after it.** A
 release worded as the last step is read as the last step of the work. Measured on 2026-11-24 in
@@ -72,7 +67,7 @@ four things hold together:
   takeover's last step, not the work's. Step 4's closing paragraph and flow 5 step 7 of
   `references/handoff.md` say the same and place it after the linked sessions, the worktree or
   the move, the carry-over, the chips and the Autopilot run. `RELEASE_AFTER` keeps seven lines:
-  it sits above `printResume` in PLM's `trail.mjs`, so another line count moves the `trail.mjs`
+  it sits above `printResume` in the companion's `trail.mjs`, so another line count moves the `trail.mjs`
   citation of `docs/multi-repo-chains-spec.md` and `docs/multi-repo-chains-overview.html` that
   `T36` grades.
 - **The plan pass runs `release` as a dry run, and reads it for its blockers alone.** The one
@@ -92,8 +87,7 @@ four things hold together:
   at the recorded path and `release` is ready at once (`WR12`), and the confirmation names a
   nested repository or another live session there as a cost of the move. In the companion the plan call
   starts that dry run itself and prints what it found without any of those lines
-  (`.claude/rules/session-trail-plan-card.md`), so the rules for reading one by hand bind flow 5 and
-  PLM's copy. `release` refuses
+  (`.claude/rules/session-trail-plan-card.md`), so the rules for reading one by hand bind flow 5. `release` refuses
   `--receipt`, so step 0 names the verbs that ignore it. A blocker the dry run did not name, or one that takes time,
   costs no question either: the session names it, goes on with the work and runs the release
   again once it is settled.
@@ -125,8 +119,7 @@ four things hold together:
   each session, and step 4 releases only once each named session's work is carried over, by
   its continuation's report or the user's word, or the user leaves it behind. The `RELEASABLE`
   answer's own closing hint holds the same way: `cmdRelease` hands the `would also end` lines
-  it prints to `releasableHint`, a top-level function of its own because `H16` compares it in
-  both copies while it skips `cmdRelease`. It picks the hint through `alsoEnd.length > 0` and
+  it prints to `releasableHint`, a top-level function of its own. It picks the hint through `alsoEnd.length > 0` and
   then reads `Hold the release until the work of each session whose keep anchor it would also
   end is carried over or the user leaves it behind, and only then run release again with
   --apply`, with ` --force` when the dry run took it, while a dry run that names no other
@@ -154,16 +147,15 @@ four things hold together:
 Pins: the unit case `every arm on both legs closes with the release step, whichever form
 renders it` in `tests/structure/worktree-advice-v1.test.js` holds the lead, its place, the
 at-once report, the wait, the hold and that no line opens with `LAST,`; `T41` in
-`tests/structure/test-session-trail-skill.sh` grades both copies' takeover, handoff, archive
-and command references and each script's release step, and holds the quoted dry-run line to
+`tests/structure/test-session-trail-skill.sh` grades the takeover, handoff, archive
+and command references and the script's release step, and holds the quoted dry-run line to
 `otherNotes('would also end', null)` and its line template in the script, the `--json` form
 to the owner expression, the `anchors.push` statement and the payload key of `cmdRelease`,
 both busy-source blocker texts to their `first without --apply` wording, and the releasable
 dry run's hint to the call that hands `releasableHint` the lines it printed and to every line
 of that function: its `--apply` operand, the two sentences it ends with and what picks between
 them, its `alsoEnd.length > 0` condition, its hold hint as the true branch and its plain hint
-as the false branch; `H16` in
-`tests/structure/test-session-hub-plugin.sh` holds `releasableHint` equal in both copies; each
+as the false branch; each
 `T41-control` mutant removes or rewords one pinned site in the takeover, handoff or command
 reference or in the script, three of them plant the retired wording beside the current one,
 in the takeover reference, the handoff reference and the script, and those three, the step-0
@@ -178,9 +170,7 @@ for the forced run without `--apply` first and its text names no other session, 
 form lists that session as an `ended-session` anchor with the action `end`, and the dry run
 repeated with `--force` answers `RELEASABLE`, names that session, holds its `--apply --force`
 hint until that session's work is carried over or left behind, prints no unconditional
-`Run release again with --apply` line and changes nothing; `WR9d` then runs PLM's copy on that
-same forced dry run, measured on its own, and requires the same answer, line and hint and that
-it changed nothing; `WR9` requires the hold hint without `--force` on its unforced dry run;
+`Run release again with --apply` line and changes nothing; `WR9` requires the hold hint without `--force` on its unforced dry run;
 `WR3b` requires the plain hint, with and without `--force`, on a dry run that names no other
 session; and the step-order needles of `CH6` and `LS14` in the same suite name the heading.
 Known gaps: the order, the wait and the hold are prose, so nothing checks that a session
@@ -189,17 +179,14 @@ other sessions; `cmdRelease` itself still ends the anchor of every session that 
 running, and a refusal there would change what `WR9` pins; a session whose keep anchor is no
 longer live, aged by its SessionEnd or past its idle window, is named by neither form of the
 dry run although its work may still lie in the tree, so the release waits for it only where
-the brief names it as a linked session that shared the checkout; PLM's `cmdRelease` runs in
-`WR9d` on one forced dry run and, for its Autopilot blockers and its refusal of `--apply` on a
-blocked tree, in `AP4`, `AP6`, `AP7`, `AP9` and `AP11` under `[plm]` and in `AP10`'s byte
-comparison; of its other paths only the sites `T41` pins by text are held to the companion's,
-and the rest, its other blocker texts and its `RELEASED` branch among them, by nothing; a
+the brief names it as a linked session that shared the checkout; a
 session whose process ends between the dry run and the `--apply` is named only afterwards, by
 the `also ended` line and the `ARCHIVE` line; a session learns of another's carry-over only
 from that session's own report or from the user, and the continuation of a linked session
 gets no report from the sessions beside it; the report reaches a user who reads the session,
 and the Zensu Session Hub can show a release only from the record the companion's
-`release --apply` writes beside a confirmed takeover, never one that PLM's copy ran; and the
+`release --apply` writes beside a confirmed takeover, never one that the `/zensu:session-trail` of
+an earlier Zensu release ran; and the
 wait for linked sessions rests on one tool description.
 
 **ONE ALTERNATIVE exists and it is NOT an arm.** `MOVE_ALTERNATIVE` offers `git worktree move`
@@ -305,7 +292,7 @@ trail it will not leave, which is worse than saying nothing.
 **The ESCAPE is never SPELLED and never PRESCRIBED, and the deny does not name it
 either.** Rendering the prefix would be the shipped hatch §"Git Mutation Tables"
 forbids outright, and no text may instruct the reader to take it: that contradicts
-`skills/session-trail/references/takeover.md` step 3's own "Do not plan around an escape prefix …
+`plugins/session-hub/skills/session-trail/references/takeover.md` step 3's own "Do not plan around an escape prefix …
 do not go looking for the spelling in order to use it" — a rule that also records
 that the host classifier commonly refuses the prefix, so such an instruction points at a remedy
 which usually cannot be taken. The gate is
@@ -448,7 +435,8 @@ and this section deliberately restates neither them nor their COUNT**: a copy he
 FOURTH hand-maintained copy of text that already exists in the code comment above
 `CARRY_OVER`, in the emitted array a human reads, and in `references/takeover.md` step 4.
 The two READER-FACING carriers are the authority: the `CARRY_OVER` rationale comment in
-`skills/session-trail/scripts/trail.mjs` and `skills/session-trail/references/takeover.md` step 4,
+`plugins/session-hub/skills/session-trail/scripts/trail.mjs` and `plugins/session-hub/skills/session-trail/references/takeover.md`
+step 4,
 which must agree with each other on the COUNT and on every property. `T35b` pins the
 `references/takeover.md` copy needle by needle and `WT8m3`/`WT8m4`/`WT8m5` plus
 `tests/structure/worktree-advice-v1.test.js` pin the EMITTED array. State the bound with
@@ -472,7 +460,7 @@ expectation drops in lockstep with the defect and passes. The exactness is load-
 **Coupled carriers, and the pin that holds them:** the advice command literals —
 `TAKE_YOUR_OWN`'s, `MOVE_ALTERNATIVE`'s and the gone leg's `git worktree add` /
 `git worktree move` spellings AND every `CARRY_OVER` command — are hand-restated in
-`skills/session-trail/references/takeover.md` step 4, in its table and its fenced blocks. State the
+`plugins/session-hub/skills/session-trail/references/takeover.md` step 4, in its table and its fenced blocks. State the
 roster from the EXTRACTION RANGE, never from a remembered list: `T35`'s awk runs from
 `const CARRY_OVER = [` to `worktreeAdvice`'s closing brace, so every two-space literal
 declared between those two anchors is a member. A FOURTH copy of the gone-leg spelling lives in `printResume` and is
@@ -555,7 +543,7 @@ mirror of this paragraph inside `test-session-trail-lineage.sh` moves with it.
 **Operator-facing accounts that must move with it**, and the first two live in DIFFERENT
 steps — never bundle them under one, because `T35`'s slice is anchored on
 `/^4\. \*\*Decide WHERE to continue/` and would extract a region the content sits outside
-of: `skills/session-trail/references/takeover.md` **step 4** carries the `CARRY_OVER` hand-copy,
+of: `plugins/session-hub/skills/session-trail/references/takeover.md` **step 4** carries the `CARRY_OVER` hand-copy,
 while its **step 3** carries the renderer enumeration that names three commands. Then
 the `adopt <selector>` row of `references/commands.md`, flow 5 step 6 in
 `references/handoff.md`, and two passages of `references/disclosure.md` — the `adopt --json`
@@ -803,7 +791,7 @@ no hook added, removed or renamed and no matcher changed; no config key; no atte
 and no `permissionDecision` in either direction, this being a skill CLI rather than a hook.
 
 **The decisive check for this feature family is the DURABLE shape, and it is clean.**
-`skills/session-trail/scripts/session-lineage-v1.mjs` is untouched, so `LEDGER_SCHEMA_VERSION`,
+`session-lineage-v1.mjs` is untouched, so `LEDGER_SCHEMA_VERSION`,
 `makeEndpoint` / `ENDPOINT_KEYS` and `buildEdge` are byte-identical: nothing an older runtime
 wrote becomes unreadable, and nothing this build writes becomes unreadable to an older one.
 The `--json` payloads of `adopt` are an EXCHANGED shape rather than a persisted one — produced

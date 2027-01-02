@@ -35,6 +35,10 @@ zensu_cli_to_tool() {
     "subfeatures add")          echo "add_subfeature" ;;
     "subfeatures list")         echo "list_subfeatures" ;;
     "subfeatures promote")      echo "promote_subfeature" ;;
+    "dependencies add")         echo "add_feature_dependency" ;;
+    "dependencies list")        echo "list_feature_dependencies" ;;
+    "dependencies remove")      echo "remove_feature_dependency" ;;
+    "dependencies update")      echo "update_feature_dependency" ;;
     # roadmap
     "roadmap list")             echo "list_roadmaps" ;;
     "roadmap get")              echo "get_roadmap" ;;
@@ -88,6 +92,7 @@ zensu_cli_to_tool() {
     # ghost
     "ghost scan")               echo "ghost_scan" ;;
     "ghost candidates")         echo "ghost_get_candidates" ;;
+    "ghost dependencies")       echo "ghost_get_dependencies" ;;
     "ghost approve")            echo "ghost_approve_candidate" ;;
     "ghost reject")             echo "ghost_reject_candidate" ;;
     "ghost batch")              echo "ghost_batch_review" ;;
@@ -118,6 +123,8 @@ zensu_cli_to_tool() {
     "ai-work bind")             echo "bind_ai_work_product" ;;
     "ai-work start")            echo "start_ai_work_capture" ;;
     "ai-work submit")           echo "submit_ai_work_result" ;;
+    "ai-work report")           echo "report_ai_work_progress" ;;
+    "ai-work status")           echo "get_ai_work_status" ;;
     "ai-work recover")          echo "recover_ai_work_capture" ;;
     # pulse
     "pulse start")              echo "pulse_start_session" ;;
@@ -179,6 +186,8 @@ zensu_cli_to_tool() {
     "auth token")               echo "print_auth_token" ;;
     "update ")                  echo "update_cli" ;;
     "update --check")           echo "check_cli_update" ;;
+    "codex trust")              echo "trust_codex_hooks" ;;
+    "codex trust --preview"|"codex trust --json") echo "preview_codex_hooks" ;;
     *)                          echo "" ;;
   esac
 }

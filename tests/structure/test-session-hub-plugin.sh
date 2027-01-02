@@ -141,11 +141,7 @@ VENDORED='LICENSE:LICENSE
 hooks/lib/claude-path-v1.js:hooks/lib/claude-path-v1.js
 hooks/lib/desktop-store-read-v1.js:hooks/lib/desktop-store-read-v1.js
 hooks/lib/git-environment-v1.js:hooks/lib/git-environment-v1.js
-hooks/lib/worktree-keep-v1.js:hooks/lib/worktree-keep-v1.js
-hooks/usage-feed-contract.json:hooks/usage-feed-contract.json
-hooks/usage-feed.ts:hooks/usage-feed.ts
-skills/session-trail/scripts/autopilot-runs-v1.mjs:skills/session-trail/scripts/autopilot-runs-v1.mjs
-skills/session-trail/scripts/session-lineage-v1.mjs:skills/session-trail/scripts/session-lineage-v1.mjs'
+hooks/lib/worktree-keep-v1.js:hooks/lib/worktree-keep-v1.js'
 same_bytes() { [ -f "$1" ] && [ -f "$2" ] && cmp -s "$1" "$2"; }
 IDENTITY_BAD=""
 IDENTITY_N=0
@@ -157,8 +153,8 @@ while IFS= read -r pair; do
 done <<EOF
 $VENDORED
 EOF
-[ "$IDENTITY_N" = "9" ] && [ -z "$IDENTITY_BAD" ] \
-  && check "H4 the license, the four vendored libraries, the usage-feed module, its contract, the Autopilot run reader and the lineage ledger module are byte-identical to their PLM sources ($IDENTITY_N files)" PASS \
+[ "$IDENTITY_N" = "5" ] && [ -z "$IDENTITY_BAD" ] \
+  && check "H4 the license and the four vendored libraries are byte-identical to their PLM sources ($IDENTITY_N files)" PASS \
   || check "H4 a vendored file differs from its PLM source or the list is incomplete ($IDENTITY_N files):$IDENTITY_BAD" FAIL
 cp "$HUB_DIR/hooks/lib/git-environment-v1.js" "$WORK/flipped.js"
 node -e '
@@ -712,30 +708,6 @@ else
   check "H12 a copy of plugins/session-hub outside this repository does not run on its own (receipt rc=$COPY_RC out=${COPY_OUT:0:120}; list rc=$COPY_LIST_RC json=$COPY_LIST_JSON: $(head -c 200 "$WORK/copy-list.err"))" FAIL
 fi
 
-PLM_LINKED="$PLUGIN_DIR/skills/session-trail/scripts/linked-sessions-v1.mjs"
-HUB_LINKED="$HUB_DIR/skills/session-trail/scripts/linked-sessions-v1.mjs"
-linked_equal() {
-  node -e '
-    const fs = require("fs");
-    const [plm, hub] = process.argv.slice(1).map((f) => fs.readFileSync(f, "utf8"));
-    const named = (t) => t.split("/session-hub:session-trail").join("/zensu:session-trail").split("session-hub:session-trail").join("zensu:session-trail").split("Zensu Session Hub plugin").join("Zensu plugin");
-    process.stdout.write(hub !== plm && named(hub) === plm ? "equal" : hub === plm ? "unrenamed" : "differ");
-  ' "$1" "$2" 2>&1
-}
-LINKED_RESULT="$(linked_equal "$PLM_LINKED" "$HUB_LINKED")"
-[ "$LINKED_RESULT" = equal ] \
-  && check "H13 the companion's linked-sessions-v1.mjs equals PLM's frozen copy except for the command and plugin names" PASS \
-  || check "H13 the two linked-sessions-v1.mjs copies drifted apart beyond the names ($LINKED_RESULT)" FAIL
-node -e '
-  const fs = require("fs");
-  const t = fs.readFileSync(process.argv[1], "utf8");
-  const i = t.indexOf("const ");
-  fs.writeFileSync(process.argv[2], i < 0 ? t + "\n" : t.slice(0, i) + "let " + t.slice(i + 6));
-' "$HUB_LINKED" "$WORK/linked-drift.mjs"
-[ "$(linked_equal "$PLM_LINKED" "$WORK/linked-drift.mjs")" = differ ] \
-  && check "H13-control a one-word change to the companion's copy fails the comparison" PASS \
-  || check "H13-control a one-word change to the companion's copy passes the comparison" FAIL
-
 order_wiring() {
   node -e '
     const fs = require("fs");
@@ -798,10 +770,18 @@ FEED_DRIFT="$(order_run)"
 cp "$ORDER_REPO/hooks/usage-feed.ts" "$ORDER_REPO/plugins/session-hub/hooks/usage-feed.ts"
 printf '%s\n' '{"schemaVersion":2}' > "$ORDER_REPO/plugins/session-hub/hooks/usage-feed-contract.json"
 CONTRACT_DRIFT="$(order_run)"
-ORDER_RESULT="$NO_TAG $NO_NOTICE $STALE_TAG $NO_SETTLE $READY $PRERELEASE $FEED_DRIFT $CONTRACT_DRIFT"
-[ "$ORDER_RESULT" = "1 1 1 1 0 0 1 1" ] \
-  && check "H14 the release-order script refuses without a Zensu tag, while the newest one by version lacks the takeover notice or /zensu:autopilot-settle, and while the companion's usage feed or its contract differs from it, ignores a pre-release tag, and passes once Zensu released all of them" PASS \
-  || check "H14 the release-order script decided no-tag, no-notice, stale-tag, no-settle, ready, pre-release, feed-drift, contract-drift as $ORDER_RESULT, want 1 1 1 1 0 0 1 1" FAIL
+order_git rm -q hooks/usage-feed.ts hooks/usage-feed-contract.json
+order_git commit -q -m "zensu leaves the feed to the companion"
+order_git tag v0.12.0
+NO_FEED="$(order_run)"
+printf '%s\n' 'export default {};' > "$ORDER_REPO/hooks/usage-feed.ts"
+order_git add -A && order_git commit -q -m "half a feed"
+order_git tag v0.13.0
+HALF_FEED="$(order_run)"
+ORDER_RESULT="$NO_TAG $NO_NOTICE $STALE_TAG $NO_SETTLE $READY $PRERELEASE $FEED_DRIFT $CONTRACT_DRIFT $NO_FEED $HALF_FEED"
+[ "$ORDER_RESULT" = "1 1 1 1 0 0 1 1 0 1" ] \
+  && check "H14 the release-order script refuses without a Zensu tag, while the newest one by version lacks the takeover notice or /zensu:autopilot-settle, while it ships the usage feed and the companion's feed or its contract differs from it, and while it ships only one of the two feed files, ignores a pre-release tag, and passes once Zensu released all of them or ships no feed of its own" PASS \
+  || check "H14 the release-order script decided no-tag, no-notice, stale-tag, no-settle, ready, pre-release, feed-drift, contract-drift, no-feed, half-feed as $ORDER_RESULT, want 1 1 1 1 0 0 1 1 0 1" FAIL
 
 PROBE_REPO="$WORK/probe-repo"
 STUB_BIN="$WORK/probe-stub"
@@ -951,101 +931,6 @@ else
     (*) check "H15-control the probe does not refuse an entry whose ref names another tag with its own error (rc=$PROBE_RC: $(printf '%s' "$PROBE_OUT" | tail -n 4 | tr '\n' ' '))" FAIL ;;
   esac
 fi
-
-PLM_TRAIL="$PLUGIN_DIR/skills/session-trail/scripts/trail.mjs"
-trail_parity() {
-  node -e '
-    const fs = require("fs");
-    const [plmFile, hubFile, extra] = process.argv.slice(1);
-    const allowed = new Map([
-      ["parseArgs", "the --anchor flag of the write-anchor feature is gone, and --plan, the flag of the takeover plan pass, belongs to the companion alone"],
-      ["COMMANDS", "the plan call, plan, belongs to the companion alone"],
-      ["COMMAND_FLAGS", "the --anchor flag of the write-anchor feature is gone, and --plan, the flag of the takeover plan pass, and the flags of the plan call belong to the companion alone"],
-      ["refuseForeignFlags", "the --anchor flag of the write-anchor feature is gone, and --plan, the flag of the takeover plan pass, belongs to the companion alone"],
-      ["cmdShow", "show prints PLM_GATE_SHOW_LINES instead of the write-anchor and continuation lines, and its --json carries neither key and takes the task list from remaining-work-v1.mjs"],
-      ["cmdTakeover", "the takeover brief carries plmGateCaution instead of writeAnchorCaution, its --json carries neither writes nor continuation, and with --plan it refuses --force, records nothing and hands a text run to the plan call before it resolves anything; it takes the task list from remaining-work-v1.mjs, advises to continue in the folder itself when that is in no git repository, names the branch the session recorded with a warning when its folder has another one checked out, renders the plan documents of the brief from the selection the card shares, measures the folder a moved session started in where the frozen copy only names it, and its --force refusal names the plan card beside the plan brief"],
-      ["cmdHandoff", "the handoff brief carries plmGateCaution instead of writeAnchorCaution"],
-      ["canonicalPair", "paths go through hostPath, because the GATE probe of bash-source-write-parse.js is gone"],
-      ["whereAdviceLines", "the branch for an unloaded GATE probe is gone with the probe"],
-      ["worktreeKeepModules", "the keep key comes from keepSessionKey, because the Session Control core is gone, and worktree-keep loads through a literal path"],
-      ["cmdRelease", "its incomplete-tree refusal names worktree-keep-v1.js alone, because the Session Control core is gone, it writes the release record of releaseRecord and prints it on its RECORD line and as record, and it looks for Autopilot runs in the worktree that still stands around a gone folder as well (withStandingWorktree)"],
-      ["lineageForget", "it lists and removes the release records of session-release-v1.mjs beside the edges, and an unreadable releases directory refuses it too"],
-      ["hostPath", "throws instead of exiting through fail, so an importer can catch a missing claude-path-v1.js and main reports it after its flush"],
-      ["main", "resolves the roots inside the dispatch guard, so a throw from hostPath is reported like a handler throw, opens the JSON report of the plan call before it parses the arguments, and waits for the one asynchronous handler before it flushes"],
-    ]);
-    if (extra) allowed.set(extra, "planted");
-    const strip = (t) => {
-      const out = [];
-      let block = false;
-      for (const line of t.split("\n")) {
-        const s = line.trim();
-        if (block) { if (s.includes("*/")) block = false; continue; }
-        if (s.startsWith("/*")) { if (!s.includes("*/")) block = true; continue; }
-        if (s.startsWith("//") || s === "") continue;
-        out.push(line.replace(/\s+$/, ""));
-      }
-      return out;
-    };
-    const named = (t) => t.split("/session-hub:session-trail").join("/zensu:session-trail").split("session-hub:session-trail").join("zensu:session-trail").split("Zensu Session Hub plugin").join("Zensu plugin");
-    const decl = /^(?:export\s+)?(?:async\s+)?function\*?\s+([\w$]+)|^(?:export\s+)?(?:const|let|var|class)\s+([\w$]+)/;
-    const chunks = (lines) => {
-      const map = new Map();
-      let name = null;
-      let body = [];
-      const flush = () => { if (name !== null) map.set(map.has(name) ? name + "#dup" : name, body.join("\n")); };
-      for (const line of lines) {
-        if (/^[^\s})\]]/.test(line)) {
-          flush();
-          const m = decl.exec(line);
-          name = m ? (m[1] || m[2]) : "~" + line;
-          body = [line];
-        } else body.push(line);
-      }
-      flush();
-      return map;
-    };
-    const plm = chunks(strip(fs.readFileSync(plmFile, "utf8")));
-    const hub = chunks(strip(named(fs.readFileSync(hubFile, "utf8"))));
-    const bad = [];
-    let shared = 0;
-    for (const [k, body] of plm) {
-      if (k.startsWith("~") || !hub.has(k)) continue;
-      shared += 1;
-      const same = body === hub.get(k);
-      if (!same && !allowed.has(k)) bad.push("drift:" + k);
-      if (same && allowed.has(k)) bad.push("stale:" + k);
-    }
-    for (const k of allowed.keys()) if (!plm.has(k) || !hub.has(k)) bad.push("absent:" + k);
-    for (const k of [...plm.keys(), ...hub.keys()]) if (k.endsWith("#dup")) bad.push("duplicate:" + k);
-    process.stdout.write(bad.length ? bad.join(" ") : "ok " + shared + " " + allowed.size);
-  ' "$@" 2>&1
-}
-PARITY="$(trail_parity "$PLM_TRAIL" "$HUB_TRAIL")"
-case "$PARITY" in
-  ("ok "*) PARITY_COUNTS="${PARITY#ok }"
-    check "H16 the companion's trail.mjs equals PLM's frozen copy in all ${PARITY_COUNTS%% *} top-level declarations both define, once comments are removed and the command names are mapped, apart from ${PARITY_COUNTS#* } reviewed differences" PASS ;;
-  (*) check "H16 the two trail.mjs copies drifted apart outside the reviewed differences: $PARITY" FAIL ;;
-esac
-DRIFT_ERR="$(node -e '
-  const fs = require("fs");
-  const [src, out] = process.argv.slice(1);
-  const t = fs.readFileSync(src, "utf8");
-  const anchor = "session-trail: ${msg}";
-  if (!t.includes(anchor)) throw new Error("anchor missing: " + anchor);
-  fs.writeFileSync(out, t.replace(anchor, "session-trail:: ${msg}"));
-' "$HUB_TRAIL" "$WORK/trail-drift.mjs" 2>&1)"
-if [ -n "$DRIFT_ERR" ]; then
-  check "H16-control the planted drift could not be built ($DRIFT_ERR)" FAIL
-else
-  case " $(trail_parity "$PLM_TRAIL" "$WORK/trail-drift.mjs") " in
-    (*" drift:fail "*) check "H16-control a one-character change to a shared function of the companion's copy fails the parity check" PASS ;;
-    (*) check "H16-control a one-character change to a shared function of the companion's copy passes the parity check" FAIL ;;
-  esac
-fi
-case " $(trail_parity "$PLM_TRAIL" "$HUB_TRAIL" fail) " in
-  (*" stale:fail "*) check "H16-stale-control an allowlist entry for a declaration both copies hold equal fails the parity check" PASS ;;
-  (*) check "H16-stale-control an allowlist entry for a declaration both copies hold equal passes the parity check" FAIL ;;
-esac
 
 TARGET_REPO="$WORK/target-repo"
 mkdir -p "$TARGET_REPO/.github/scripts" "$TARGET_REPO/.claude-plugin" "$TARGET_REPO/plugins/session-hub/.claude-plugin"

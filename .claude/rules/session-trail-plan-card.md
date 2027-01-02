@@ -23,10 +23,9 @@ paths:
 
 # Session-Trail Plan Card (`cmdPlan` and `planCard` in `plugins/session-hub/skills/session-trail/scripts/trail.mjs`)
 
-**One copy.** Only the companion's `/session-hub:session-trail` carries the plan call, `plan <selector>`, and its
-two modules, `takeover-plan-v1.mjs` and `remaining-work-v1.mjs`. PLM's frozen `/zensu:session-trail` takes fixes
-only (`.claude/rules/session-hub-companion.md`), so it has no `plan` and no `--plan`, and its
-`references/takeover.md` keeps the flow of before.
+**One copy.** The companion's `/session-hub:session-trail` carries the plan call, `plan <selector>`, and its
+two modules, `takeover-plan-v1.mjs` and `remaining-work-v1.mjs`. PLM's `/zensu:session-trail` is a stub that names
+the companion (`.claude/rules/session-hub-companion.md`).
 
 **Why it exists: the wait before the plan confirmation was model time, not script time.** Measured on
 2026-11-25 on one Mac over the 127 takeover runs of the 30 days before that reached an `AskUserQuestion`:
@@ -272,7 +271,7 @@ an id raises `PLAN_OUTPUT_VERSION`; a change of how the call is started raises `
 
 - `planCardStatusPaths` asks `git status` once more when the first answer listed nothing, and the card
   prints `not measured` when that call does not answer. `gitState` folds a failed or timed-out status into
-  zero paths, and `H16` holds `gitState` equal in both copies, so the card measures beside it.
+  zero paths, so the card measures beside it.
 - A folder in no git repository is a state of its own (`outsideEveryRepository`), never an unanswered
   `git status`: the `branch` and `uncommitted` sources read `empty`, the route point is `route:same-folder`,
   and the question's first option names that folder itself, because no worktree can exist there. The state is
@@ -406,11 +405,10 @@ points at that line and promises the fuller text of a shortened section only whe
   the way `whereAdviceLines` finds the move command.
 - `autopilotRoute` classes the routes of `.claude/rules/session-trail-autopilot-runs.md` once, for the JSON
   answer, the question and the card. `planCardStage` renders the text of `stageText`, which
-  `autopilot-runs-v1.mjs` keeps private and H4 holds byte for byte to PLM's module, so a change to that
-  wording moves both.
-- `ACTIVITY_SENTENCES` in `takeover-plan-v1.mjs` reads the sentences `measuredVerdict` builds, which H16 holds equal
-  in both copies. The unit file runs that function out of the script, requires a code for each sentence and
-  counts them, so a new sentence needs a code and a case.
+  `autopilot-runs-v1.mjs` keeps private, so a change to that wording moves both.
+- `ACTIVITY_SENTENCES` in `takeover-plan-v1.mjs` reads the sentences `measuredVerdict` builds. The unit file runs
+  that function out of the script, requires a code for each sentence and counts them, so a new sentence needs a
+  code and a case.
 - `BLOCKERS` in `takeover-plan-v1.mjs` words every blocker code `cmdRelease` and `autopilotReleaseBlockers`
   push, except the two `--force` answers. A code without an entry reads as a reason this version does not know,
   and the unit file reads the codes out of both scripts and requires an entry for each.
@@ -435,9 +433,8 @@ points at that line and promises the fuller text of a shortened section only whe
 - Flow 5 of `references/handoff.md` keeps `takeover <selector> --all --no-record` and its own dry run as its
   plan pass, which `T23` pins, and its step 3 says that the card's bound on checks before the question does
   not apply to it. Step 0 of `references/takeover.md` therefore keeps the rules for a dry run the model starts
-  itself, which `T41` pins in both copies.
-- The `H16` allowlist reasons in `tests/structure/test-session-hub-plugin.sh` name the plan call, and `H1`
-  lists the two modules and `references/plan-json.md`.
+  itself, which `T41` pins.
+- `H1` in `tests/structure/test-session-hub-plugin.sh` lists the two modules and `references/plan-json.md`.
 - The Hub keeps a byte copy of the contract in its own `tests/fixtures/handover-contract-session-hub.json`,
   which follows once the companion that declares `plan` is released.
 
@@ -463,7 +460,6 @@ points at that line and promises the fuller text of a shortened section only whe
 - No new `export` statement in `trail.mjs` (`T24h`). Every test that stages `trail.mjs` in a sandbox copies the
   two modules beside it: `mutant_path` and the `OM` sandbox in `test-session-trail-verdict.sh` and the `TDZ`
   tree in `test-session-trail-lineage.sh`.
-- The new top-level names of `trail.mjs` exist in the companion's copy alone, so `H16` compares none of them.
 
 **Pins.**
 
@@ -517,9 +513,9 @@ points at that line and promises the fuller text of a shortened section only whe
   an observation and not a gate.
 - **The bound is text.** No hook counts the calls a session makes before its question, and none compares the
   question it asks with the card's.
-- **The brief still prints the move line for every present folder of a repository,** because `worktreeAdvice` is
-  shared with PLM's frozen copy and `H16` holds it equal. Step 4 of `references/takeover.md` says to leave the line out
-  where the question offered no move, and git refuses the cases it refuses.
+- **The brief still prints the move line for every present folder of a repository,** because `worktreeAdvice` does not
+  ask `planMoveBar`. Step 4 of `references/takeover.md` says to leave the line out where the question offered no move,
+  and git refuses the cases it refuses.
 - **`show`, `handoff` and `adopt` keep the branch their folder has now and the advice of a worktree** for a folder
   that has another branch or lies in no repository, and call a worktree gone whose recorded folder is. Only the plan call
   and the takeover brief measure these states.
@@ -533,9 +529,8 @@ points at that line and promises the fuller text of a shortened section only whe
   as in the dry run, because only there the root above it is known to be the session's. The brief says to look for a
   root above it.
 - **A linked session's start prompt still sends its reader through steps 0 to 4 of `references/takeover.md`**
-  before its question. `startPrompt` lives in `linked-sessions-v1.mjs`, which `H13` holds to PLM's copy, so that
-  text follows when PLM's copy is removed. The session reads `SKILL.md` first, whose workflow 3 starts with the
-  plan call.
+  before its question (`startPrompt` in `linked-sessions-v1.mjs`). The session reads `SKILL.md` first, whose
+  workflow 3 starts with the plan call.
 - **Ending the process group once can miss a process.** Measured on macOS at a load average near 300: a
   `SIGKILL` to the group at the moment one of its processes was starting another left that new process
   running in 14 of 60 rounds, and in none of 20 when it came 50 ms later. What survives is a `git` or `ps`
@@ -552,7 +547,7 @@ points at that line and promises the fuller text of a shortened section only whe
   heading as the boundary, and the free text below it is unfenced, as in a brief. The tool's lists come ahead
   of the verbatim sections; a verbatim section can still imitate a list that follows it.
 - **A plan call still runs one `git diff`,** the `--stat` of `gitState`, whose output the card does not
-  print. `gitState` is shared with PLM's frozen copy.
+  print.
 - **A clean old worktree costs a second `git status`,** because `gitState` cannot say whether its own call
   answered.
 - **`briefPath` clips a path at 200 characters,** so the card cuts a longer record path of an Autopilot run.
@@ -561,8 +556,8 @@ points at that line and promises the fuller text of a shortened section only whe
   other session's text.
 - **On Windows the call is unmeasured.** The release part is ended there through `taskkill`, and `PV8` to
   `PV10` and `PV15` skip, because a shell wrapper does not stand in for `git.exe`.
-- **The flow of PLM's frozen copy and of handoff flow 5 is unchanged.** Moving flow 5 onto `plan`, so the
-  skill has one plan pass, is open: it re-points `T23` and handoff steps 2 to 4.
+- **The flow of handoff flow 5 is unchanged.** Moving flow 5 onto `plan`, so the skill has one plan pass, is open:
+  it re-points `T23` and handoff steps 2 to 4.
 - **Every measured request ran at effort `max`**, an environment setting of the measuring machine. The
   effect of a lower effort on the wait was not measured.
 

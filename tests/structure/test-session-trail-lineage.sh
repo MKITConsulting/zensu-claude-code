@@ -38,7 +38,7 @@ report() {
 }
 
 if [ ! -f "$TRAIL_MJS" ]; then
-  check "L0 skills/session-trail/scripts/trail.mjs exists" FAIL
+  check "L0 plugins/session-hub/skills/session-trail/scripts/trail.mjs exists" FAIL
   report; exit 1
 fi
 
@@ -517,19 +517,17 @@ for (const [sessionId, own] of [[moved, to], [visited, from]]) {
   fs.utimesSync(file, (at + 11) / 1000, (at + 11) / 1000);
 }
 ' "$CFG" "$MOVED_SID" "$VISIT_SID" || check "L12n-fixture could not be built" FAIL
-for L12N_COPY in "$TRAIL_MJS" "$PLUGIN_DIR/skills/session-trail/scripts/trail.mjs"; do
-  L12N_BAD=""
-  for l12n_case in "$MOVED_SID:moved-to" "$VISIT_SID:moved-from"; do
-    for l12n_verb in takeover adopt; do
-      reset_ledger
-      (TRAIL_MJS="$L12N_COPY"; trail "$STORE" "$SID_C" "$LIVE_PID" "$l12n_verb" "${l12n_case%%:*}" --all) >/dev/null
-      same_path "$CFG/work/${l12n_case##*:}" "$(edge_field from.worktree)" || L12N_BAD="$L12N_BAD $l12n_verb-${l12n_case##*:}=$(edge_field from.worktree)"
-    done
+L12N_BAD=""
+for l12n_case in "$MOVED_SID:moved-to" "$VISIT_SID:moved-from"; do
+  for l12n_verb in takeover adopt; do
+    reset_ledger
+    trail "$STORE" "$SID_C" "$LIVE_PID" "$l12n_verb" "${l12n_case%%:*}" --all >/dev/null
+    same_path "$CFG/work/${l12n_case##*:}" "$(edge_field from.worktree)" || L12N_BAD="$L12N_BAD $l12n_verb-${l12n_case##*:}=$(edge_field from.worktree)"
   done
-  [ -z "$L12N_BAD" ] \
-    && check "L12n takeover and adopt record as the source worktree the folder the transcript of the old session lies under, for a session that moved there and for one that only visited another folder by cd (${L12N_COPY#"$PLUGIN_DIR"/})" PASS \
-    || check "L12n source worktree of a moved or visiting session (${L12N_COPY#"$PLUGIN_DIR"/}):$L12N_BAD" FAIL
 done
+[ -z "$L12N_BAD" ] \
+  && check "L12n takeover and adopt record as the source worktree the folder the transcript of the old session lies under, for a session that moved there and for one that only visited another folder by cd" PASS \
+  || check "L12n source worktree of a moved or visiting session:$L12N_BAD" FAIL
 L12N_TREE="$(mktemp -d -t zensu-own-folder-XXXXXX)"
 mkdir -p "$L12N_TREE/skills/session-trail" "$L12N_TREE/hooks"
 cp -R "$PLUGIN_DIR/plugins/session-hub/hooks/lib" "$L12N_TREE/hooks/lib"
@@ -3256,67 +3254,6 @@ else
 fi
 reset_ledger
 
-# -- L70k -- the GATE module is judged by its EXPORTS, never by its truthiness ----
-# The require at the top of trail.mjs returns whatever the module resolved to and yields
-# null ONLY on a LOAD failure, so a sibling that loads while MISSING an export is truthy.
-# Every consumer here then dereferences that export: canonicalPair and lexicalDir read
-# GATE.msysToDrive, containment reads GATE.within twice, and whereAdviceLines decides its
-# could-not-check disclosure on the same bare test. A partial module therefore passes the
-# guard and throws a TypeError one line later -- and on the adopt carriers that throw lands
-# AFTER the machine-wide ledger edge is written, with print() still buffering, so the
-# receipt naming that record is never emitted. The rule is that ONE predicate asserts the
-# export SHAPE and every site uses it. This is a SOURCE pin because the failing state needs
-# a sibling module whose export set moved, which no fixture in this suite can build.
-GATE_SRC="$(node -e '
-const fs = require("fs");
-const src = fs.readFileSync(process.argv[1], "utf8").split("\n");
-const isComment = (l) => /^\s*\/\//.test(l);
-const isDef = (l) => /^\s*const GATE_READY\b/.test(l);
-// The module BINDING itself is the other line entitled to name the bare token: the const that
-// holds the require result. Everything else mentioning GATE without reaching for an export is
-// JUDGING the module, which is the thing this census forbids.
-const isBind = (l) => /^\s*const GATE = /.test(l);
-const code = src.filter((l) => !isComment(l));
-// THE PROPERTY, not a list of spellings. A bare `GATE` token -- one that is neither
-// `GATE_READY` nor a `GATE.` dereference -- is a line that JUDGES the module rather than
-// using it, and the definition line is the only place that may. Enumerating `GATE ?`,
-// `!GATE` and `GATE &&` let `if (GATE) { ... GATE.within(...) }` and `GATE || fallback`
-// through, which is the same census-versus-shape failure this repository records elsewhere.
-const bare = code.filter((l) => !isDef(l) && !isBind(l) && /(^|[^_A-Za-z.])GATE(?![_A-Za-z.])/.test(l));
-const def = src.filter((l) => !isComment(l) && isDef(l));
-const deref = code.filter((l) => /(^|[^_A-Za-z])GATE\.[A-Za-z]/.test(l));
-const ready = code.filter((l) => !isDef(l) && /(^|[^_A-Za-z])GATE_READY(?![_A-Za-z])/.test(l));
-process.stdout.write("bare=" + bare.length + " def=" + def.length + " deref=" + deref.length + " ready=" + ready.length + "\n");
-// The DEFINITION goes to stdout too. Without it the shape needle below had nothing to match
-// against -- it was reading a payload that carried only the counts and the offending lines --
-// so it could not have answered true even if anything had read it.
-process.stdout.write(def.join("\n") + "\n");
-process.stdout.write(bare.join("\n"));
-' "$PLUGIN_DIR/skills/session-trail/scripts/trail.mjs")"
-G70K_BARE="$(printf '%s\n' "$GATE_SRC" | sed -n 's/^bare=\([0-9][0-9]*\) .*$/\1/p')"
-G70K_DEF="$(printf '%s\n' "$GATE_SRC" | sed -n 's/^.* def=\([0-9][0-9]*\) .*$/\1/p')"
-G70K_DEREF="$(printf '%s\n' "$GATE_SRC" | sed -n 's/^.* deref=\([0-9][0-9]*\) .*$/\1/p')"
-G70K_READY="$(printf '%s\n' "$GATE_SRC" | sed -n 's/^.* ready=\([0-9][0-9]*\)$/\1/p')"
-# The SHAPE of the one definition, which is the whole point of the predicate: a rewrite to
-# `!!GATE` keeps every count above unchanged and reinstates exactly the truthiness defect this
-# census exists to forbid. It was assigned and never read for one round.
-G70K_SHAPE=0
-if printf '%s\n' "$GATE_SRC" | grep -qF "typeof GATE.msysToDrive === 'function'" \
-  && printf '%s\n' "$GATE_SRC" | grep -qF "typeof GATE.within === 'function'"; then G70K_SHAPE=1; fi
-# EVERY guard site, not a floor. A floor of four against six real sites accepted deleting two
-# consumers outright, which is the shape a guard census must never accept.
-G70K_READY_WANT=6
-if [ -z "$GATE_SRC" ]; then
-  check "L70k-control the GATE census could not be taken, so this pin is vacuous" FAIL
-elif [ "$G70K_DEREF" -lt 4 ]; then
-  check "L70k-control only $G70K_DEREF GATE dereferences were found, so this census is measuring the wrong file" FAIL
-elif [ "$G70K_DEF" = "1" ] && [ "$G70K_BARE" = "0" ] && [ "$G70K_SHAPE" = "1" ] && [ "$G70K_READY" = "$G70K_READY_WANT" ]; then
-  check "L70k every GATE consumer tests GATE_READY, the one definition asserts both exports by name, and all $G70K_READY guard sites are present" PASS
-else
-  check "L70k GATE census (bare=$G70K_BARE want 0, definitions=$G70K_DEF want 1, export-shape asserted=$G70K_SHAPE want 1, GATE_READY sites=$G70K_READY want $G70K_READY_WANT, dereferences seen=$G70K_DEREF)" FAIL
-  printf '%s\n' "$GATE_SRC" | tail -8
-fi
-
 # -- L70m -- a THROW must not cost the receipt for a write that already landed -----
 # `print` only buffers; `main` flushes once, at the end. `fail` and `exitAfterOwnDiagnostic`
 # flush before they exit, which is the ONLY reason the three ordering rules in `cmdAdopt`
@@ -3375,7 +3312,7 @@ else
   # COMMENTS ARE STRIPPED FIRST. The slice was taken raw, and this catch opens with a comment
   # block -- so a comment naming `flush()` satisfied the flush arm even with the call deleted or
   # moved below the stderr write. It bit only because today's comment happens not to carry that
-  # spelling. The sibling `L70k` already builds its scan from a comment-filtered copy; this is
+  # spelling. A comment-filtered copy is the idiom this file uses for such scans; this is
   # the same idiom, applied where it was missing.
   MAIN_CATCH="$(printf '%s\n' "$MAIN_SRC" | awk '/^  \} catch \(/{f=1} f{print; if (/^  \}$/ && ++n) exit}' | sed 's|^[[:space:]]*//.*$||')"
   if [ -z "$MAIN_CATCH" ]; then

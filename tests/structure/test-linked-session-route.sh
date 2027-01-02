@@ -294,7 +294,7 @@ L3O_OUT="$(node -e '
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }
-' "$RESOLVER" "$PLUGIN_DIR/skills/session-trail/scripts/trail.mjs" 2>/dev/null)"
+' "$RESOLVER" "$PLUGIN_DIR/plugins/session-hub/skills/session-trail/scripts/trail.mjs" 2>/dev/null)"
 [ "$L3O_OUT" = same ] \
   && check "L3o the resolver's macOS store candidates equal the probes of session-trail's lineage --diagnose in the same order once the other platforms' defaults are left out, in four layouts: named stores with a trailing separator and a named copy of the default store beside lower-case, upper-case and non-UUID profile folders; a padded ZENSU_CCD_STORE with a trailing separator that stays alone beside a named store; a blank ZENSU_CCD_STORE that names no store beside blank, padded and repeated named entries; and a home without a Session Hub profiles folder" PASS \
   || check "L3o store parity with session-trail ($L3O_OUT)" FAIL
@@ -304,7 +304,7 @@ L3P_OUT="$(node -e '
   const path = require("path");
   const { pathToFileURL } = require("url");
   const m = require(process.argv[1]);
-  const [hub, plm] = process.argv.slice(2);
+  const [hub] = process.argv.slice(2);
   const parent = "local_aaaaaaaa-1111-4111-8111-111111111111";
   const self = "local_bbbbbbbb-2222-4222-8222-222222222222";
   const sibling = "local_cccccccc-3333-4333-8333-333333333333";
@@ -328,7 +328,7 @@ L3P_OUT="$(node -e '
   };
   (async () => {
     const results = [];
-    for (const file of [hub, plm]) results.push(compare(await import(pathToFileURL(file).href)));
+    for (const file of [hub]) results.push(compare(await import(pathToFileURL(file).href)));
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "fork-parity-"));
     try {
       const planted = path.join(scratch, "linked-sessions-v1.mjs");
@@ -343,9 +343,9 @@ L3P_OUT="$(node -e '
       fs.rmSync(scratch, { recursive: true, force: true });
     }
   })().catch((error) => process.stdout.write("failed " + error.message));
-' "$RESOLVER" "$PLUGIN_DIR/plugins/session-hub/skills/session-trail/scripts/linked-sessions-v1.mjs" "$PLUGIN_DIR/skills/session-trail/scripts/linked-sessions-v1.mjs" 2>/dev/null)"
+' "$RESOLVER" "$PLUGIN_DIR/plugins/session-hub/skills/session-trail/scripts/linked-sessions-v1.mjs" 2>/dev/null)"
 [ "$L3P_OUT" = same ] \
-  && check "L3p the resolver's isUserFork and both copies of session-trail's linkedKind classify the same 54 desktop records alike, userFork true, false, the string true, 1, null and absent crossed with a sibling, the parent, the session itself, a malformed, an upper-case, a numeric, a null, a one-element-array and an absent fork source, 14 of them as forks, and a planted copy without the parent exclusion disagrees" PASS \
+  && check "L3p the resolver's isUserFork and session-trail's linkedKind classify the same 54 desktop records alike, userFork true, false, the string true, 1, null and absent crossed with a sibling, the parent, the session itself, a malformed, an upper-case, a numeric, a null, a one-element-array and an absent fork source, 14 of them as forks, and a planted copy without the parent exclusion disagrees" PASS \
   || check "L3p fork parity with session-trail ($L3P_OUT)" FAIL
 L3Q_OUT="$(node -e '
   const fs = require("fs");
@@ -816,7 +816,7 @@ L3I_WANT="$(printf '%s\n' 'linked/resolved/root' 'none/no-session-store/-' 'stub
   || check "L3i win32 arm ($(printf '%s' "$L3I_OUT" | tr '\n' ';'))" FAIL
 
 STORE_READ_LIB="$PLUGIN_DIR/hooks/lib/desktop-store-read-v1.js"
-TRAIL_SCRIPT="$PLUGIN_DIR/skills/session-trail/scripts/trail.mjs"
+TRAIL_SCRIPT="$PLUGIN_DIR/plugins/session-hub/skills/session-trail/scripts/trail.mjs"
 L3J_BAD=""
 grep -qF "require('./desktop-store-read-v1.js')" "$RESOLVER" || L3J_BAD="$L3J_BAD [the resolver does not require the module]"
 grep -qF "'../../../hooks/lib/desktop-store-read-v1.js'" "$TRAIL_SCRIPT" || L3J_BAD="$L3J_BAD [trail.mjs does not load the module]"
@@ -1404,7 +1404,7 @@ else
   check "L33 a plugin data root behind a symlinked parent (this host cannot create a symlink)" SKIP
 fi
 
-echo "== R1-F2: ZENSU_CCD_STORE names the desktop store, as /zensu:session-trail reads it =="
+echo "== R1-F2: ZENSU_CCD_STORE names the desktop store, as /session-hub:session-trail reads it =="
 session "$WT" "$P_HOST"; O_CLI="$CLI"; O_HOST="$HOST"
 O_OUT="$(export ZENSU_CCD_STORE="$STORE"; HOOK_HOME="$T/home-without-store"; remind "$WT" "$O_CLI" "$O_HOST" "add a function to foo.js")"
 { [ "$(last_field "$O_OUT")" = "$INHERITED" ] && [ "$(linked_state "$WT" "$O_CLI")" = linked ]; } \

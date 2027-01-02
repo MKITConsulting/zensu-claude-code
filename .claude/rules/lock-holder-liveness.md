@@ -113,7 +113,7 @@ failed on a name proven free, and records whose marker reads `unreadable`. Measu
 `wmic` on 2022 (absent on 2025), against 40–59 ms for a bare `node -e 0`; under four CPU burners
 the PowerShell read took 0.4–7.3 s, and on one job no call returned within 30 s. `Get-Process`
 in a stripped environment took 11–22 s, which is why the environment is pinned the way
-`skills/session-trail/scripts/trail.mjs` pins its own probe. PID reuse came at least 1.1 s after
+`plugins/session-hub/skills/session-trail/scripts/trail.mjs` pins its own probe. PID reuse came at least 1.1 s after
 an exit for sequential spawns (median 4.3–8.6 s) and at least 0.4 s for parallel ones (median
 2.7–4.9 s). Under Git Bash `process.ppid` names a wrapper that exits with each Node child, which
 is why `_tdd_locked_run` keeps the lease in the coprocess keeper on bash 4+. Linux assumes a

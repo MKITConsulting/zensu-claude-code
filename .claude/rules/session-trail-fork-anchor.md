@@ -1,17 +1,15 @@
 ---
 paths:
-  - "skills/session-trail/scripts/trail.mjs"
   - "plugins/session-hub/skills/session-trail/scripts/trail.mjs"
-  - "skills/session-trail/references/gotchas.md"
   - "plugins/session-hub/skills/session-trail/references/gotchas.md"
   - "tests/structure/test-session-trail-verdict.sh"
 ---
 
-# Session-Trail Fork Anchor (`ownFolder`, `sessionAnchor`, `forkOwnCwd` and `startTreeOf` in `skills/session-trail/scripts/trail.mjs`)
+# Session-Trail Fork Anchor (`ownFolder`, `sessionAnchor`, `forkOwnCwd` and `startTreeOf` in `plugins/session-hub/skills/session-trail/scripts/trail.mjs`)
 
-**Two copies.** `/zensu:session-trail` is PLM's frozen copy of this skill; the
-`session-hub@zensu` companion carries the maintained one as `/session-hub:session-trail`.
-`.claude/rules/session-hub-companion.md` says which copy each check grades.
+**One copy.** `/session-hub:session-trail`, the skill of the `session-hub@zensu` companion, is the
+only copy of this skill. PLM's `/zensu:session-trail` is a stub that names the companion and runs
+nothing (`.claude/rules/session-hub-companion.md`).
 
 **A session's folder is the recorded one its transcript lies under** (`ownFolder`, the owner's decision of
 2026-12-29). Claude Code keeps a transcript in `projects/<name>` of its config directory. The name is the directory the
@@ -63,8 +61,8 @@ The companion's plan call names the visited folder as `last-folder` instead (`.c
 
 **The folder a moved session left is named, not lost** (`startTreeOf`). A row keeps the `cwd` of its first own record as
 `cwdStart`. When that one lies in another tree than the own folder, `show` prints it as `STARTED`, marked when it is
-gone, and the handoff brief and PLM's takeover brief name it while it stands as a git worktree (`startTreeLines`). The
-companion's plan call and takeover brief measure it and name it only while there is something to look for. Autopilot runs
+gone, and the handoff brief names it while it stands as a git worktree (`startTreeLines`). The plan call and the
+takeover brief measure it and name it only while there is something to look for. Autopilot runs
 are looked up there too (`.claude/rules/session-trail-autopilot-runs.md`). A session that never moved has no start
 folder, also when its own folder is gone inside a managed worktree that still stands. The main checkout above a worktree
 is another tree in both directions, and a folder below the own worktree is not. A start folder on a Windows network path
@@ -102,8 +100,7 @@ written last. Before, each file was a row of its own, and which one a selector t
 
 **What the rule changed, compared over the 712 sessions `list --all` showed for 21 days** on 2026-12-29, the old script
 against this one: 693 keep their worktree and 19 get another one, 10 of them running at that moment. The desktop record
-names the new folder for 16 of the 19. 5 sessions had two rows and none has now, no session was lost or added, and both
-copies name the same folder for every one.
+names the new folder for 16 of the 19. 5 sessions had two rows and none has now, and no session was lost or added.
 
 **A fork opens its transcript with its parent's records.** Claude Desktop's fork and
 `--fork-session` copy the parent's records into the new transcript, and the copies keep the
@@ -175,7 +172,7 @@ byte, and an unreadable file throws into the callers' existing `SKIPPED` account
 - `firstCwdOf`, the sibling probe, classifies the same line with `inheritedRecord` and answers a
   fork with `forkOwnCwd`, so the probe and the row agree.
   `.claude/rules/session-trail-targeted-lookup.md` records the probe.
-- The folder bullet and the fork bullet in `references/gotchas.md` of both copies state the rule and the
+- The folder bullet and the fork bullet in `plugins/session-hub/skills/session-trail/references/gotchas.md` state the rule and the
   precedence for the model.
 
 **Pins.** `FK0` to `FK9` in `tests/structure/test-session-trail-verdict.sh` build a git repository
@@ -196,8 +193,8 @@ record that forge one. `MV2` and `MV3` run `show`, both briefs and `release` for
 the trees above and below the own one and a start folder on a network path, `MV4` the sibling line, `MV5` the Autopilot
 runs, `MV6` the companion's plan call, `MV6b` a branch that came along into a folder which has another one now, `MV7`
 the archive of another worktree, `MV8` a keep anchor in the start folder and `MV9` the dry run and the release beside
-another recorded worktree, with what the session left in its own one. All but `MV5b`, `MV6`, `MV6b` and `MV7b`, which
-need the plan call, run against both copies, and every point of the rule has a planted copy without it that must fail.
+another recorded worktree, with what the session left in its own one. Every point of the rule has a
+planted copy without it that must fail.
 `L12n` in the lineage suite holds the edge a `takeover` and an `adopt` record for both kinds of session, and `PV35b` a
 session that never moved and has no start folder.
 
@@ -235,5 +232,5 @@ session that never moved and has no start folder.
 
 **Version: `patch`.** No context-record or workflow-state field, strict key set, hook, matcher,
 config key or attestation changes; `--json` keeps its keys and their types; and
-`skills/session-trail/scripts/session-lineage-v1.mjs` is untouched, so the ledger's endpoint shape
+`session-lineage-v1.mjs` is untouched, so the ledger's endpoint shape
 is byte-identical.

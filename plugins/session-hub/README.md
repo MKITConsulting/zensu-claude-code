@@ -12,8 +12,8 @@ The plugin holds five things and nothing else:
 - `/session-hub:session-trail`, which lists the Claude Code sessions on this
   machine, shows what one is doing, takes one over, releases the old one so it
   can be archived, and traces where a session was continued across windows and
-  accounts. It is the session-trail skill of the Zensu plugin without the parts
-  that need Zensu.
+  accounts. It replaces the session-trail skill the Zensu plugin used to carry,
+  without the parts that need Zensu.
 - One `UserPromptSubmit` hook that lands a receipt when the Session Hub's
   takeover command reaches a session.
 - The hooks module `hooks/usage-feed.ts`, which writes the rate-limit readings
@@ -42,15 +42,10 @@ Skip the first line when the `zensu` marketplace is already added.
 `claude plugin install` installs for your user by default, so the plugin is
 there in every project the Session Hub moves a session into.
 
-The install works once the plugin's first release, `session-hub--v1.0.0`, is
-published, which follows the Zensu release that ships this plugin's marketplace
-entry. Until then the catalog names a tag that does not exist yet, and
-`claude plugin install session-hub@zensu` fails.
-
-Moving a session through this plugin also needs a Session Hub release that reads
-handover contract 2, the contract this plugin declares. Until that release, the
-Session Hub moves sessions through the Zensu plugin's own `/zensu:session-trail`,
-as before.
+Moving a session needs Zensu Session Hub 0.3.0 or newer, the first release that
+reads handover contract 2, the contract this plugin declares. The Zensu plugin
+no longer moves sessions itself: its `/zensu:session-trail` only says how to
+install this plugin, and an older Session Hub asks you to update it.
 
 Update later with:
 
@@ -88,8 +83,9 @@ To switch the receipt off, set `hooks.sessionHubReceipt` to `false` in
 ```
 
 The plugin reads only that file, never a project file or `ZENSU_CONFIG`, and
-every other value or a missing file leaves the receipt on. The Zensu plugin
-reads the same key for its own receipt hook.
+every other value or a missing file leaves the receipt on. The Zensu plugin has
+no receipt hook of its own any more; an older Zensu release reads the same key
+for its receipt hook.
 
 ### Usage feed
 
@@ -201,15 +197,15 @@ courier.
 
 ## Next to the Zensu plugin
 
-Both plugins can be enabled at once. The Zensu plugin still carries its own
-copy of `/zensu:session-trail`, a receipt hook for `/zensu:session-trail
-takeover …` and the same usage-feed module, frozen until a later Zensu release
-removes them. Each receipt hook answers only its own command. Both usage-feed
-copies write the same file, `<session id>.json`, and the last write wins. They
-follow the same rule once the installed Zensu plugin is the release that ships
-this plugin's entry or a newer one; an older installed Zensu plugin writes the
-file by its older rule until you update it. Until then a session's file can lack
-the account id, and the Session Hub matches it as it did before the id existed.
+Both plugins can be enabled at once. The Zensu plugin carries no Session Hub
+part: its `/zensu:session-trail` only says how to install this plugin, and it
+writes no receipt and no usage feed. An older installed Zensu release still
+carries its own copy of `/zensu:session-trail`, a receipt hook for
+`/zensu:session-trail takeover …` and a usage-feed module. Each receipt hook
+answers only its own command, and both usage-feed modules write the same file,
+`<session id>.json`, where the last write wins, until you update the Zensu
+plugin. Until then a session's file can lack the account id, and the Session Hub
+matches it as it did before the id existed.
 
 This plugin has no write gate. While the Zensu plugin's opt-in source-write
 gate is on (`hooks.bashWriteGate: true`), the gate refuses a Bash write to a
@@ -239,11 +235,11 @@ claude plugin uninstall session-hub@zensu
 The receipts, the usage files and the lineage ledger stay under
 `<config root>/zensu/`. Delete `<config root>/zensu/session-hub/` to remove the
 receipts and the usage files. The lineage ledger under
-`<config root>/zensu/session-lineage/` is shared with the Zensu plugin's
-`/zensu:session-trail`; delete it only when neither plugin needs the history. The
-release records in its `v1/releases/` folder belong to this plugin alone, and
-`/zensu:session-trail lineage --forget` leaves them: delete that folder together
-with `session-hub/`. The Session Hub then no longer shows which moved sessions
+`<config root>/zensu/session-lineage/` also holds the handovers that an earlier
+Zensu release's `/zensu:session-trail` recorded; delete it only when you no
+longer need that history. The release records in its `v1/releases/` folder belong
+to this plugin alone, and the `lineage --forget` of an earlier Zensu release
+leaves them: delete that folder together with `session-hub/`. The Session Hub then no longer shows which moved sessions
 were released.
 
 ## Release path
@@ -263,9 +259,10 @@ release, run none of them and check what the job before them handed on.
    `version_type`. The `prepare-commit` job computes the next version with
    `.github/scripts/session-hub-release-version.sh`, which requires the current
    version to be tagged already unless `supersede` is set (see below), and it
-   refuses unless the newest Zensu release `vX.Y.Z`
-   ships this plugin's usage feed and its contract byte for byte and the
-   takeover notice (`.github/scripts/session-hub-release-order.sh`). It bumps
+   refuses unless the newest Zensu release `vX.Y.Z` ships the takeover notice
+   and `/zensu:autopilot-settle` and, while it still ships a usage feed, that
+   feed and its contract byte for byte as this plugin's
+   (`.github/scripts/session-hub-release-order.sh`). It bumps
    `plugins/session-hub/.claude-plugin/plugin.json` and the `session-hub`
    marketplace entry, its `version` and its `ref`, through
    `.github/scripts/bump-marketplace-entry.js`, and writes the new section of
@@ -308,16 +305,14 @@ jobs run is installed from a committed manifest and lockfile under
 reads, with `npm ci --ignore-scripts`, followed by the package's own install
 script, the only one the lockfile admits.
 
-Zensu releases first: while both plugins ship the usage feed, an installed Zensu
-older than this plugin would write it by an older rule. So the order is: merge
-the change, release Zensu, then run this workflow with `mode: publish` right
-after, because until `session-hub--v1.0.0` exists the catalog lists this plugin
-at a tag that does not exist. The first release, 1.0.0, needs no bump. A
-publish dispatch refuses `dry_run` and `supersede`, a tag that already exists
+Zensu releases first, because this plugin relies on the takeover notice and
+`/zensu:autopilot-settle` of the Zensu release it follows. So the order is:
+merge the change, release Zensu, then run this workflow. A publish dispatch
+refuses `dry_run` and `supersede`, a tag that already exists
 at another commit is refused, and a publication that failed is retried the same
 way. When the current version can never be published at the commit that
-introduced it, for example because a later Zensu release changed the usage
-feed, dispatch `mode: prepare` with `supersede: true`. It is accepted only while
+introduced it, for example because the release order refuses it there,
+dispatch `mode: prepare` with `supersede: true`. It is accepted only while
 that version has no tag and every companion tag is older; it marks the
 version's changelog section as superseded and never published, and cuts the
 next version, whose section lists every companion commit since the last tag.

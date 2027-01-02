@@ -1,6 +1,5 @@
 ---
 paths:
-  - "skills/session-trail/scripts/session-lineage-v1.mjs"
   - "plugins/session-hub/skills/session-trail/scripts/session-lineage-v1.mjs"
   - "plugins/session-hub/skills/session-trail/scripts/session-release-v1.mjs"
   - "tests/structure/session-lineage-v1.test.js"
@@ -8,11 +7,11 @@ paths:
   - "tests/structure/test-session-trail-lineage.sh"
 ---
 
-# Session Lineage Ledger (`skills/session-trail/scripts/session-lineage-v1.mjs`)
+# Session Lineage Ledger (`plugins/session-hub/skills/session-trail/scripts/session-lineage-v1.mjs`)
 
-**Two copies.** `/zensu:session-trail` is PLM's frozen copy of this skill; the
-`session-hub@zensu` companion carries the maintained one as `/session-hub:session-trail`.
-`.claude/rules/session-hub-companion.md` says which copy each check grades.
+**One copy.** `/session-hub:session-trail`, the skill of the `session-hub@zensu` companion, is the
+only copy of this skill. PLM's `/zensu:session-trail` is a stub that names the companion and runs
+nothing (`.claude/rules/session-hub-companion.md`).
 
 _Where this text says "this file" or names `CLAUDE.md`, it means the repository conventions as a whole: `CLAUDE.md` plus `.claude/rules/`._
 
@@ -24,7 +23,7 @@ CLAUDE SESSIONS handing work to each other, has no relationship to plugin versio
 and shares no code with either. The three collide on one English word; a change to
 one of them lands in none of the others.
 
-`/zensu:session-trail` records every takeover as one edge in a **machine-wide,
+`/session-hub:session-trail` records every takeover as one edge in a **machine-wide,
 multi-writer** store, and this module is the single source of truth for its schema,
 its layout, its refusal table and the chain walk. It is the reason the skill has a
 write channel of its own at all.
@@ -80,7 +79,7 @@ default repo-scoped `lineage` render nothing where the work lives — an empty a
 indistinguishable from "no handover happened".
 
 **Sites that move with the schema:** the module, `trail.mjs`'s wrappers, the `v1`
-segment quoted in the data-source table of `skills/session-trail/SKILL.md`, `tests/structure/session-lineage-v1.test.js`,
+segment quoted in the data-source table of `plugins/session-hub/skills/session-trail/SKILL.md`, `tests/structure/session-lineage-v1.test.js`,
 and the `v1` path spelled throughout `tests/structure/test-session-trail-lineage.sh`.
 
 **THREE couplings fire in the UNOBVIOUS direction**, the same shape §"Gate-Disable
@@ -88,7 +87,7 @@ Prefixes" records for G12 — an ordinary edit elsewhere reddens a suite named f
 something else, and nothing points at it from the side that changes:
 
 - `tests/structure/test-windows-portability-guards.sh` binds
-  `SESSION_LINEAGE="$ROOT/skills/session-trail/scripts/session-lineage-v1.mjs"` and
+  `SESSION_LINEAGE="$ROOT/plugins/session-hub/skills/session-trail/scripts/session-lineage-v1.mjs"` and
   hardcodes eight source literals out of `readBoundedFile` — both platform gates, the
   `fs.openSync` flag expression, the `fstatSync` line and both refusal returns. So
   rewording that reader, or normalising a quote style in it, reddens a suite named for
@@ -116,7 +115,7 @@ something else, and nothing points at it from the side that changes:
   in the second) to precede the durable write (`recordTakeoverEdge(`, `ledgerWrite(`), so
   renaming ANY of those six — or moving a render back below its write — reddens this suite; and
   `L70o` requires the adopt receipt's ledger path to be spelled `flatPath(path.join(LEDGER_DIR`.
-  So rewording any of those constants in `skills/session-trail/scripts/trail.mjs`, or
+  So rewording any of those constants in `plugins/session-hub/skills/session-trail/scripts/trail.mjs`, or
   restructuring that function, reddens a suite named for the lineage ledger. This is the
   third member.
 
@@ -199,7 +198,7 @@ deleted with every control green.
 
 **Sites that move with the ENDPOINT field set**, which is separate: `makeEndpoint` owns the shape and `ENDPOINT_KEYS` is derived from it rather than
 hand-listed, but three PROSE copies are not derived — the persisted-field sentence in
-`skills/session-trail/references/disclosure.md` and its two `--json` disclosure paragraphs. Those are
+`plugins/session-hub/skills/session-trail/references/disclosure.md` and its two `--json` disclosure paragraphs. Those are
 a PRIVACY claim a reader decides from, so an over-list is as wrong as an under-list;
 `test-session-trail-skill.sh` T26 pins both directions, scoped to the ledger lines
 because the data-sources table legitimately documents `cwd` and `title` for three
@@ -220,8 +219,8 @@ persistence in this skill the user never approves a Write for, its target is wha
 `--config-dir`/`CLAUDE_CONFIG_DIR` names, and what it persists includes both
 endpoints' absolute worktree path and branch. `--no-record` is the opt-out, and
 `lineage --forget <session> --apply` is the only way a landed record leaves. Step 0
-in `skills/session-trail/references/takeover.md` states this where the decision is taken;
-keep it there, not only in the Safety section of `skills/session-trail/SKILL.md`.
+in `plugins/session-hub/skills/session-trail/references/takeover.md` states this where the decision
+is taken; keep it there, not only in the Safety section of `plugins/session-hub/skills/session-trail/SKILL.md`.
 
 **The v-partition is REPORTED, not read.** `ledgerPaths` partitions the
 store by `v${LEDGER_SCHEMA_VERSION}` while `classifyEdge` ALSO judges `schemaVersion`
@@ -292,13 +291,13 @@ before it.
 (`plugins/session-hub/skills/session-trail/scripts/session-release-v1.mjs`).** One
 `release --apply` that ends `released` or `ready` beside a confirmed edge writes one record to
 `<config root>/zensu/session-lineage/v1/releases/`, so the Zensu Session Hub can show at a moved
-session that its continuation released it. PLM's frozen copy writes, reads and removes none.
+session that its continuation released it.
 
 - **A directory of its own, never a new kind inside `edges/`.** A release record names no `to`,
   so every reader of `edges/`, an installed one included, would refuse it as malformed, and one
   refused record blocks `lineage --backfill --apply` and holds every linked-session start as
   `ledger-unread`. The module builds on the exports of
-  `session-lineage-v1.mjs`, whose bytes stay equal in both copies: `writeEdge` and
+  `session-lineage-v1.mjs`: `writeEdge` and
   `removeEdgeFiles` write and delete under `CONFIG_ROOT` as the ceiling, and
   `ledgerPathUnlinked`, `isIsoInstant`, `boundText` and `EDGE_REFUSALS` judge a read. It carries
   its own bounded reader, because `readBoundedFile` is not exported there.
@@ -331,7 +330,7 @@ session that its continuation released it. PLM's frozen copy writes, reads and r
 - **`lineage --forget` covers both kinds.** A session is matched on either side of either kind.
   The ambiguity check counts the ids of both and takes a release id for one it already counted
   when only the case differs, so a release record never turns one session into two. Two edges that
-  spell one session in two cases still count as two and are refused, as in PLM's copy. A
+  spell one session in two cases still count as two and are refused. A
   directory of either kind that cannot be read refuses the whole command (`ledger-unreadable`,
   `releases-unreadable`), so no handover record goes while the release records are unread. A single
   release record that was refused, lies past the read cap or could not be removed stays although
@@ -345,7 +344,7 @@ Sites that move with it: the `release` entry of the companion's `handover-contra
 byte for byte by `R12` in `test-session-hub-receipt.sh` and held to `releasePaths` and
 `RELEASE_SCHEMA_VERSION` by the unit file; the skill texts `T43` pins; the `default` text of
 `PLAN_CARD_RECORD`, which `PC2` pins; the release-record reader in
-`test-windows-portability-guards.sh`; `H1` and `H16` in `test-session-hub-plugin.sh`; the three
+`test-windows-portability-guards.sh`; `H1` in `test-session-hub-plugin.sh`; the three
 sandboxes that stage the companion's `trail.mjs` with its modules, `mutant_path` and `OM_SB` in
 `test-session-trail-verdict.sh` and `TDZ_TREE` in `test-session-trail-lineage.sh`; and three texts no
 check reads: the `ZENSU_SESSION_LINEAGE` row of `docs/configuration.md`, which names every writer
@@ -356,12 +355,13 @@ verdict suite drive the write, every reason and the removal, with a copy that re
 suite drive `lineage --forget`, with a copy that compares the ids as spelled as the control of the
 two spellings and one whose read cap is 2.
 
-Accepted gaps of the release record: a takeover through PLM's copy, one with `--no-record` and one
+Accepted gaps of the release record: a takeover through the `/zensu:session-trail` of an earlier
+Zensu release, one with `--no-record` and one
 whose continuing session got another Claude Code session id before the release leave no record; every
 applied run adds one, so a repeated `--apply` leaves two for the same pair; one written under
 another config root (`--config-dir`, `CLAUDE_CONFIG_DIR`) lies where the Session Hub, which reads
-`~/.claude` alone, does not look; PLM's
-`lineage --forget` removes the edges of a session and leaves its release records; and
+`~/.claude` alone, does not look; the
+`lineage --forget` of an earlier Zensu release removes the edges of a session and leaves its release records; and
 `lineage --diagnose` does not look at `releases/`, so only `lineage --forget` names a release record
 it could not read.
 
@@ -433,7 +433,7 @@ fails loudly when they disagree. These caveats live here and NOT in the manifest
 `note` field there is a CI-wide outage rather than documentation.
 
 **The win32 process probe is the suite's Windows cost driver.** `processTable()` in
-`skills/session-trail/scripts/trail.mjs` runs `Get-CimInstance Win32_Process` and keys every
+`plugins/session-hub/skills/session-trail/scripts/trail.mjs` runs `Get-CimInstance Win32_Process` and keys every
 window label on the pid plus its start time; when it yields nothing, `windowKey()` answers
 null, no `labels.json` window entry is written, and L32c-control, L35, L35c, L52-control, L52
 and L52a fail against a file that was never created. Its known failure is a STALL, not an
@@ -484,8 +484,7 @@ real checks fail for a reason unrelated to their subject:
 instead — and it does NOT skip itself on Windows: `trailrun` sets `USERPROFILE`
 alongside `HOME` and that suite's own
 V0 probe measures the PAIR, so the redirection succeeds where `os.homedir()` reads
-`USERPROFILE`. §"Git Mutation Tables" says the WC block "will therefore run on
-Windows", and the two paragraphs agree. Both suites
+`USERPROFILE`. Both suites
 also unset `CLAUDE_CONFIG_DIR`, because `trail.mjs` honours it and `$HOME` is only a
 fallback. With it exported, an invocation that does not name `--config-dir` resolves
 the developer's real config root instead. A fixture read there finds no fixture

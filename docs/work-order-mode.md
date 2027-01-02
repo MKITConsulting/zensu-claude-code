@@ -126,7 +126,8 @@ it asks the work-order hook library whether this session's marker binds it, the 
 wakes the work-order hooks. Every other `zensu` mutation follows the write-gate's ordinary rules
 there: a person's decision, a work-order protocol verb and a CI upload (`zensu ci commits`,
 `coverage` and `pull-request`) are denied even inside a skill window, an AI-work capture command
-(`ai-work bind`, `start`, `submit` and `recover`) passes on the main thread without a window and
+(`ai-work bind`, `start`, `submit`, `report` and `recover`; `ai-work context`, `get` and `status` are
+reads) passes on the main thread without a window and
 stays denied to a subagent, any other mutation passes only inside a window that declares it, and
 the deliberate `ZENSU_MCP_GATE=off` one-off passes any of them. `zensu auth token` is denied before
 any of those rules applies, and in a token session the CLI refuses it as well, because it prints no

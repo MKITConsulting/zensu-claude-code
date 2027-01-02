@@ -3,10 +3,10 @@ set -u
 umask 022
 
 # Behavioural contract for the session-trail TAKEOVER verdict (V*) AND for the
-# WRITES anchor (W*, under their own banner below) — two contracts, one file,
-# because both are driven by the same synthetic-HOME fixture harness. Beside those
-# two it also carries the WT8 family (the takeover-destination contract), the WC*
-# continuation block, the V21 turn-activity family (the verdict's ended-its-last-
+# renderer bounds of the briefs and surveys (W*, under their own banner below) — two
+# contracts, one file, because both are driven by the same synthetic-HOME fixture
+# harness. Beside those two it also carries the WT8 family (the takeover-destination
+# contract), the V21 turn-activity family (the verdict's ended-its-last-
 # turn age read from the record that ended the turn, and every other age, window
 # and order from the newest turn record, in the verdict and in show, list, limited
 # and both briefs), the SEL* selector-resolution family (resolve() run with
@@ -49,18 +49,13 @@ umask 022
 PLUGIN_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 HUB_SKILL_DIR="$PLUGIN_DIR/plugins/session-hub/skills/session-trail"
 HUB_TRAIL_MJS="$HUB_SKILL_DIR/scripts/trail.mjs"
-PLM_TRAIL_MJS="$PLUGIN_DIR/skills/session-trail/scripts/trail.mjs"
 TRAIL_MJS="$HUB_TRAIL_MJS"
 
 PASS=0; FAIL=0; SKIP=0
-GRADED_COPY=""
 UNBOUND_LABELS=0
 graded_copy() {
-  COPY_TAG="$GRADED_COPY"
-  [ -n "$COPY_TAG" ] && return 0
   case "$TRAIL_MJS" in
     ("$HUB_TRAIL_MJS") COPY_TAG=hub ;;
-    ("$PLM_TRAIL_MJS") COPY_TAG=plm ;;
     (*) COPY_TAG=unbound; UNBOUND_LABELS=$((UNBOUND_LABELS+1)) ;;
   esac
 }
@@ -184,26 +179,6 @@ if [ "$RESOLVED_HOME" != "$FAKE" ]; then
   report; exit 0
 fi
 check "V0 os.homedir() follows the synthetic HOME, so every fixture below is read instead of the real machine" PASS
-
-# V0b — the WC block runs trail.mjs under its OWN synthetic home ($CONT_HOME, the
-# canonical spelling), and every one of those invocations has to redirect the same
-# PAIR trailrun does. The probe above measures the pair, so a block that sets only
-# HOME is NOT skipped on Windows — it runs, `os.homedir()` keeps pointing at the
-# real profile, the fixture session is not found, and every check inside fails for
-# a reason unrelated to what it names. Counted out of the source rather than
-# asserted per call site: an invocation added later without the pair fails here
-# instead of on the next weekly Windows run. Both needles are assembled with
-# backslashes so this check cannot match itself.
-V0B_H_NEEDLE="HOME=\"\$CONT_HOME\""
-V0B_U_NEEDLE="USERPROFILE=\"\$CONT_HOME\""
-V0B_SELF="$PLUGIN_DIR/tests/structure/test-session-trail-verdict.sh"
-V0B_H="$(grep -oF -- "$V0B_H_NEEDLE" "$V0B_SELF" | wc -l | tr -d ' ')"
-V0B_U="$(grep -oF -- "$V0B_U_NEEDLE" "$V0B_SELF" | wc -l | tr -d ' ')"
-if [ "${V0B_H:-0}" -gt 0 ] && [ "${V0B_H:-0}" = "${V0B_U:-0}" ]; then
-  check "V0b every \$CONT_HOME invocation redirects USERPROFILE too, so the WC block measures the fixture on Windows" PASS
-else
-  check "V0b \$CONT_HOME redirections disagree: HOME=${V0B_H:-0} USERPROFILE=${V0B_U:-0} — every HOME redirection in the WC block needs USERPROFILE beside it" FAIL
-fi
 
 # ── Fixture builder ─────────────────────────────────────────────────────────
 # Written as a script rather than inlined per case: the transcripts need real
@@ -2570,60 +2545,15 @@ fi
 # V-clock report a lapsed budget for checks that were comfortably inside it.
 CLOCK_IDLE="$(field aaaaaaaa-0000-0000-0000-000000000001 takeover.idleMin)"
 
-# ── W* — the WRITES anchor, and the renderer bounds around it ───────────────
-# While the opt-in source-write gate is on, a takeover into another worktree can
-# edit and test but cannot commit: that gate compares every write against the
-# session's IMMUTABLE project root, and only /zensu:adopt-session --reanchor moves it. `show` therefore reports whether the
-# TARGET worktree is this session's own anchor, and the whole point of the line
-# is that it must never answer "allowed" off a measurement that failed.
-#
-# The caller root is read ONLY from the environment, and that is the fix for the
-# defect this block also pins: a cwd-derived guess measures the wrong subject —
-# after a `cd` into the target it reports the target itself, and for a session
-# started in a subdirectory it reports the repo root — producing a confident
-# "allowed" for writes the gate refuses. Every case that means to exercise the
-# NO-CHANNEL branch strips both variables explicitly with `env -u`, because a
-# suite run from inside a hook environment would otherwise inherit one and
-# silently test the branch above it.
-#
-# The fixture worktrees are never created on disk (mkfix.mjs writes only the
-# transcript and registry records), so `realpathSync.native` throws inside
-# `canonicalDir` and both sides keep their lexical spelling — which is why W1b
-# exists: without a spelling-divergent pair nothing here would fail if the
-# normalization were deleted.
-TRAIL_MJS="$PLM_TRAIL_MJS"
-WT_A="$FAKE/work/wt-aaaaaaaa"
+# ── W* — the renderer bounds of the briefs and surveys ─────────────────────
 SID_A=aaaaaaaa-0000-0000-0000-000000000001
-
-# `writeAnchor`'s body, extracted once, plus a control fixture the probe pattern
-# MUST match. Without the control an edit that broke the pattern would report
-# "no process.cwd() found" — a silent PASS — which is exactly what the previous
-# spelling of W3b did for a different reason.
-WRITE_ANCHOR_BODY="$(awk '/^function writeAnchor\(/{f=1} f{print} f&&/^}/{exit}' "$TRAIL_MJS")"
-CWD_NEEDLE='process.cwd()'
-# Spelled out, NOT interpolated from CWD_NEEDLE. Deriving the haystack from the
-# needle makes the probe true for every possible needle — including a typo such as
-# `procss.cwd()`, which is exactly the broken-pattern case this control exists to
-# catch. The sibling suite states the same anti-pattern for its own controls.
-CWD_IN_ANCHOR_PATTERN_SOURCE="  const top = git(process.cwd(), ['rev-parse']);"
-[ -n "$WRITE_ANCHOR_BODY" ] || check "W3b-pre writeAnchor body could not be extracted — every structural arm below is inert" FAIL
-
-# Only the WRITES block, so a needle cannot be satisfied by the WORKTREE row
-# cmdShow prints unconditionally. W2's target-root assertion was vacuous against
-# full stdout for exactly that reason.
-# -A4 tracks `writesLines`' LONGEST branch (head + 4 lines on the denied/unknown
-# path; the allowed path is head + 3). There is no headroom: a sixth line added to
-# either branch silently truncates the block for every arm that reads it, and the
-# arms are presence checks, so the loss would not announce itself.
-writes_block() { grep -E -A4 '^WRITES' || true; }
 
 # A mutated copy of trail.mjs must sit at the same DEPTH inside a plugin-shaped tree,
 # never loose in $FAKE. The script statically imports `./session-lineage-v1.mjs` and
 # resolves `../../../hooks/lib/claude-path-v1.js` at start-up, so a bare copy fails to
 # LOAD -- and every arm below it then reads "the command produced nothing" as though
 # it were the property under test. Measured: all three mutant arms went inert that way
-# at once. `bash-source-write-parse.js` is deliberately NOT staged, because W22's whole
-# subject is that gate being absent.
+# at once.
 mutant_path() { # <tag> -> path to place the mutated trail.mjs at
   local d="$FAKE/mut-$1/skills/session-trail/scripts" src="${TRAIL_MJS%/*}"
   local lib="$src/../../../hooks/lib"
@@ -2633,380 +2563,6 @@ mutant_path() { # <tag> -> path to place the mutated trail.mjs at
   printf '%s' "$d/trail.mjs"
 }
 
-W_ALLOWED="$(ZENSU_PROJECT_ROOT="$WT_A" HOME="$FAKE" node "$TRAIL_MJS" show "$SID_A" --all --no-git 2>/dev/null | writes_block)"
-W1_BAD=""
-case "$W_ALLOWED" in "WRITES   allowed"*) ;; *) W1_BAD="$W1_BAD anchor-match-not-allowed" ;; esac
-# `allowed` must say it is NECESSARY, not SUFFICIENT. The function's own header
-# records that of its three known narrowings, two err toward `allowed` — rule (A)
-# can still refuse an in-anchor raw shell overwrite of tracked source, and this
-# helper realpaths BOTH sides while the gate realpaths only its roots and resolves
-# a `cd` operand lexically. So the design's stated fail-safe was applied to the
-# `null` branch and dropped on the one branch that can actually mislead: a reader
-# who acts on a bare "allowed" and then hits a deny is back in the state this whole
-# feature exists to remove, minus any warning. The other two verdicts carry their
-# caveat; this one must too.
-case "$W_ALLOWED" in *"ecessary"*) ;; *) W1_BAD="$W1_BAD allowed-claims-sufficiency" ;; esac
-if [ -z "$W1_BAD" ]; then
-  check "W1 the target worktree IS this session's anchor -> allowed, stated as necessary not sufficient" PASS
-else
-  check "W1 anchor-match render:$W1_BAD (got '$(printf '%s' "${W_ALLOWED:-<empty>}" | head -1)')" FAIL
-fi
-
-# W1b — the comparison is CONTAINMENT, not equality, because that is what the gate
-# does (`within(projectRoot, p)`). This repo nests every worktree under the main
-# checkout, so equality would report the ordinary layout as denied. The nested
-# probe is the bite. The trailing-slash probe is a spelling-tolerance regression
-# pin ONLY — `path.resolve` already normalizes a trailing separator, so it does
-# NOT make `canonicalDir` load-bearing; W1c is what does that.
-W1B_BAD=""
-W_NESTED="$(ZENSU_PROJECT_ROOT="$FAKE/work" HOME="$FAKE" node "$TRAIL_MJS" show "$SID_A" --all --no-git 2>/dev/null | writes_block)"
-case "$W_NESTED" in "WRITES   allowed"*) ;; *) W1B_BAD="$W1B_BAD nested-worktree-not-covered" ;; esac
-W_SLASH="$(ZENSU_PROJECT_ROOT="$WT_A/" HOME="$FAKE" node "$TRAIL_MJS" show "$SID_A" --all --no-git 2>/dev/null | writes_block)"
-case "$W_SLASH" in "WRITES   allowed"*) ;; *) W1B_BAD="$W1B_BAD trailing-slash-spelling-not-normalized" ;; esac
-# The discriminator: a SIBLING of the anchor must still be denied, or "containment"
-# would just be "always true".
-W_SIB="$(ZENSU_PROJECT_ROOT="$FAKE/work/wt-other" HOME="$FAKE" node "$TRAIL_MJS" show "$SID_A" --all --no-git 2>/dev/null | writes_block)"
-case "$W_SIB" in *"WRITES   denied here"*) ;; *) W1B_BAD="$W1B_BAD sibling-not-denied" ;; esac
-if [ -z "$W1B_BAD" ]; then
-  check "W1b the anchor test is containment (nested covered, trailing slash normalized, sibling still denied)" PASS
-else
-  check "W1b containment semantics:$W1B_BAD" FAIL
-fi
-
-# W1c — `canonicalDir` is load-bearing. Every other W case compares spellings that
-# `path.resolve` alone already reconciles, so all of them stay green if the
-# realpath is deleted. This one needs a worktree that EXISTS on disk, reached
-# through a symlinked spelling of its anchor: without `realpathSync` the two sides
-# are lexically unrelated and the verdict flips to denied.
-#
-# The symlink is confirmed rather than assumed — `ln -s` can be satisfied by a
-# copy on some hosts, and the two directories would then genuinely differ, making
-# a DENY correct and this check fail for a reason unrelated to its contract.
-REAL_ANCHOR="$FAKE/real-anchor"
-LINK_ANCHOR="$FAKE/link-anchor"
-SID_LINK=dddddddd-0000-0000-0000-0000000000d1
-mkdir -p "$REAL_ANCHOR/wt-linked" 2>/dev/null
-ln -s "$REAL_ANCHOR" "$LINK_ANCHOR" 2>/dev/null
-LINK_OK="$(HOME="$FAKE" node -e '
-try { const fs=require("node:fs");
-  process.stdout.write(fs.realpathSync.native(process.argv[1]) === fs.realpathSync.native(process.argv[2]) ? "yes" : "no");
-} catch { process.stdout.write("no"); }' "$LINK_ANCHOR" "$REAL_ANCHOR" 2>/dev/null)"
-# SECOND premise, and the one this check silently rested on. The fixture anchors on
-# the SYMLINKED spelling and targets the REAL one, so the two readings inside
-# `containment` disagree — and produce `unknown` — only while `$FAKE` is not its own
-# realpath. On macOS that holds because `/var` is a symlink; on a host whose
-# `mktemp -d` root is canonical both readings land inside and the answer is
-# `allowed`. The blocking job runs on ubuntu-latest, so a single hardcoded
-# expectation is red on one of the two hosts whatever it says.
-#
-# It BRANCHES rather than skipping, because skipping on a canonical temp root would
-# throw away the only coverage of the anchor-side realpath on exactly the host CI
-# uses. Measured both ways: on a canonical root the shipped code renders `allowed`,
-# and the same fixture with the anchor-side realpath removed renders `denied here`.
-FAKE_CANONICAL="$(HOME="$FAKE" node -e '
-try { const fs=require("node:fs");
-  process.stdout.write(fs.realpathSync.native(process.argv[1]) === process.argv[1] ? "yes" : "no");
-} catch { process.stdout.write("unknown"); }' "$FAKE" 2>/dev/null)"
-if [ "$LINK_OK" != "yes" ]; then
-  skip "W1c canonicalDir realpath probe (this host did not produce a real symlink)"
-elif [ "$FAKE_CANONICAL" = "unknown" ]; then
-  skip "W1c symlinked-anchor verdict (this host would not report whether its temp root is canonical, so neither expectation can be selected)"
-else
-  HOME="$FAKE" node -e '
-const fs=require("node:fs"), path=require("node:path");
-const [home, sid, wt] = process.argv.slice(1);
-const dir = path.join(home, ".claude", "projects", wt.replace(/[^A-Za-z0-9]/g, "-"));
-fs.mkdirSync(dir, { recursive: true });
-const iso = new Date(Date.now() - 3600000).toISOString();
-fs.writeFileSync(path.join(dir, `${sid}.jsonl`), [
-  JSON.stringify({ type:"user", message:{role:"user",content:"start"}, cwd:wt, gitBranch:"fixture", isSidechain:false, timestamp:iso }),
-  JSON.stringify({ type:"assistant", message:{role:"assistant",content:[{type:"text",text:"done"}],stop_reason:"end_turn"}, cwd:wt, isSidechain:false, timestamp:iso })
-].join("\n") + "\n");
-' "$FAKE" "$SID_LINK" "$REAL_ANCHOR/wt-linked" 2>/dev/null
-  W1C="$(ZENSU_PROJECT_ROOT="$LINK_ANCHOR" HOME="$FAKE" node "$TRAIL_MJS" show "$SID_LINK" --all --no-git 2>/dev/null | writes_block)"
-  W1C_BAD=""
-  if [ "$FAKE_CANONICAL" = "no" ]; then
-    # NON-CANONICAL temp root (macOS, where `/var` is itself a symlink). The target
-    # is written out as `/var/…` and resolves to `/private/var/…`, so the literal and
-    # resolved readings disagree and the answer must be `unknown`. Taking the resolved
-    # reading alone would answer `allowed` for a target the gate refuses when the
-    # literal spelling is the one written — a guess in the one direction this verdict
-    # may not guess in. The reason is asserted too, so a `null` arriving from some
-    # other cause cannot satisfy this arm.
-    case "$W1C" in
-      "WRITES   unknown"*) ;;
-      "WRITES   allowed"*) W1C_BAD="$W1C_BAD resolved-reading-taken-alone-and-rendered-allowed" ;;
-      *) W1C_BAD="$W1C_BAD symlinked-anchor-verdict-unexpected(got='$(printf '%s' "${W1C:-<empty>}" | head -1)')" ;;
-    esac
-    case "$W1C" in
-      *"literal and resolved spellings disagree"*) ;;
-      *) W1C_BAD="$W1C_BAD ambiguity-reason-not-named" ;;
-    esac
-    W1C_LABEL="W1c a symlinked worktree is reported as not determinable, and the dual reading is what detects it"
-  else
-    # CANONICAL temp root (ubuntu-latest, where the blocking job runs). Nothing in the
-    # TARGET's spelling resolves elsewhere, so both readings agree and the verdict
-    # turns entirely on the ANCHOR: the realpath maps `…/link-anchor` onto
-    # `…/real-anchor`, which contains the worktree. Drop the anchor-side realpath and
-    # the same fixture renders `denied here` — which is what makes this arm a bite on
-    # the host that would otherwise have skipped it.
-    case "$W1C" in
-      "WRITES   allowed"*) ;;
-      "WRITES   denied here"*) W1C_BAD="$W1C_BAD anchor-not-canonicalized-so-its-own-worktree-reads-as-outside" ;;
-      *) W1C_BAD="$W1C_BAD symlinked-anchor-verdict-unexpected(got='$(printf '%s' "${W1C:-<empty>}" | head -1)')" ;;
-    esac
-    W1C_LABEL="W1c a symlinked anchor is resolved before the comparison, so its own worktree reads as contained"
-  fi
-  if [ -z "$W1C_BAD" ]; then
-    check "$W1C_LABEL" PASS
-  else
-    check "W1c symlinked anchor:$W1C_BAD" FAIL
-  fi
-fi
-
-W_DENIED="$(ZENSU_PROJECT_ROOT="$FAKE/work/somewhere-else" HOME="$FAKE" node "$TRAIL_MJS" show "$SID_A" --all --no-git 2>/dev/null | writes_block)"
-W2_BAD=""
-case "$W_DENIED" in *"WRITES   denied here"*) ;; *) W2_BAD="$W2_BAD no-denied-line" ;; esac
-# Both roots must be NAMED. A deny that says only "outside this session's root"
-# leaves the reader unable to tell which two directories disagreed.
-case "$W_DENIED" in *"$FAKE/work/somewhere-else"*) ;; *) W2_BAD="$W2_BAD caller-root-not-named" ;; esac
-case "$W_DENIED" in *"$WT_A"*) ;; *) W2_BAD="$W2_BAD target-root-not-named" ;; esac
-case "$W_DENIED" in *"source-write gate (rules B/C)"*) ;; *) W2_BAD="$W2_BAD gate-not-named" ;; esac
-case "$W_DENIED" in *"COMMIT needs a session whose own anchor contains that worktree"*) ;; *) W2_BAD="$W2_BAD route-not-named" ;; esac
-case "$W_DENIED" in *"is opt-in (hooks.bashWriteGate: true) and off by default"*) ;; *) W2_BAD="$W2_BAD opt-in-bound-not-named" ;; esac
-case "$W_DENIED" in *"review-chain reviewers read only inside the anchor"*) ;; *) W2_BAD="$W2_BAD review-chain-reason-not-named" ;; esac
-case "$W_DENIED" in *"WRITES   allowed"*) W2_BAD="$W2_BAD claims-allowed" ;; esac
-if [ -z "$W2_BAD" ]; then
-  check "W2 a worktree outside the anchor renders denied, names both roots, the rules and the route" PASS
-else
-  check "W2 outside-anchor render:$W2_BAD" FAIL
-fi
-
-# W3 — the fail-safe direction, and the one case that must NEVER read "allowed".
-# With no env channel there is no measurement at all, which is the ORDINARY state
-# of a subprocess a session spawns. The premise is asserted, not assumed: the
-# `source` field must read `unknown`, so a lapsed premise names itself instead of
-# failing on the contract.
-W_UNKNOWN="$(cd "$FAKE" && env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR HOME="$FAKE" node "$TRAIL_MJS" show "$SID_A" --all --no-git 2>/dev/null)"
-W3_BAD=""
-case "$W_UNKNOWN" in *"WRITES   unknown"*) ;; *) W3_BAD="$W3_BAD no-unknown-line" ;; esac
-case "$W_UNKNOWN" in *"assume denied"*) ;; *) W3_BAD="$W3_BAD fail-safe-direction-not-stated" ;; esac
-case "$W_UNKNOWN" in *"WRITES   allowed"*) W3_BAD="$W3_BAD claims-allowed-off-an-unmeasured-anchor" ;; esac
-# The reason must be actionable. Echoing the `source` field here prints the
-# literal string "unknown", i.e. "was not measured (unknown)".
-case "$W_UNKNOWN" in *"no ZENSU_PROJECT_ROOT or CLAUDE_PROJECT_DIR"*) ;; *) W3_BAD="$W3_BAD reason-not-named" ;; esac
-W3_SOURCE="$(cd "$FAKE" && env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR HOME="$FAKE" node "$TRAIL_MJS" show "$SID_A" --all --no-git --json 2>/dev/null \
-  | HOME="$FAKE" node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const w=JSON.parse(s).writes;process.stdout.write(`${w.source}/${w.covered}`)}catch{process.stdout.write("PARSE_ERROR")}})')"
-[ "$W3_SOURCE" = "unknown/null" ] || W3_BAD="$W3_BAD premise-or-json-shape(got=$W3_SOURCE)"
-if [ -z "$W3_BAD" ]; then
-  check "W3 an unmeasured anchor renders unknown-assume-denied on both carriers, never allowed" PASS
-else
-  check "W3 unmeasured-anchor render:$W3_BAD" FAIL
-fi
-
-# W3b — the cwd-derivation regression pin. An earlier build resolved the caller
-# root from `git rev-parse --show-toplevel` of `process.cwd()`, which measures the
-# wrong subject: after a `cd` into the target it reports the target itself, and
-# for a session started in a subdirectory it reports the repo root. Both rendered
-# a confident `allowed` for writes the gate refuses. Run from inside a real git
-# checkout with both env channels stripped: a cwd-derived measurement would
-# resolve to SOMETHING and answer allowed or denied; the env-only reader must
-# still say `unknown`.
-#
-# The premise is a PREDICATE rather than an inline test, because W3c exercises it
-# in both directions — a guard that always answered yes would restore exactly the
-# silent-pass this fixes.
-w3b_is_checkout() { # <dir>
-  ( cd "$1" 2>/dev/null && git rev-parse --show-toplevel >/dev/null 2>&1 )
-}
-W3B_BAD=""
-if ! w3b_is_checkout "$PLUGIN_DIR"; then
-  # Not a failure: on such a tree a cwd-derived reader would resolve to nothing
-  # either, so the three arms below would pass without discriminating anything.
-  # The structural arm still runs.
-  skip "W3b behavioural arms (\$PLUGIN_DIR is not a git checkout, so a cwd-derived reader would answer unknown here too)"
-else
-W3B="$(cd "$PLUGIN_DIR" && env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR HOME="$FAKE" node "$TRAIL_MJS" show "$SID_A" --all --no-git 2>/dev/null | writes_block)"
-case "$W3B" in *"WRITES   unknown"*) ;; *) W3B_BAD="$W3B_BAD cwd-became-a-channel" ;; esac
-case "$W3B" in *"WRITES   allowed"*) W3B_BAD="$W3B_BAD claims-allowed-from-cwd" ;; esac
-case "$W3B" in *"WRITES   denied here"*) W3B_BAD="$W3B_BAD claims-denied-from-cwd" ;; esac
-fi
-# The structural half, UNCONDITIONAL. It was previously gated behind a grep for
-# the `--show-toplevel` literal the fix removed, so the whole `&&` chain
-# short-circuited and the scan never ran — an inert guard reading as a pin.
-CWD_PROBE="$(printf '%s\n' "$CWD_IN_ANCHOR_PATTERN_SOURCE" | grep -cF "$CWD_NEEDLE")"
-[ "$CWD_PROBE" -ge 1 ] 2>/dev/null || W3B_BAD="$W3B_BAD probe-pattern-inert"
-printf '%s\n' "$WRITE_ANCHOR_BODY" | grep -qF "$CWD_NEEDLE" && W3B_BAD="$W3B_BAD writeAnchor-reads-process-cwd"
-if [ -z "$W3B_BAD" ]; then
-  check "W3b the anchor is never derived from this process's cwd" PASS
-else
-  check "W3b cwd independence:$W3B_BAD" FAIL
-fi
-
-# W3c — W3b's PREMISE, which was the one premise in this file left unasserted.
-# W3b's three behavioural arms discriminate only because $PLUGIN_DIR really is a
-# git checkout: a cwd-derived reader would resolve a toplevel there and answer
-# `allowed` or `denied here`, which is what makes `unknown` mean something. On a
-# plugin tree WITHOUT `.git` — a release zip, a vendored copy, a `--plugin-dir`
-# tree — `git rev-parse` returns nothing, a regressed reader answers `unknown`
-# too, and all three arms pass having proved nothing. Every other premise in this
-# file self-names on lapse (V0, V-clock, W1c, W9, W8b); this one did not.
-#
-# The predicate is exercised in BOTH directions on this host, so a function that
-# always answers yes — or always no — cannot satisfy it.
-W3C_BAD=""
-w3b_is_checkout "$PLUGIN_DIR" || W3C_BAD="$W3C_BAD plugin-dir-not-recognized-as-a-checkout"
-w3b_is_checkout "$FAKE" && W3C_BAD="$W3C_BAD non-checkout-recognized-as-a-checkout"
-if [ -z "$W3C_BAD" ]; then
-  check "W3c the W3b premise predicate answers both directions on this host" PASS
-else
-  check "W3c W3b premise predicate:$W3C_BAD" FAIL
-fi
-
-# W4 — the JSON carrier. `show --json` skips every renderer, so a consumer that
-# reads the payload would otherwise see none of the above.
-w_field() { # <env-assignment-or-empty> <dotted-path>
-  local root="$1" key="$2"
-  ZENSU_PROJECT_ROOT="$root" HOME="$FAKE" node "$TRAIL_MJS" show "$SID_A" --all --no-git --json 2>/dev/null \
-    | HOME="$FAKE" node -e '
-const key = process.argv[1];
-let s = "";
-process.stdin.on("data", (d) => { s += d; });
-process.stdin.on("end", () => {
-  let o;
-  try { o = JSON.parse(s); } catch { process.stdout.write("PARSE_ERROR"); return; }
-  let v = o;
-  for (const part of key.split(".")) { if (v == null) break; v = v[part]; }
-  process.stdout.write(v === undefined ? "ABSENT" : String(v));
-});' "$key"
-}
-W4_BAD=""
-[ "$(w_field "$WT_A" writes.covered)" = "true" ] || W4_BAD="$W4_BAD covered-not-true-inside-anchor"
-[ "$(w_field "$FAKE/work/somewhere-else" writes.covered)" = "false" ] || W4_BAD="$W4_BAD covered-not-false-outside-anchor"
-[ "$(w_field "$WT_A" writes.source)" = "env:ZENSU_PROJECT_ROOT" ] || W4_BAD="$W4_BAD source-not-reported"
-[ "$(w_field "$WT_A" writes.callerRoot)" = "$WT_A" ] || W4_BAD="$W4_BAD callerRoot-not-carried"
-[ "$(w_field "$WT_A" writes.targetRoot)" = "$WT_A" ] || W4_BAD="$W4_BAD targetRoot-not-carried"
-# The field name is part of the contract: `same` would describe an equality test,
-# which is not what the gate does and not what this computes.
-[ "$(w_field "$WT_A" writes.same)" = "ABSENT" ] || W4_BAD="$W4_BAD stale-same-field-still-emitted"
-if [ -z "$W4_BAD" ]; then
-  check "W4 show --json carries the writes object beside takeover, keyed 'covered'" PASS
-else
-  check "W4 writes JSON carrier:$W4_BAD" FAIL
-fi
-
-# W5 — `--repo` selects what to SCAN, never where this session is anchored.
-# Reading the anchor from that flag would report a worktree outside the anchor as
-# writable whenever the caller happened to point `--repo` at it. The env channel
-# is supplied here so the check discriminates the FLAG rather than re-testing the
-# no-channel branch W3/W3b already own.
-W_REPO="$(ZENSU_PROJECT_ROOT="$FAKE/work/somewhere-else" HOME="$FAKE" node "$TRAIL_MJS" show "$SID_A" --all --no-git --repo "$WT_A" 2>/dev/null | writes_block)"
-W5_BAD=""
-case "$W_REPO" in *"WRITES   denied here"*) ;; *) W5_BAD="$W5_BAD repo-flag-became-the-anchor" ;; esac
-case "$W_REPO" in *"WRITES   allowed"*) W5_BAD="$W5_BAD claims-allowed" ;; esac
-if [ -z "$W5_BAD" ]; then
-  check "W5 --repo never becomes the write anchor" PASS
-else
-  check "W5 --repo anchor independence:$W5_BAD (out='$(printf '%s' "$W_REPO" | head -1)')" FAIL
-fi
-
-# W6 — the second env channel, and the precedence between them. Without the
-# mismatched ZENSU_PROJECT_ROOT in the second probe, a reader that consulted
-# CLAUDE_PROJECT_DIR first would pass both arms.
-W6_BAD=""
-W6_FALLBACK="$(env -u ZENSU_PROJECT_ROOT CLAUDE_PROJECT_DIR="$WT_A" HOME="$FAKE" node "$TRAIL_MJS" show "$SID_A" --all --no-git --json 2>/dev/null \
-  | HOME="$FAKE" node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write(String(JSON.parse(s).writes.source))}catch{process.stdout.write("PARSE_ERROR")}})')"
-[ "$W6_FALLBACK" = "env:CLAUDE_PROJECT_DIR" ] || W6_BAD="$W6_BAD claude-project-dir-not-honoured(got=$W6_FALLBACK)"
-W6_PRECEDENCE="$(ZENSU_PROJECT_ROOT="$FAKE/work/somewhere-else" CLAUDE_PROJECT_DIR="$WT_A" HOME="$FAKE" node "$TRAIL_MJS" show "$SID_A" --all --no-git --json 2>/dev/null \
-  | HOME="$FAKE" node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const w=JSON.parse(s).writes;process.stdout.write(`${w.source}/${w.covered}`)}catch{process.stdout.write("PARSE_ERROR")}})')"
-[ "$W6_PRECEDENCE" = "env:ZENSU_PROJECT_ROOT/false" ] || W6_BAD="$W6_BAD precedence-wrong(got=$W6_PRECEDENCE)"
-if [ -z "$W6_BAD" ]; then
-  check "W6 CLAUDE_PROJECT_DIR is the second channel and ZENSU_PROJECT_ROOT outranks it" PASS
-else
-  check "W6 anchor env channels:$W6_BAD" FAIL
-fi
-
-# W7 — the write-anchor caution reaches the RENDERED briefs, and carries the
-# containment wording. T29 in the sibling suite counts call sites in the source;
-# only this can show the text actually lands in the two artifacts a reader opens.
-W7_BAD=""
-for verb in takeover handoff; do
-  BRIEF="$(HOME="$FAKE" node "$TRAIL_MJS" "$verb" "$SID_A" --all 2>/dev/null)"
-  case "$BRIEF" in *"can edit files there but cannot commit"*) ;; *) W7_BAD="$W7_BAD $verb-missing-caution" ;; esac
-  case "$BRIEF" in *"does not CONTAIN"*) ;; *) W7_BAD="$W7_BAD $verb-not-containment-wording" ;; esac
-  case "$BRIEF" in *"while the opt-in Zensu source-write gate is on"*) ;; *) W7_BAD="$W7_BAD $verb-opt-in-bound-missing" ;; esac
-  case "$BRIEF" in *"will go through the Zensu review chain"*) ;; *) W7_BAD="$W7_BAD $verb-review-chain-reason-missing" ;; esac
-done
-if [ -z "$W7_BAD" ]; then
-  check "W7 both rendered briefs carry the write-anchor caution in containment wording" PASS
-else
-  check "W7 rendered brief write-anchor caution:$W7_BAD" FAIL
-fi
-
-# W7b — the two STRUCTURAL properties of the briefs, which W7 does not see. Both
-# already hold; this is a regression pin with its own bite arm, not a bite.
-#
-# (1) The takeover JSON payload must CARRY the measured `writes` object, and the
-# markdown brief must not. The split is the reader, not the verb: `--json` is read
-# by the session that ran the command, in the very process whose environment was
-# measured, so withholding it made this the one single-selector invocation with no
-# write-anchor information at all. The MARKDOWN brief is written by one session for
-# a DIFFERENT one to open later, where a verdict measured against the writer's
-# anchor would be reported to a reader it was never about — which is why
-# `writeAnchorCaution` there stays static. Arm (2) below is what holds that half.
-#
-# (2) The write-anchor caution must sit INSIDE the parsed body, above the end
-# marker. W7 greps the whole brief, so moving the bullet below
-# `--- END … MARKDOWN ---`, where a reader that stops at the marker never sees it,
-# leaves W7 green.
-W7B_BAD=""
-W7B_TAKEOVER_WRITES="$(HOME="$FAKE" node "$TRAIL_MJS" takeover "$SID_A" --all --json 2>/dev/null \
-  | HOME="$FAKE" node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write(JSON.parse(s).writes===undefined?"ABSENT":"PRESENT")}catch{process.stdout.write("PARSE_ERROR")}})')"
-[ "$W7B_TAKEOVER_WRITES" = "PRESENT" ] || W7B_BAD="$W7B_BAD takeover-payload-lost-its-measured-writes(got=$W7B_TAKEOVER_WRITES)"
-for verb in takeover handoff; do
-  W7B_BRIEF="$(HOME="$FAKE" node "$TRAIL_MJS" "$verb" "$SID_A" --all 2>/dev/null)"
-  W7B_CAUT_AT="$(printf '%s\n' "$W7B_BRIEF" | grep -an 'Before editing' | head -1 | cut -d: -f1)"
-  W7B_END_AT="$(printf '%s\n' "$W7B_BRIEF" | grep -an '^--- END .* MARKDOWN ---$' | head -1 | cut -d: -f1)"
-  if [ -z "$W7B_CAUT_AT" ] || [ -z "$W7B_END_AT" ]; then
-    W7B_BAD="$W7B_BAD $verb-write-anchor-caution-or-marker-not-located"
-  elif [ "$W7B_CAUT_AT" -ge "$W7B_END_AT" ] 2>/dev/null; then
-    W7B_BAD="$W7B_BAD $verb-write-anchor-caution-outside-the-parsed-body"
-  fi
-done
-# The BITE arm, in the direction the assertion now runs. Arm (1) asserts a field is
-# THERE, so the mutation removes it and the same extraction must report ABSENT — if
-# it does not, the extraction is reading something other than the payload field and
-# says so here rather than reading as coverage.
-# Main's needle, which keys on the `writes` KEY alone rather than on its adjacency to
-# a neighbour: keying on `writes: …, skipped: SKIPPED }` retired the bite the moment
-# any other field joined the same literal, which is exactly what this branch's
-# `lineage` field did. Kept with this branch's `mutant_path`, because a mutated copy
-# loose in $FAKE cannot LOAD -- trail.mjs statically imports its sibling module.
-W7B_MUT="$(mutant_path w7b)"
-# The needle keys on the payload KEY and accepts any single-expression value, rather
-# than on one spelling of the value. It was `writes: writeAnchor(r.wt), ` verbatim,
-# and it went inert — reporting PRESENT with nothing mutated — the moment the call
-# was hoisted to a local so a second field could reuse the same measured object.
-# That is the third time a pin here nailed a SPELLING and broke on a change that
-# strengthened what it protects; the guard below now tests the mutation's own
-# postcondition (no payload carries a `writes:` key any more) instead of asserting
-# the old text is gone, so it cannot pass while the sed matched nothing.
-sed -E 's/writes: [A-Za-z_][A-Za-z0-9_.]*(\([^)]*\))?, //' "$TRAIL_MJS" > "$W7B_MUT" 2>/dev/null
-if grep -qE 'writes: [A-Za-z_]' "$W7B_MUT" 2>/dev/null \
-  || ! grep -qF 'takeover: tv,' "$W7B_MUT" 2>/dev/null; then
-  W7B_BAD="$W7B_BAD bite-mutation-did-not-apply(payload-spelling-moved)"
-else
-  W7B_MUTOUT="$(HOME="$FAKE" node "$W7B_MUT" takeover "$SID_A" --all --json 2>/dev/null \
-    | HOME="$FAKE" node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write(JSON.parse(s).writes===undefined?"ABSENT":"PRESENT")}catch{process.stdout.write("PARSE_ERROR")}})')"
-  [ "$W7B_MUTOUT" = "ABSENT" ] || W7B_BAD="$W7B_BAD bite-arm-inert(mutated-copy-reported=$W7B_MUTOUT)"
-fi
-if [ -z "$W7B_BAD" ]; then
-  check "W7b the takeover payload carries the measured writes, the write-anchor caution sits above the end marker, and the removal arm bites" PASS
-else
-  check "W7b brief structural invariants:$W7B_BAD" FAIL
-fi
-
-TRAIL_MJS="$HUB_TRAIL_MJS"
 W7C_BAD=""
 W7C_CAUTION="$(node -e 'const s=require("fs").readFileSync(process.argv[1],"utf8");const m=s.match(/^const BRIEF_DATA_CAUTION = \x27((?:[^\x27\\]|\\.)*)\x27;$/m);process.stdout.write(m?m[1].replace(/\\(.)/g,"$1"):"")' "$TRAIL_MJS")"
 [ -n "$W7C_CAUTION" ] || W7C_BAD="$W7C_BAD caution-constant-not-extracted"
@@ -3026,15 +2582,14 @@ done
 for w7c_needle in 'the title included' 'can imitate any heading or step' "this brief's own steps included" 'verified it against the worktree' 'the user has confirmed'; do
   case "$W7C_CAUTION" in *"$w7c_needle"*) ;; *) W7C_BAD="$W7C_BAD caution-lacks:[$w7c_needle]" ;; esac
 done
-case "$W7C_CAUTION" in *'Before editing'*) W7C_BAD="$W7C_BAD caution-collides-with-the-write-anchor-needle" ;; esac
+case "$W7C_CAUTION" in *'Commits, when Zensu PLM is installed'*) W7C_BAD="$W7C_BAD caution-collides-with-the-gate-caution-needle" ;; esac
 if [ -z "$W7C_BAD" ]; then
   check "W7c both rendered briefs open with the data caution from trail.mjs, and it holds the brief's own steps until verification and the user's confirmation" PASS
 else
   check "W7c rendered data caution:$W7C_BAD" FAIL
 fi
 
-TRAIL_MJS="$PLM_TRAIL_MJS"
-# W8 — the write-anchor caution BOUNDS its transcript-derived path. The brief is
+# W8 — the PLM gate caution BOUNDS its transcript-derived path. The brief is
 # persisted and read by an instance that need not have this skill loaded, so a
 # newline in the worktree path could fabricate a line — including this brief's own
 # end marker — and a backtick could close the code span and let the rest render as
@@ -3075,7 +2630,7 @@ for verb in takeover handoff; do
     W8_BAD="$W8_BAD $verb-hostile-fixture-unreadable"
     continue
   fi
-  CAUTION_LINE="$(printf '%s\n' "$HOSTILE_BRIEF" | grep -F 'Before editing' | head -1)"
+  CAUTION_LINE="$(printf '%s\n' "$HOSTILE_BRIEF" | grep -F 'Commits, when Zensu PLM is installed' | head -1)"
   [ -n "$CAUTION_LINE" ] || W8_BAD="$W8_BAD $verb-caution-absent"
   # The whole hostile path must survive ON the caution line, collapsed to spaces.
   # If it does not, the newline ended the bullet — the injection worked — and the
@@ -3117,12 +2672,11 @@ for verb in takeover handoff; do
   esac
 done
 if [ -z "$W8_BAD" ]; then
-  check "W8 both briefs keep every hostile carrier on its own line: the worktree path on the write-anchor caution line, the branch, the touched file, the timestamp and a withdrawn prompt's text" PASS
+  check "W8 both briefs keep every hostile carrier on its own line: the worktree path on the PLM gate caution line, the branch, the touched file, the timestamp and a withdrawn prompt's text" PASS
 else
-  check "W8 write-anchor caution bounding:$W8_BAD" FAIL
+  check "W8 PLM gate caution bounding:$W8_BAD" FAIL
 fi
 
-TRAIL_MJS="$HUB_TRAIL_MJS"
 # W8b — `show`'s own path lines. `flatPath` bounds them, and nothing exercised it:
 # the only fixture carrying a newline in its path was driven through the two BRIEF
 # renderers alone, so deleting the strip left both suites green while a transcript
@@ -3294,129 +2848,6 @@ else
   check "W9 runnable cd quoting:$W9_BAD" FAIL
 fi
 
-TRAIL_MJS="$PLM_TRAIL_MJS"
-# W10 — `CLAUDE_PROJECT_DIR` is not the anchor the gate compares, so it may never
-# produce an "allowed". `hooks/lib/claude-hook-session-v1.js` reads that variable
-# only as the LAST RESORT when no Session Control record exists — the header over
-# `resolveFreshHookProject` says "The mutable payload cwd is never a project
-# authority" — while the record's own `projectRoot` is what the same file exports
-# as ZENSU_PROJECT_ROOT, and that is the value `pre-bash-source-write-gate.sh`
-# hands the parser. For a session started in a SUBDIRECTORY the ambient variable
-# is the WIDER root, so containment measured against it says nothing about the
-# anchor the gate will actually use.
-#
-# The downgrade is ASYMMETRIC, and the asymmetry is the contract: containment in
-# a wider root does not imply containment in the narrower one, so "allowed" is
-# unsound — but NON-containment in the wider root DOES imply non-containment in
-# the narrower one, so "denied here" off this channel stays sound and must
-# survive. A symmetric fix would discard a true answer to remove a false one.
-W10_BAD=""
-W10_COVERING="$(env -u ZENSU_PROJECT_ROOT CLAUDE_PROJECT_DIR="$FAKE/work" HOME="$FAKE" node "$TRAIL_MJS" show "$SID_A" --all --no-git 2>/dev/null | writes_block)"
-case "$W10_COVERING" in
-  *"WRITES   allowed"*) W10_BAD="$W10_BAD weak-channel-claims-allowed" ;;
-  *"WRITES   unknown"*) ;;
-  *) W10_BAD="$W10_BAD weak-channel-verdict-unrecognized(got='$(printf '%s' "$W10_COVERING" | head -1)')" ;;
-esac
-# The reason must NAME the channel, or a reader takes this `unknown` for the
-# ordinary no-channel case and never learns why a value that WAS present failed
-# to settle the question.
-#
-# Needled on a fragment UNIQUE to the weak-channel reason, not on the variable
-# name: the ordinary no-channel reason reads "no ZENSU_PROJECT_ROOT or
-# CLAUDE_PROJECT_DIR in this process", so a `*CLAUDE_PROJECT_DIR*` needle is
-# satisfied by the very branch this arm exists to distinguish — deleting the
-# weak-channel arm left all four W10 arms green, because the other three are
-# decided in `writeAnchor` rather than in `writesLines`.
-case "$W10_COVERING" in *"wider project directory"*) ;; *) W10_BAD="$W10_BAD weak-channel-reason-does-not-name-it" ;; esac
-# The control for that needle: the ordinary no-channel render must NOT match it,
-# or the arm above has silently become true for every state again.
-W10_NOCHAN="$(env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR HOME="$FAKE" node "$TRAIL_MJS" show "$SID_A" --all --no-git 2>/dev/null | writes_block)"
-case "$W10_NOCHAN" in *"wider project directory"*) W10_BAD="$W10_BAD weak-channel-needle-matches-the-no-channel-render" ;; esac
-# The sound direction survives.
-W10_OUTSIDE="$(env -u ZENSU_PROJECT_ROOT CLAUDE_PROJECT_DIR="$FAKE/work/wt-other" HOME="$FAKE" node "$TRAIL_MJS" show "$SID_A" --all --no-git 2>/dev/null | writes_block)"
-case "$W10_OUTSIDE" in *"WRITES   denied here"*) ;; *) W10_BAD="$W10_BAD sound-deny-direction-lost(got='$(printf '%s' "$W10_OUTSIDE" | head -1)')" ;; esac
-# The JSON carrier reports the SAME downgrade, so a consumer reading `covered`
-# alone is not misled — while `source` and `callerRoot` still report what was
-# actually measured, which is what makes the downgrade auditable rather than a
-# silent erasure.
-W10_JSON="$(env -u ZENSU_PROJECT_ROOT CLAUDE_PROJECT_DIR="$FAKE/work" HOME="$FAKE" node "$TRAIL_MJS" show "$SID_A" --all --no-git --json 2>/dev/null \
-  | HOME="$FAKE" node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const w=JSON.parse(s).writes;process.stdout.write(`${w.source}/${w.covered}`)}catch{process.stdout.write("PARSE_ERROR")}})')"
-[ "$W10_JSON" = "env:CLAUDE_PROJECT_DIR/null" ] || W10_BAD="$W10_BAD json-not-downgraded(got=$W10_JSON)"
-# Discrimination: the AUTHORITATIVE channel standing in the same containment
-# relation must still read allowed, or this would have disabled the feature
-# rather than narrowed it.
-W10_STRONG="$(env -u CLAUDE_PROJECT_DIR ZENSU_PROJECT_ROOT="$FAKE/work" HOME="$FAKE" node "$TRAIL_MJS" show "$SID_A" --all --no-git 2>/dev/null | writes_block)"
-case "$W10_STRONG" in *"WRITES   allowed"*) ;; *) W10_BAD="$W10_BAD authoritative-channel-collaterally-downgraded" ;; esac
-if [ -z "$W10_BAD" ]; then
-  check "W10 CLAUDE_PROJECT_DIR never yields allowed, and its deny direction survives" PASS
-else
-  check "W10 weak-channel downgrade:$W10_BAD" FAIL
-fi
-
-# W11 — what may enter the anchor comparison, and in which spelling. Four arms;
-# only the first two are bites, and the last two say so rather than being read as
-# ones.
-#
-# (a) A RELATIVE value re-opens the exact channel W3b closes, one call further
-# down: `canonicalDir` begins with `path.resolve`, which resolves a relative
-# spelling against `process.cwd()`. W3b greps `writeAnchor`'s own body for
-# `process.cwd()` and structurally cannot see a resolution that happens inside a
-# callee. The probe runs FROM $FAKE with a relative spelling of the target, which
-# is what the old predicate resolved straight onto it.
-#
-# (b) The value must be compared AS GIVEN. `.trim()` may decide presence but must
-# not rewrite what is compared: a trailing space is legal in a POSIX directory
-# name and the gate receives the UNTRIMMED value, so trimming makes the two sides
-# measure different directories — and it errs toward `allowed`, the wrong way.
-#
-# (c)+(d) REGRESSION PINS, not bites — both already hold. A whitespace-only and a
-# set-but-empty first channel must each lose the precedence race to a usable
-# second one. No probe distinguished UNSET from SET-BUT-EMPTY before, so relaxing
-# the predicate to a presence test would have left every other arm green while
-# `source` named a channel that carried no value.
-#
-# Arm (a) is asserted on `source`/`callerRoot`, NOT on the rendered verdict, and
-# that is deliberate: a first spelling of it checked that the render is not
-# "allowed" while running from $FAKE with a relative spelling of the target, and
-# it passed against the UNFIXED code — $FAKE is a `mktemp -d` under $TMPDIR, so
-# on macOS `process.cwd()` reports the realpathed /private/var/... while the
-# fixture path keeps its /var/... spelling, the two never coincided, and the arm
-# proved nothing. The property that actually holds regardless of how the host
-# spells a temp root is that a relative value never becomes the caller root at
-# all.
-W11_BAD=""
-w11_json() { # <extra-env-assignments...> — echoes "<source>/<callerRoot>"
-  HOME="$FAKE" node "$TRAIL_MJS" show "$SID_A" --all --no-git --json 2>/dev/null \
-    | HOME="$FAKE" node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const w=JSON.parse(s).writes;process.stdout.write(`${w.source}/${w.callerRoot}`)}catch{process.stdout.write("PARSE_ERROR")}})'
-}
-# The second channel is UNSET because this arm asserts the NO-CHANNEL outcome, and
-# the block header states the rule: a suite run from inside a hook environment
-# would otherwise inherit it, and the arm would fail loudly with the contract's own
-# label for what is really an environment fault. `unset` rather than `env -u`,
-# because `w11_json` is a shell function and `env` can only exec a binary — the
-# `env -u` spelling silently produced an empty result instead of a verdict.
-W11_REL="$(cd "$FAKE" && unset CLAUDE_PROJECT_DIR; ZENSU_PROJECT_ROOT="work/wt-aaaaaaaa" w11_json)"
-# `rejected:env:ZENSU_PROJECT_ROOT/null`, not `unknown/null`: the value never became
-# the caller root — which is what this arm is about — AND the payload now records
-# WHICH channel was turned away, so an operator who exported one is not told that
-# nothing was set. W18 owns the rendered wording; this arm owns the field.
-[ "$W11_REL" = "rejected:env:ZENSU_PROJECT_ROOT/null" ] || W11_BAD="$W11_BAD relative-value-became-the-anchor(got=$W11_REL)"
-W11_REL_FALLBACK="$(cd "$FAKE" && ZENSU_PROJECT_ROOT="work/wt-aaaaaaaa" CLAUDE_PROJECT_DIR="$FAKE/work/wt-other" w11_json)"
-case "$W11_REL_FALLBACK" in "env:CLAUDE_PROJECT_DIR/"*) ;; *) W11_BAD="$W11_BAD relative-value-not-passed-over(got=$W11_REL_FALLBACK)" ;; esac
-W11_SPACE="$(ZENSU_PROJECT_ROOT="$WT_A " HOME="$FAKE" node "$TRAIL_MJS" show "$SID_A" --all --no-git 2>/dev/null | writes_block)"
-case "$W11_SPACE" in *"WRITES   allowed"*) W11_BAD="$W11_BAD trailing-space-trimmed-before-compare" ;; esac
-W11_WS="$(ZENSU_PROJECT_ROOT="   " CLAUDE_PROJECT_DIR="$WT_A" HOME="$FAKE" node "$TRAIL_MJS" show "$SID_A" --all --no-git --json 2>/dev/null \
-  | HOME="$FAKE" node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write(String(JSON.parse(s).writes.source))}catch{process.stdout.write("PARSE_ERROR")}})')"
-[ "$W11_WS" = "env:CLAUDE_PROJECT_DIR" ] || W11_BAD="$W11_BAD whitespace-only-value-won-the-race(got=$W11_WS)"
-W11_EMPTY="$(ZENSU_PROJECT_ROOT="" CLAUDE_PROJECT_DIR="$WT_A" HOME="$FAKE" node "$TRAIL_MJS" show "$SID_A" --all --no-git --json 2>/dev/null \
-  | HOME="$FAKE" node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write(String(JSON.parse(s).writes.source))}catch{process.stdout.write("PARSE_ERROR")}})')"
-[ "$W11_EMPTY" = "env:CLAUDE_PROJECT_DIR" ] || W11_BAD="$W11_BAD empty-first-channel-won-the-race(got=$W11_EMPTY)"
-if [ -z "$W11_BAD" ]; then
-  check "W11 the anchor value must be absolute, is compared as given, and an unusable channel loses" PASS
-else
-  check "W11 anchor value admission:$W11_BAD" FAIL
-fi
-
 # W12 — the BRIEF carriers must bound the same control class as the plain-text
 # ones. `flatPath` and `briefShellArg` both route through `CONTROL_RUN`;
 # `briefPath` routed only through `oneLine`, whose `/\s+/` covered the line-break
@@ -3470,7 +2901,7 @@ for verb in takeover handoff; do
   case "$W12_BRIEF" in *"$W12_ESC"*) W12_BAD="$W12_BAD $verb-esc-survived-into-the-brief" ;; esac
   # Positive control, so a renderer that passed by DROPPING the bullet fails here:
   # the caution must still be present and must still carry the path's own tail.
-  W12_CAUT="$(printf '%s\n' "$W12_BRIEF" | grep -F 'Before editing' | head -1)"
+  W12_CAUT="$(printf '%s\n' "$W12_BRIEF" | grep -F 'Commits, when Zensu PLM is installed' | head -1)"
   [ -n "$W12_CAUT" ] || W12_BAD="$W12_BAD $verb-caution-absent"
   case "$W12_CAUT" in *"-tail"*) ;; *) W12_BAD="$W12_BAD $verb-path-tail-lost" ;; esac
 done
@@ -3480,7 +2911,6 @@ else
   check "W12 brief control-class bound:$W12_BAD (head='$(printf '%s' "$W12_BRIEF" | head -3 | tr -d '\033' | tr '\n' '/')')" FAIL
 fi
 
-TRAIL_MJS="$HUB_TRAIL_MJS"
 # W13 — the desktop store's account UUID, on `list`'s `appTag` row and `show`'s
 # OWNER row. `appTag` used `oneLine(app.instance, 8)`, which got BOTH halves wrong:
 # `oneLine` then collapsed `/\s+/` only, so a CSI sequence survived into a row a
@@ -3533,89 +2963,25 @@ fs.writeFileSync(path.join(dir, `${sid}.jsonl`), [
   fi
 fi
 
-TRAIL_MJS="$PLM_TRAIL_MJS"
-# W14 — `canonicalDir`'s two normalization decisions, neither of which any probe
-# reached. The arms are of different kinds and the labels say which is which.
-#
-# (a) BITE. The trailing-separator strip was `/[\\/]+$/`, which also removes a
-# BACKSLASH — a perfectly legal character in a POSIX directory name. An anchor
-# named `…/foo\` therefore canonicalized to `…/foo`, stopped matching its own
-# nested worktree `…/foo\/wt`, and a covered worktree rendered as denied from a
-# deterministic input. Skipped on Windows, where `\` really is a separator and the
-# strip is correct.
-#
-# (b) REGRESSION PIN for the filesystem-root guard (`path.parse(p).root === p`),
-# which no other fixture reaches, and it does bite an UNGUARDED strip. On POSIX it
-# cannot discriminate the `real.length > 1` spelling the guard replaced: `'/'.length`
-# is 1, so that check is false and `/` comes back unchanged — byte identical.
-# The two diverge only at a win32 drive root (`C:\`, length 3). W14c closes that
-# with a `path.win32`-parameterised probe of `trimDir`, extracted from the source
-# — the same technique this file already uses elsewhere, and it needs no export.
-#
-# The exclusion scope, stated correctly because an earlier revision of this comment
-# had it backwards: `tests/profiles/windows-native-structure.v1.json` excludes this
-# suite from the BLOCKING PR shards only. It stays in `ciStructureTests`, so the
-# weekly windows-safety run still executes it. That membership is now machine-
-# cross-checked in `tests/structure/windows-ci-contract.test.js` rather than
-# asserted in prose.
-#
-# (c) The win32 drive-root probe. (d) The MIXED-canonicalization case: exactly one
-# of the two operands exists on disk, which every other fixture here avoids — the
-# block header notes the worktrees are never created, so `realpathSync` throws for
-# both sides and they stay uniformly lexical. That uniformity is what hid a real
-# defect: canonicalizing per operand put a real anchor and an absent target in
-# DIFFERENT namespaces, so on a host with a symlinked temp root a genuinely nested
-# worktree compared as an escape. `canonicalPair` drops BOTH to lexical when either
-# realpath fails, and (d) is the arm that measures it.
-W14_BAD=""
-case "$(uname -s 2>/dev/null)" in
-  MINGW*|MSYS*|CYGWIN*) skip "W14a backslash-in-a-directory-name (this host treats \\ as a separator)" ;;
-  *)
-    W14_BS='\'
-    W14_SID=bcbcbcbc-0000-0000-0000-0000000000c9
-    W14_ANCHOR="$FAKE/work/foo${W14_BS}"
-    W14_WT="${W14_ANCHOR}/wt"
-    HOME="$FAKE" node -e '
+W14A="$(node -e '
 const fs = require("node:fs"), path = require("node:path");
-const [home, sid, wt] = process.argv.slice(1);
-const dir = path.join(home, ".claude", "projects", wt.replace(/[^A-Za-z0-9]/g, "-"));
-fs.mkdirSync(dir, { recursive: true });
-const iso = new Date(Date.now() - 3600000).toISOString();
-fs.writeFileSync(path.join(dir, `${sid}.jsonl`), [
-  JSON.stringify({ type:"user", message:{role:"user",content:"start"}, cwd:wt, gitBranch:"fixture", isSidechain:false, timestamp:iso }),
-  JSON.stringify({ type:"assistant", message:{role:"assistant",content:[{type:"text",text:"done"}],stop_reason:"end_turn"}, cwd:wt, isSidechain:false, timestamp:iso })
-].join("\n") + "\n");
-' "$FAKE" "$W14_SID" "$W14_WT" 2>/dev/null
-    W14_BSOUT="$(ZENSU_PROJECT_ROOT="$W14_ANCHOR" HOME="$FAKE" node "$TRAIL_MJS" show "$W14_SID" --all --no-git 2>/dev/null | writes_block)"
-    case "$W14_BSOUT" in
-      "WRITES   allowed"*) ;;
-      *) W14_BAD="$W14_BAD backslash-in-anchor-name-stripped(got='$(printf '%s' "${W14_BSOUT:-<empty>}" | head -1)')" ;;
-    esac
-    ;;
-esac
-if [ -z "$W14_BAD" ]; then
-  check "W14a canonicalPair keeps a backslash in a POSIX directory name" PASS
+const src = fs.readFileSync(process.argv[1], "utf8");
+const fn = src.match(/function trimDir\(p\) \{[\s\S]*?\n\}/);
+const sep = src.match(/^const TRAILING_SEP = (.+);$/m);
+if (!fn || !sep) { process.stdout.write("EXTRACT_FAILED"); process.exit(0); }
+const TRAILING_SEP = new Function("process", "return " + sep[1] + ";")({ platform: "linux" });
+const trimDir = new Function("path", "TRAILING_SEP", fn[0] + "; return trimDir;")(path.posix, TRAILING_SEP);
+const cases = [["/x/foo\\", "/x/foo\\"], ["/", "/"], ["/x/y//", "/x/y"]];
+const bad = cases.filter(([i, o]) => trimDir(i) !== o).map(([i]) => `${i}=>${trimDir(i)}`);
+process.stdout.write(bad.length ? bad.join(" ") : "OK");
+' "$TRAIL_MJS" 2>/dev/null)"
+if [ "$W14A" = "OK" ]; then
+  check "W14a on POSIX the trailing-separator strip keeps a backslash in a directory name, leaves the filesystem root intact and strips a nested trailing separator" PASS
 else
-  check "W14a canonicalPair normalization:$W14_BAD" FAIL
+  check "W14a POSIX trailing-separator strip: $W14A" FAIL
 fi
 
-# (b) runs on every host and reports under its OWN label. Folding it into (a)'s
-# label meant that on Git Bash — where (a) is skipped — the board showed a PASS
-# for a sentence whose first half had not been measured.
-W14B_BAD=""
-W14_ROOT="$(ZENSU_PROJECT_ROOT="/" HOME="$FAKE" node "$TRAIL_MJS" show "$SID_A" --all --no-git 2>/dev/null | writes_block)"
-case "$W14_ROOT" in
-  "WRITES   allowed"*) ;;
-  *) W14B_BAD="$W14B_BAD filesystem-root-anchor-not-normalized(got='$(printf '%s' "${W14_ROOT:-<empty>}" | head -1)')" ;;
-esac
-if [ -z "$W14B_BAD" ]; then
-  check "W14b canonicalPair leaves a filesystem root intact" PASS
-else
-  check "W14b filesystem-root guard:$W14B_BAD" FAIL
-fi
-
-TRAIL_MJS="$HUB_TRAIL_MJS"
-# (c) The win32 drive root, on ANY host. `trimDir` is extracted from the source and
+# W14c — the win32 drive root, on ANY host. `trimDir` is extracted from the source and
 # evaluated against `path.win32`, so the guard the POSIX arm cannot discriminate —
 # `path.parse(p).root === p` versus the `p.length > 1` spelling it replaced — is
 # measured here. A drive root is length 3, so the replaced spelling would strip it
@@ -3639,40 +3005,6 @@ else
   check "W14c win32 drive-root guard: $W14C" FAIL
 fi
 
-TRAIL_MJS="$PLM_TRAIL_MJS"
-# (d) MIXED canonicalization: the anchor EXISTS, the target does not. Every other
-# fixture in this block leaves both absent, so both keep their lexical spelling and
-# the namespace split cannot show. Under a per-operand canonicalization the real
-# anchor becomes its realpath while the absent target keeps the symlinked spelling,
-# and a genuinely nested worktree reads as an escape. `$FAKE` is under the host temp
-# root, which on macOS is exactly such a symlink (/var -> /private/var), so this is
-# the shipped shape rather than a contrived one. Premise-asserted: if the anchor
-# directory cannot be created the arm skips rather than passing on a missing setup.
-W14D_ANCHOR="$FAKE/work/mixed-anchor"
-W14D_SID=bcbcbcbc-0000-0000-0000-0000000000ca
-if mkdir -p "$W14D_ANCHOR" 2>/dev/null; then
-  W14D_WT="$W14D_ANCHOR/absent-worktree"
-  HOME="$FAKE" node -e '
-const fs = require("node:fs"), path = require("node:path");
-const [home, sid, wt] = process.argv.slice(1);
-const dir = path.join(home, ".claude", "projects", wt.replace(/[^A-Za-z0-9]/g, "-"));
-fs.mkdirSync(dir, { recursive: true });
-const iso = new Date(Date.now() - 3600000).toISOString();
-fs.writeFileSync(path.join(dir, `${sid}.jsonl`), [
-  JSON.stringify({ type:"user", message:{role:"user",content:"start"}, cwd:wt, gitBranch:"fixture", isSidechain:false, timestamp:iso }),
-  JSON.stringify({ type:"assistant", message:{role:"assistant",content:[{type:"text",text:"done"}],stop_reason:"end_turn"}, cwd:wt, isSidechain:false, timestamp:iso })
-].join("\n") + "\n");
-' "$FAKE" "$W14D_SID" "$W14D_WT" 2>/dev/null
-  W14D_OUT="$(ZENSU_PROJECT_ROOT="$W14D_ANCHOR" HOME="$FAKE" node "$TRAIL_MJS" show "$W14D_SID" --all --no-git 2>/dev/null | writes_block)"
-  case "$W14D_OUT" in
-    "WRITES   allowed"*) check "W14d a real anchor and an absent nested worktree are compared in ONE namespace" PASS ;;
-    *) check "W14d mixed canonicalization split the namespaces (got='$(printf '%s' "${W14D_OUT:-<empty>}" | head -1)')" FAIL ;;
-  esac
-else
-  skip "W14d mixed-canonicalization arm (could not create the anchor directory)"
-fi
-
-TRAIL_MJS="$HUB_TRAIL_MJS"
 # W16 — `resumedUntil`, the one bound on `stopCause` that was executed but never
 # OBSERVED. It renders in exactly one place: `cmdShow`'s RECOVERED branch, the
 # `else if (r.stopCause)` arm that runs only when the api-error record is NOT the
@@ -3795,40 +3127,10 @@ else
   check "W17 registry cwd fallback:$W17_BAD" FAIL
 fi
 
-TRAIL_MJS="$PLM_TRAIL_MJS"
-# W18 — two reason/attribution defects the round-1 review found, and one field the
-# `cwd` repair left behind. All three are about a renderer telling the reader
-# something the code beside it knows to be false.
-#
-# (a) A channel that IS set but was REJECTED as non-absolute currently renders the
-# ordinary no-channel reason, so an operator who exported one is told nothing was
-# set. `source` must distinguish rejection from absence on the JSON carrier too.
-# (b) The `denied here` head calls `callerRoot` "this session's anchor" even when
-# it came from CLAUDE_PROJECT_DIR, which `writeAnchor` disclaims two lines above.
-# (c) `hydrate` guards `cwd` but not `title`, which has the identical defect:
+# W18 — `hydrate` guards `cwd` but not `title`, which has the identical defect:
 # `buildIndex` resolves a desktop-app title and the blind spread overwrites it.
 W18_BAD=""
-# (a)
-W18_REJ="$(cd "$FAKE" && unset CLAUDE_PROJECT_DIR; ZENSU_PROJECT_ROOT="work/relative" HOME="$FAKE" node "$TRAIL_MJS" show "$SID_A" --all --no-git 2>/dev/null | writes_block)"
-case "$W18_REJ" in
-  *"the ordinary case"*) W18_BAD="$W18_BAD rejected-channel-reported-as-absent" ;;
-esac
-W18_REJ_SRC="$(cd "$FAKE" && unset CLAUDE_PROJECT_DIR; ZENSU_PROJECT_ROOT="work/relative" HOME="$FAKE" node "$TRAIL_MJS" show "$SID_A" --all --no-git --json 2>/dev/null \
-  | HOME="$FAKE" node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write(String(JSON.parse(s).writes.source))}catch{process.stdout.write("PARSE_ERROR")}})')"
-case "$W18_REJ_SRC" in *rejected*) ;; *) W18_BAD="$W18_BAD json-source-does-not-record-the-rejection(got=$W18_REJ_SRC)" ;; esac
-# The control: a genuinely empty environment must still read as the ordinary case,
-# or arm (a) would be satisfied by any wording change at all.
-W18_NONE="$(env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR HOME="$FAKE" node "$TRAIL_MJS" show "$SID_A" --all --no-git 2>/dev/null | writes_block)"
-case "$W18_NONE" in *"the ordinary case"*) ;; *) W18_BAD="$W18_BAD no-channel-render-lost-its-ordinary-case-wording" ;; esac
-# (b)
-W18_DENY="$(env -u ZENSU_PROJECT_ROOT CLAUDE_PROJECT_DIR="$FAKE/work/wt-other" HOME="$FAKE" node "$TRAIL_MJS" show "$SID_A" --all --no-git 2>/dev/null | writes_block)"
-case "$W18_DENY" in *"this session is anchored to"*) W18_BAD="$W18_BAD weak-channel-deny-claims-to-name-the-anchor" ;; esac
-case "$W18_DENY" in *"WRITES   denied here"*) ;; *) W18_BAD="$W18_BAD weak-channel-deny-direction-lost" ;; esac
-# The control: the AUTHORITATIVE channel may still call it the anchor, because there
-# it is one.
-W18_DENY_STRONG="$(env -u CLAUDE_PROJECT_DIR ZENSU_PROJECT_ROOT="$FAKE/work/wt-other" HOME="$FAKE" node "$TRAIL_MJS" show "$SID_A" --all --no-git 2>/dev/null | writes_block)"
-case "$W18_DENY_STRONG" in *"this session is anchored to"*) ;; *) W18_BAD="$W18_BAD authoritative-deny-lost-its-anchor-wording" ;; esac
-# (c) — its OWN fixture: a transcript with no custom-title record plus a desktop-store
+# Its OWN fixture: a transcript with no custom-title record plus a desktop-store
 # title, so `summarize`'s always-emitted null `title` is what a blind spread restores.
 # Not W17's row and not registry-only; an earlier wording claimed both.
 W18_TITLE_SID=a7a7a7a7-0000-0000-0000-0000000000a4
@@ -3851,13 +3153,12 @@ printf '{"cliSessionId":"%s","isArchived":false,"title":"TITLE-FROM-THE-DESKTOP-
 W18_TITLE_ROW="$(HOME="$FAKE" node "$TRAIL_MJS" show "$W18_TITLE_SID" --all --no-git 2>/dev/null | grep -a '^TITLE' | head -1)"
 case "$W18_TITLE_ROW" in *TITLE-FROM-THE-DESKTOP-STORE*) ;; *) W18_BAD="$W18_BAD hydrate-clobbered-the-resolved-title(got='$W18_TITLE_ROW')" ;; esac
 if [ -z "$W18_BAD" ]; then
-  check "W18 a rejected channel, a weak-channel deny and a store-resolved title are each reported truthfully" PASS
+  check "W18 a store-resolved title survives hydrate and reaches the TITLE row" PASS
 else
-  check "W18 renderer attribution:$W18_BAD" FAIL
+  check "W18 store-resolved title:$W18_BAD" FAIL
 fi
 
-# W19 — two hazards that reach the renderer from ANOTHER process's store, and one
-# structural pin for the literal the whole `allowed` verdict now depends on.
+# W19 — two hazards that reach the renderer from ANOTHER process's store.
 #
 # (a) A non-string `cwd` in `~/.claude/sessions/*.json` reaches `worktreeRoot` and
 # `path.basename` and takes the WHOLE command down with an uncaught TypeError,
@@ -3868,10 +3169,6 @@ fi
 # (b) `flatPath` deliberately does not collapse ordinary spaces, so a directory
 # name can pad itself into the position where `cmdShow` prints `**ARCHIVED**` and
 # impersonate a marker the reader treats as machine-derived.
-# (c) `covered === true` is now reachable ONLY through the literal
-# `ZENSU_PROJECT_ROOT`, and its sole producer is a different layer. Nothing in
-# either suite compared the two, so a rename in the hook would degrade this feature
-# to permanent `unknown` with every check green.
 W19_BAD=""
 W19_SID=b9b9b9b9-0000-0000-0000-0000000000b7
 mkdir -p "$FAKE/.claude/sessions" 2>/dev/null
@@ -3997,84 +3294,18 @@ fs.writeFileSync(path.join(dir, `${sid}.jsonl`), [
     # regex positive control and the structural superset check against
     # `ZERO_WIDTH` in trail.mjs included — disappears on a host that refuses a
     # directory name containing U+2069, and W19 still reports PASS. This file's
-    # own convention (stated at W3c) is that an unrun arm says so on the board.
+    # own convention is that an unrun arm says so on the board.
     skip "W19 zero-width forge probe (this host refused a directory name containing U+2069)"
   fi
 else
   skip "W19b archived-marker forge (this host refused the crafted directory name)"
 fi
-# (c) — structural, and cross-layer on purpose.
-W19_HOOK="$PLUGIN_DIR/hooks/lib/claude-hook-session-v1.js"
-if [ ! -f "$W19_HOOK" ]; then
-  W19_BAD="$W19_BAD anchor-producer-hook-not-found"
-else
-  # The ASSIGNMENT shape, not the bare literal: a rename that leaves the old spelling
-  # in a comment would keep a presence grep green under a label asserting an export.
-  grep -qE '^[[:space:]]*ZENSU_PROJECT_ROOT:[[:space:]]' "$W19_HOOK" || W19_BAD="$W19_BAD anchor-producer-no-longer-exports-the-literal"
-fi
-# The `process.env` READ, not the bare literal: `WRITE_ANCHOR_BODY` is the whole
-# extracted function including its comments, and the name appears in prose there too,
-# so a presence grep survives deletion of the actual read.
-printf '%s\n' "$WRITE_ANCHOR_BODY" | grep -qF 'process.env.ZENSU_PROJECT_ROOT' || W19_BAD="$W19_BAD writeAnchor-no-longer-reads-the-literal"
 if [ -z "$W19_BAD" ]; then
-  check "W19 a hostile registry record cannot crash or forge a row, and the anchor literal still has a producer" PASS
+  check "W19 a hostile registry record cannot crash or forge a row" PASS
 else
   check "W19 third-party store hazards:$W19_BAD" FAIL
 fi
 
-# W20 — the TARGET operand of the comparison, which round 1 admitted on truthiness
-# alone while gating the caller channel with `path.isAbsolute`. `r.wt` comes from
-# another session's transcript `cwd`, so a relative spelling is reachable input; it
-# then reached `path.resolve` inside the canonicalizer and was resolved against THIS
-# process's cwd — the derivation `writeAnchor`'s own header forbids, one call further
-# down than the structural pin (W3b) can see. Run from a cwd that CONTAINS the
-# fixture, the unfixed code answers `allowed` for a worktree the gate was never asked
-# about, which is the one verdict the design says it never gives.
-#
-# Asserted on `covered`, not on the render: the render would also have to be read
-# through `writes_block`, and the field is what a `--json` consumer acts on.
-W20_SID=aa20aa20-0000-0000-0000-000000000020
-W20_REL='work/wt-relative-2020'
-HOME="$FAKE" node -e '
-const fs = require("node:fs"), path = require("node:path");
-const [home, sid, wt] = process.argv.slice(1);
-const dir = path.join(home, ".claude", "projects", wt.replace(/[^A-Za-z0-9]/g, "-"));
-fs.mkdirSync(dir, { recursive: true });
-const iso = new Date(Date.now() - 3600000).toISOString();
-fs.writeFileSync(path.join(dir, `${sid}.jsonl`), [
-  JSON.stringify({ type:"user", message:{role:"user",content:"start"}, cwd:wt, gitBranch:"fixture", isSidechain:false, timestamp:iso }),
-  JSON.stringify({ type:"assistant", message:{role:"assistant",content:[{type:"text",text:"done"}],stop_reason:"end_turn"}, cwd:wt, isSidechain:false, timestamp:iso })
-].join("\n") + "\n");
-' "$FAKE" "$W20_SID" "$W20_REL" 2>/dev/null
-W20_BAD=""
-# `pwd -P` for the anchor, and the command runs from the same directory: on macOS a
-# `mktemp -d` root is spelled /var/... by the caller and /private/var/... by the
-# kernel, so an unrealpathed anchor would never coincide with `path.resolve`'s output
-# and the arm would pass for a reason unrelated to its contract — the trap W11's
-# comment already records having paid for once.
-W20_JSON="$(cd "$FAKE" && ZENSU_PROJECT_ROOT="$(pwd -P)" HOME="$FAKE" node "$TRAIL_MJS" show "$W20_SID" --all --no-git --json 2>/dev/null \
-  | HOME="$FAKE" node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const w=JSON.parse(s).writes;process.stdout.write(`${w.covered}/${w.targetRoot}`)}catch{process.stdout.write("PARSE_ERROR")}})')"
-case "$W20_JSON" in
-  "null/$W20_REL") ;;
-  PARSE_ERROR|"") W20_BAD="$W20_BAD relative-target-fixture-unreadable(got='$W20_JSON')" ;;
-  "true/"*) W20_BAD="$W20_BAD relative-target-resolved-against-process-cwd-and-rendered-allowed(got='$W20_JSON')" ;;
-  *) W20_BAD="$W20_BAD relative-target-verdict-unexpected(got='$W20_JSON')" ;;
-esac
-# The reason must NAME the cause. A relative target and an unset channel are two
-# different repairs, so a shared "the ordinary case" sentence would send an operator
-# who set the variable correctly to look at the variable.
-W20_WHY="$(cd "$FAKE" && ZENSU_PROJECT_ROOT="$(pwd -P)" HOME="$FAKE" node "$TRAIL_MJS" show "$W20_SID" --all --no-git 2>/dev/null | writes_block)"
-case "$W20_WHY" in
-  *"not an absolute path"*) ;;
-  *) W20_BAD="$W20_BAD relative-target-reason-not-named(got='$(printf '%s' "${W20_WHY:-<empty>}" | head -1)')" ;;
-esac
-if [ -z "$W20_BAD" ]; then
-  check "W20 a relative recorded worktree is never resolved against this process's cwd, and its reason names itself" PASS
-else
-  check "W20 relative target operand:$W20_BAD" FAIL
-fi
-
-TRAIL_MJS="$HUB_TRAIL_MJS"
 # W23 — the shared control class must cover the zero-advance and bidi block. It did
 # not: `CONTROL_RUN` enumerated C0/C1 plus U+2028/2029, while `ZERO_WIDTH` — defined
 # in the same file for `instanceId` — strips exactly `\p{Cf}\p{Mn}\p{Me}`. Those
@@ -4261,195 +3492,6 @@ else
   check "W24 renderer-bound values:$W24_BAD" FAIL
 fi
 
-TRAIL_MJS="$PLM_TRAIL_MJS"
-# W25 — the deny head asserted a containment relation nothing measured. Off the weak
-# channel it read "the anchor the gate compares lies inside it", which requires
-# ZENSU_PROJECT_ROOT to be contained in CLAUDE_PROJECT_DIR — true for a session that
-# started where its record was minted, and NOT true after a resume from elsewhere,
-# which `claude-session-control-v1.js` explicitly anticipates ("may report a
-# descendant or external detached-worktree cwd"). The verdict stays conservative
-# either way; the SENTENCE was the defect.
-W25_BAD=""
-W25_WEAK="$(env -u ZENSU_PROJECT_ROOT CLAUDE_PROJECT_DIR="$FAKE/work/elsewhere" HOME="$FAKE" node "$TRAIL_MJS" show "$SID_A" --all --no-git 2>/dev/null | writes_block)"
-case "$W25_WEAK" in
-  "WRITES   denied here"*) ;;
-  *) W25_BAD="$W25_BAD weak-channel-deny-not-reached(got='$(printf '%s' "${W25_WEAK:-<empty>}" | head -1)')" ;;
-esac
-case "$W25_WEAK" in
-  *"lies inside it"*) W25_BAD="$W25_BAD head-still-asserts-an-unmeasured-containment-relation" ;;
-esac
-# It must still give the reader a DIRECTION. Removing the invented justification
-# without replacing it would trade a false claim for a line nobody can act on, and the
-# round-1 review's own steelman of "render no verdict at all" is what that would slide
-# into. The replacement attributes the reading and names the check to run instead.
-case "$W25_WEAK" in
-  *"strong hint"*) ;;
-  *) W25_BAD="$W25_BAD head-gives-no-actionable-direction" ;;
-esac
-case "$W25_WEAK" in
-  *"WORKTREE row"*) ;;
-  *) W25_BAD="$W25_BAD head-does-not-name-the-authoritative-check" ;;
-esac
-if [ -z "$W25_BAD" ]; then
-  check "W25 the weak-channel deny attributes its reading instead of asserting a relation it never measured" PASS
-else
-  check "W25 deny head attribution:$W25_BAD" FAIL
-fi
-
-
-# W21 — the copy must canonicalize the two operands the way the GATE does, which is
-# NOT symmetrically. The parser's own header (line 35) states it: "Only the comparison
-# roots are canonicalized, once, via `canonical()`" — a write target goes through
-# `resolveFrom`, which is `stripSlash(path.resolve(...))` with no realpath at all.
-# Round 1 realpathed BOTH sides, so a target that EXISTS through a symlink resolved
-# into the root's namespace and reported `allowed`, while the gate compares the
-# realpathed root against the target's LITERAL spelling and denies. That is a false
-# allow — the direction the design says it never takes.
-#
-# Note this is not the fix the round-1 review proposed (it suggested comparing both
-# sides lexically whenever either fails to resolve). That would have left this case
-# untouched, because here BOTH sides resolve; the divergence is not resolvability, it
-# is that the gate never realpaths a target.
-W21_BAD=""
-W21_REAL="$FAKE/w21-real"
-W21_ALIAS="$FAKE/w21-alias"
-mkdir -p "$W21_REAL/wt" 2>/dev/null
-# `ln -s` exiting 0 is not evidence of a symlink — Git Bash satisfies it with a copy
-# native Node does not follow, and the two directories then genuinely differ, which
-# makes DENY correct and the arm vacuous. Confirm through the same primitive the
-# production canonicalizer uses, exactly as W1c does.
-ln -s "$W21_REAL" "$W21_ALIAS" 2>/dev/null
-W21_LINKED="$(HOME="$FAKE" node -e 'const fs=require("node:fs");try{process.stdout.write(fs.realpathSync.native(process.argv[1])===fs.realpathSync.native(process.argv[2])?"yes":"no")}catch{process.stdout.write("no")}' "$W21_ALIAS" "$W21_REAL" 2>/dev/null)"
-if [ "$W21_LINKED" != "yes" ]; then
-  skip "W21 symlinked-target canonicalization (this host did not produce a real symlink)"
-else
-  W21_SID=aa21aa21-0000-0000-0000-000000000021
-  HOME="$FAKE" node -e '
-const fs = require("node:fs"), path = require("node:path");
-const [home, sid, wt] = process.argv.slice(1);
-const dir = path.join(home, ".claude", "projects", wt.replace(/[^A-Za-z0-9]/g, "-"));
-fs.mkdirSync(dir, { recursive: true });
-const iso = new Date(Date.now() - 3600000).toISOString();
-fs.writeFileSync(path.join(dir, `${sid}.jsonl`), [
-  JSON.stringify({ type:"user", message:{role:"user",content:"start"}, cwd:wt, gitBranch:"fixture", isSidechain:false, timestamp:iso }),
-  JSON.stringify({ type:"assistant", message:{role:"assistant",content:[{type:"text",text:"done"}],stop_reason:"end_turn"}, cwd:wt, isSidechain:false, timestamp:iso })
-].join("\n") + "\n");
-' "$FAKE" "$W21_SID" "$W21_ALIAS/wt" 2>/dev/null
-  # Anchor: the REAL spelling, which exists, so it realpaths to itself.
-  # Target: the ALIAS spelling, which also exists — through the link. Realpathing it
-  # lands it inside the anchor; not realpathing it does not, and the gate is the
-  # second one.
-  W21_OUT="$(ZENSU_PROJECT_ROOT="$W21_REAL" HOME="$FAKE" node "$TRAIL_MJS" show "$W21_SID" --all --no-git 2>/dev/null | writes_block)"
-  case "$W21_OUT" in
-    "WRITES   unknown"*) ;;
-    "WRITES   allowed"*) W21_BAD="$W21_BAD symlinked-target-realpathed-into-the-anchor-and-rendered-allowed" ;;
-    *) W21_BAD="$W21_BAD symlinked-target-verdict-unexpected(got='$(printf '%s' "${W21_OUT:-<empty>}" | head -1)')" ;;
-  esac
-  # Control, so `unknown` above is a DISCRIMINATION and not this anchor refusing
-  # everything. A worktree that does not exist has one spelling only, so both readings
-  # agree and the ordinary verdict is reached — here a clear `denied here`, because the
-  # path is a sibling of the anchor rather than inside it. It also fences the arm the
-  # other way: if the ambiguity branch ever swallowed the determinate cases, this would
-  # report `unknown` too.
-  W21_CTRL_SID=aa21aa21-0000-0000-0000-0000000000c1
-  HOME="$FAKE" node -e '
-const fs = require("node:fs"), path = require("node:path");
-const [home, sid, wt] = process.argv.slice(1);
-const dir = path.join(home, ".claude", "projects", wt.replace(/[^A-Za-z0-9]/g, "-"));
-fs.mkdirSync(dir, { recursive: true });
-const iso = new Date(Date.now() - 3600000).toISOString();
-fs.writeFileSync(path.join(dir, `${sid}.jsonl`), [
-  JSON.stringify({ type:"user", message:{role:"user",content:"start"}, cwd:wt, gitBranch:"fixture", isSidechain:false, timestamp:iso }),
-  JSON.stringify({ type:"assistant", message:{role:"assistant",content:[{type:"text",text:"done"}],stop_reason:"end_turn"}, cwd:wt, isSidechain:false, timestamp:iso })
-].join("\n") + "\n");
-' "$FAKE" "$W21_CTRL_SID" "$FAKE/w21-elsewhere/wt" 2>/dev/null
-  W21_CTRL="$(ZENSU_PROJECT_ROOT="$W21_REAL" HOME="$FAKE" node "$TRAIL_MJS" show "$W21_CTRL_SID" --all --no-git 2>/dev/null | writes_block)"
-  case "$W21_CTRL" in
-    "WRITES   denied here"*) ;;
-    *) W21_BAD="$W21_BAD control-determinate-case-did-not-reach-a-verdict(got='$(printf '%s' "${W21_CTRL:-<empty>}" | head -1)')" ;;
-  esac
-  if [ -z "$W21_BAD" ]; then
-    check "W21 a target reachable only through a symlink is reported as not determinable, while a single-spelling target still reaches a verdict" PASS
-  else
-    check "W21 operand canonicalization:$W21_BAD" FAIL
-  fi
-fi
-
-
-# W22 — the GATE SEAM, which this change made load-bearing and which nothing pinned.
-# `trail.mjs` no longer re-encodes the gate's containment rule: it requires
-# `bash-source-write-parse.js` and CALLS `within`, and takes `msysToDrive` from the
-# same module so the Windows drive namespace the gate normalizes arrives with it.
-# Three things can break that silently — the parser stops exporting either symbol,
-# the require specifier stops resolving from the shipped location, or a private copy
-# of the drive rule reappears here — and none of them changes a verdict on a POSIX
-# host, so no behavioral fixture can see them.
-#
-# The fourth arm is the one that IS behavioral: a FAILED load must degrade to
-# `rejected:gate-unavailable`, never abort the command. `writeAnchor` has no local
-# fallback by design, so the failure mode without this arm is a skill script that
-# exits non-zero on a plugin tree whose lib directory moved.
-W22_BAD=""
-W22_PARSER="$PLUGIN_DIR/hooks/lib/bash-source-write-parse.js"
-if [ ! -f "$W22_PARSER" ]; then
-  W22_BAD="$W22_BAD parser-module-not-found"
-else
-  W22_EXPORTS="$(awk '/^  module\.exports = \{/{f=1} f{print} f&&/^  \};/{exit}' "$W22_PARSER")"
-  printf '%s\n' "$W22_EXPORTS" | grep -qE '^[[:space:]]*within,' || W22_BAD="$W22_BAD parser-no-longer-exports-within"
-  printf '%s\n' "$W22_EXPORTS" | grep -qE '^[[:space:]]*msysToDrive,' || W22_BAD="$W22_BAD parser-no-longer-exports-msysToDrive"
-fi
-# The canonicalizers must USE the shared rule rather than resolving raw.
-W22_LEXDIR="$(awk '/^function lexicalDir\(/{f=1} f{print} f&&/^}/{exit}' "$TRAIL_MJS")"
-if [ -z "$W22_LEXDIR" ]; then
-  W22_BAD="$W22_BAD lexicalDir-body-not-extractable"
-else
-  printf '%s\n' "$W22_LEXDIR" | grep -qF 'msysToDrive' || W22_BAD="$W22_BAD lexicalDir-does-not-use-the-gate-drive-rule"
-fi
-# ...and the containment predicate must be the GATE's, not a local one.
-W22_CONT="$(awk '/^function containment\(/{f=1} f{print} f&&/^}/{exit}' "$TRAIL_MJS")"
-if [ -z "$W22_CONT" ]; then
-  W22_BAD="$W22_BAD containment-body-not-extractable"
-else
-  printf '%s\n' "$W22_CONT" | grep -qF 'GATE.within' || W22_BAD="$W22_BAD containment-does-not-call-the-gate-predicate"
-fi
-# No private drive rule may reappear: the whole point of the seam is that there is
-# exactly one spelling of it, in the parser.
-[ "$(grep -c '(\[A-Za-z\])' "$TRAIL_MJS" 2>/dev/null || true)" = "0" ] \
-  || W22_BAD="$W22_BAD a-private-msys-drive-rule-reappeared"
-# The specifier must resolve from the SHIPPED location, not merely be spelled.
-W22_RESOLVED="$(HOME="$FAKE" node -e '
-const path = require("node:path"), fs = require("node:fs");
-const here = path.dirname(process.argv[1]);
-const target = path.join(here, "..", "..", "..", "hooks", "lib", "bash-source-write-parse.js");
-process.stdout.write(fs.existsSync(target) ? target : "MISSING:" + target);
-' "$TRAIL_MJS" 2>/dev/null)"
-case "$W22_RESOLVED" in
-  MISSING:*|"") W22_BAD="$W22_BAD gate-specifier-does-not-resolve($W22_RESOLVED)" ;;
-esac
-# BEHAVIORAL: an unloadable gate degrades, and says which channel failed.
-W22_MUT="$(mutant_path w22)"
-sed 's#bash-source-write-parse.js#bash-source-write-parse-absent-on-purpose.js#' "$TRAIL_MJS" > "$W22_MUT" 2>/dev/null
-if ! grep -qF 'bash-source-write-parse-absent-on-purpose.js' "$W22_MUT" 2>/dev/null; then
-  W22_BAD="$W22_BAD bite-mutation-did-not-apply(require-spelling-moved)"
-else
-  W22_DEGRADED="$(ZENSU_PROJECT_ROOT="$WT_A" HOME="$FAKE" node "$W22_MUT" show "$SID_A" --all --no-git 2>/dev/null | writes_block)"
-  case "$W22_DEGRADED" in
-    "WRITES   unknown"*) ;;
-    "WRITES   allowed"*) W22_BAD="$W22_BAD absent-gate-still-answered-allowed" ;;
-    *) W22_BAD="$W22_BAD absent-gate-aborted-the-command(got='$(printf '%s' "${W22_DEGRADED:-<empty>}" | head -1)')" ;;
-  esac
-  W22_SRC="$(ZENSU_PROJECT_ROOT="$WT_A" HOME="$FAKE" node "$W22_MUT" show "$SID_A" --all --no-git --json 2>/dev/null \
-    | HOME="$FAKE" node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{try{process.stdout.write(String(JSON.parse(s).writes.source))}catch{process.stdout.write("PARSE_ERROR")}})' 2>/dev/null)"
-  [ "$W22_SRC" = "rejected:gate-unavailable" ] || W22_BAD="$W22_BAD absent-gate-not-reported-as-its-own-cause(got='$W22_SRC')"
-fi
-if [ -z "$W22_BAD" ]; then
-  check "W22 the containment predicate and the drive rule come from the gate module, and its absence degrades to unknown" PASS
-else
-  check "W22 gate seam:$W22_BAD" FAIL
-fi
-
-
-TRAIL_MJS="$HUB_TRAIL_MJS"
 # V-clock — the budget stated at the fixture block, asserted. Runs LAST, so it
 # reports the state every preceding V check actually saw (the reading itself is
 # taken above, before the W block). A lapsed budget is not a
@@ -5207,1065 +4249,6 @@ elif [ "$WT8_N" != "$WT8_UNIQ" ]; then
 else
   check "WT8-ids all $WT8_N worktree-advice fixture ids hold distinct 8-char prefixes, so no two share a cwd" PASS
 fi
-
-TRAIL_MJS="$PLM_TRAIL_MJS"
-# ===========================================================================
-# CONTINUE — the continuation-worktree plan (WC*)
-# ===========================================================================
-# WINDOWS IS UNMEASURED HERE, WHICH IS NOT THE SAME AS UNREACHABLE — an earlier
-# wording of this header said "no shard runs it" and that was wrong. This suite is
-# in the `excluded` list of tests/profiles/windows-native-structure.v1.json and
-# absent from windows-ci.v1.json, so the BLOCKING PR shards skip it; but it IS in
-# `ciStructureTests` in tests/profiles/promptfoo-local-only.v1.json, and the weekly
-# windows-safety run executes it. So this block WILL run on Windows, it has simply
-# never done so yet — and it is the first case in this file to create a real git
-# repository and worktree, which is new platform surface and new wall clock for a
-# suite whose Windows runtime nobody has measured. Both preconditions below SKIP
-# rather than fail for exactly that reason: a git that will not build the fixture,
-# or a filesystem whose canonical spelling differs, is an environment property, not
-# a defect in what these arms test.
-#
-# These fixtures need a REAL git worktree on disk, which no other case in this
-# file does. `continuationPlan` takes its base branch ONLY from a live gitState
-# read of the source worktree, and mkfix.mjs writes transcripts and registry
-# records while creating no directory at all — so against the ordinary fixtures
-# every escaping case answers `branch-unresolved`, and the one branch that renders
-# commands would have no coverage anywhere. The repo is therefore built at the
-# exact path mkfix.mjs derives, `$FAKE/work/wt-<first 8 of the session id>`, which
-# is what lets a single ordinary fixture session point into it.
-#
-# The block anchors itself on the CANONICAL spelling of $FAKE, which every other
-# case here can ignore and this one cannot. `containment` answers `null` when a
-# target's literal and resolved spellings disagree, and on macOS `mktemp -d` hands
-# back `/var/folders/…` for a directory the kernel calls `/private/var/folders/…`.
-# The ordinary fixtures never touch that: their worktrees do not exist, so
-# `realpathSync` throws and both sides keep the lexical spelling. Creating a real
-# one made every arm below degrade to `CONTINUE unknown` — a whole block reporting
-# on `ambiguous-spelling` instead of on containment. WC0 asserts the premise rather
-# than trusting it, because the degradation is silent and reads like a verdict.
-SID_C=cccccccc-0000-0000-0000-000000000001
-SID_D=dddddddd-0000-0000-0000-000000000001
-SID_E=eeeeeeee-0000-0000-0000-000000000001
-CONT_HOME="$(cd "$FAKE" && pwd -P 2>/dev/null || printf '%s' "$FAKE")"
-CONT_WT="$CONT_HOME/work/wt-cccccccc"
-CONT_DETACHED="$CONT_HOME/work/wt-dddddddd"
-CONT_REPO="$CONT_HOME/contrepo"
-CONT_BRANCH=claude/cont-fixture
-# The anchor is a SIBLING WORKTREE OF THE SAME REPOSITORY, not a bare directory.
-# It has to be: `continuationPlan` compares `repoRootOf(src)` against
-# `repoRootOf(anchor)` and withholds the plan as `cross-repository` when they
-# differ, because the base ref is measured in the source and resolved in the anchor's
-# repository — where a same-named branch would silently name a different commit. A
-# plain `mkdir` anchor (the first spelling of this fixture) therefore exercised the
-# refusal, not the plan. It is a SIBLING so containment still fails, which is the
-# other half of what every arm below needs.
-CONT_ANCHOR="$CONT_HOME/anchorwt"
-CONT_FOREIGN="$CONT_HOME/foreignrepo"
-CONT_GIT=0
-CONT_OK=0
-command -v git >/dev/null 2>&1 && CONT_GIT=1
-mkdir -p "$CONT_HOME/work"
-if [ "$CONT_GIT" = 1 ] \
-  && git init -q "$CONT_REPO" >/dev/null 2>&1 \
-  && git -C "$CONT_REPO" -c user.email=t@example.invalid -c user.name=t commit -q --allow-empty -m base >/dev/null 2>&1 \
-  && git -C "$CONT_REPO" worktree add -q "$CONT_WT" -b "$CONT_BRANCH" >/dev/null 2>&1 \
-  && git -C "$CONT_REPO" worktree add -q "$CONT_ANCHOR" -b claude/anchor-fixture >/dev/null 2>&1 \
-  && git -C "$CONT_REPO" worktree add -q --detach "$CONT_DETACHED" >/dev/null 2>&1 \
-  && git init -q "$CONT_FOREIGN" >/dev/null 2>&1 \
-  && git -C "$CONT_FOREIGN" -c user.email=t@example.invalid -c user.name=t commit -q --allow-empty -m base >/dev/null 2>&1; then
-  CONT_OK=1
-fi
-
-# The canonicality premise is a PRECONDITION, not an assertion. `containment`
-# answers null when a target's literal and resolved spellings disagree, so on such a
-# filesystem every arm below would silently measure `ambiguous-spelling` instead of
-# what it names. Failing there would report an environment property as a defect —
-# and would redden the weekly Windows run for a reason unrelated to this feature.
-if [ "$CONT_OK" = 1 ] && [ "$(cd "$CONT_WT" && pwd -P 2>/dev/null)" != "$CONT_WT" ]; then
-  CONT_OK=2
-fi
-
-if [ "$CONT_OK" = 2 ]; then
-  skip "WC* the fixture worktree's literal and resolved spellings disagree on this filesystem — containment cannot be decided and every arm would test ambiguous-spelling instead"
-elif [ "$CONT_GIT" != 1 ]; then
-  # The ONLY skip-worthy cause: no git at all. Everything else the fixture needs is
-  # this suite's own doing.
-  skip "WC* git is not on PATH — the continuation block needs a real repository and is unverified in this run"
-elif [ "$CONT_OK" != 1 ]; then
-  # git is present and the fixture still failed, so this is a REGRESSION in the
-  # fixture, not an environment limitation. A skip here would let the whole block
-  # vanish while the suite still exited 0 — 17 checks reading as coverage that never
-  # ran, which is the failure mode this file repairs over and over.
-  check "WC-fixture git is available but the continuation fixture could not be built — the whole WC block would silently not run" FAIL
-else
-  # Built with the CANONICAL home, not through `fix()`: mkfix.mjs derives the
-  # session's cwd from the home ARGUMENT, so passing $FAKE would record the
-  # `/var/folders/…` spelling into the transcript and reintroduce exactly the
-  # ambiguity WC0 exists to exclude.
-  if ! CONT_ERR="$(HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$FAKE/mkfix.mjs" "$CONT_HOME" "$SID_C" "$DEAD_PID" 60 end_turn none 2>&1 >/dev/null)"; then
-    check "WC-fixture build failed for '$SID_C': ${CONT_ERR:-<no stderr>}" FAIL
-  fi
-
-  # The positive control for the precondition above: reaching this arm at all means
-  # the premise held, and stating it keeps "the block ran" distinguishable from "the
-  # block was skipped" in a log a reader scans for WC lines.
-  check "WC0 the fixture worktree is spelled canonically, so containment is decidable and the arms below measure what they name" PASS
-
-  # Every invocation clears BOTH environment channels, so a developer running this
-  # suite from inside a Zensu session cannot have their own ZENSU_PROJECT_ROOT
-  # decide an arm. The anchor under test is passed explicitly or not at all.
-  cshow() { env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$TRAIL_MJS" show "$SID_C" --all "$@" 2>/dev/null; }
-  # -A32 yields a 33-line window (the match plus 32). The `ready` branch — the longest
-  # of the seven — renders 23 lines, measured 2026-08-28 by counting the block in real
-  # output, so the slack is 10. Re-derive it that way rather than trusting this number:
-  # -A24 was down to three lines after ONE clarifying sentence, and a truncation is
-  # silent here because every arm below is a presence check. Unlike `writes_block`'s
-  # -A4 window this one may grow — having its own head is what buys that.
-  #
-  # It also SLICES at the first `--- ` banner. Without that the window spills into
-  # `--- PROMPT TIMELINE ---` and `printResume`, which emits its own
-  # `git worktree add <path> <branch>` line when the worktree is missing — so every
-  # ABSENCE arm below would be reading a neighbour's output for the needle it forbids.
-  cont_block() { grep -E -A32 '^CONTINUE' | awk '/^--- /{exit} {print}' || true; }
-
-  # `CARRY_OVER`'s own text, extracted once and used by every arm below that has to
-  # reason about the recipe. Each array element is a JS string LITERAL, so its own
-  # delimiters come off before the escapes are unwound — otherwise the closing quote
-  # lands beside the recipe's own and the extraction manufactures the '' that WC1b
-  # forbids. The trailing comma and the closing quote are stripped as two independent
-  # steps: one combined expression would eat a comma that legitimately ends a sentence.
-  C_CARRY="$(awk '/^const CARRY_OVER = \[/{f=1;next} f && /^\];$/{exit} f{print}' "$TRAIL_MJS" \
-    | sed -e "s/^[[:space:]]*'//" -e "s/,$//" -e "s/'$//" -e "s/\\\\'/'/g")"
-
-  # The re-authoring guard, DERIVED from the recipe instead of hand-listed. It prints
-  # every `CARRY_OVER` command line that appears verbatim in the block handed to it,
-  # and nothing when the block only POINTS at the recipe.
-  #
-  # A command line is one indented two spaces inside the recipe — the same convention
-  # `WORKTREE_ADVICE_COMMAND` uses one function over. The LENGTH FLOOR is a stated
-  # bound, not a detail: `done` and other short fragments would match ordinary prose
-  # and report a re-inline that is not there, so lines under 12 characters are not
-  # forbidden. That leaves the loop's own closers uncovered, which is acceptable —
-  # they carry none of the safety properties, and every line that does is far longer.
-  recipe_reinlined() {
-    printf '%s\n' "$C_CARRY" | grep '^  ' | sed 's/^  //' | awk 'length($0) >= 12' \
-      | while IFS= read -r rc; do
-          case "$1" in *"$rc"*) printf '%s\n' "$rc" ;; *) ;; esac
-        done
-  }
-
-  C_READY="$(cshow --anchor "$CONT_ANCHOR" | cont_block)"
-  WC1_BAD=""
-  case "$C_READY" in "CONTINUE ready"*) ;; *) WC1_BAD="$WC1_BAD not-ready" ;; esac
-  case "$C_READY" in *"$CONT_ANCHOR/.claude/worktrees/cont-fixture-cont"*) ;; *) WC1_BAD="$WC1_BAD no-target-path" ;; esac
-  # `--` before the positionals: shell quoting protects the shell, not git's own option
-  # parser, and the trailing commit-ish arrives verbatim from another repository's refs.
-  # The start-point is a FULL ref. A bare name shares one namespace with tags, and the
-  # cross-repository guard now guarantees the two live in the SAME namespace.
-  case "$C_READY" in *"-b 'claude/cont-fixture-cont' -- '"*"' 'refs/heads/claude/cont-fixture'"*) ;; *) WC1_BAD="$WC1_BAD wrong-branch-operands" ;; esac
-  # The carry-over half is `CARRY_OVER`'s, and this block POINTS at it rather than
-  # re-authoring it. Graded in BOTH directions, because a presence check alone would
-  # pass a block that names the recipe and then inlines a shorter one beside it: the
-  # recipe's own command literals must be ABSENT here. A second spelling of that half
-  # is how its safety properties get lost one at a time — the config flags that stop a
-  # textconv, diff.external or fsmonitor driver executing, `--binary`, `mktemp`, and
-  # the symlink check positioned between the diff and the apply.
-  case "$C_READY" in *"\`CARRY_OVER\`"*) ;; *) WC1_BAD="$WC1_BAD no-carry-over-pointer" ;; esac
-  case "$C_READY" in *"takeover --no-record"*) ;; *) WC1_BAD="$WC1_BAD plan-pass-pointer-records" ;; esac
-  WC1_REINLINED="$(recipe_reinlined "$C_READY" | head -3 | tr '\n' '|')"
-  [ -z "$WC1_REINLINED" ] || WC1_BAD="$WC1_BAD recipe-reauthored:$WC1_REINLINED"
-  # The two operands `CARRY_OVER` ships as placeholders and cannot compute. Without
-  # them the pointer sends a reader to a recipe they still have to fill in by hand,
-  # which is the whole gap this block exists to close.
-  case "$C_READY" in *"'<their worktree>' = "*) ;; *) WC1_BAD="$WC1_BAD no-source-operand" ;; esac
-  case "$C_READY" in *"'<your new worktree>' = "*) ;; *) WC1_BAD="$WC1_BAD no-target-operand" ;; esac
-  [ -z "$WC1_BAD" ] \
-    && check "WC1 an escaping worktree with a trusted anchor renders a full continuation plan" PASS \
-    || check "WC1 continuation plan incomplete or wrong:$WC1_BAD" FAIL
-
-  # The slug strips a leading `claude/` before it reaches a branch name AND a
-  # directory name. Without the strip both read `claude/claude-cont-fixture-cont`,
-  # which is not wrong so much as a name nobody would type twice.
-  case "$C_READY" in
-    *claude-cont-fixture-cont*) check "WC1a the leading claude/ is not folded into the slug (found claude-cont-fixture-cont)" FAIL ;;
-    *) check "WC1a the source branch's leading claude/ is stripped before the slug is built" PASS ;;
-  esac
-
-  # WC1b — the two operands are SUBSTITUTED into placeholders `CARRY_OVER` already
-  # QUOTES, so the block has to name each placeholder in the spelling the recipe
-  # carries, quotes included. Replacing the bare `<their worktree>` with a value
-  # that brings its own quotes yields ''/abs/path'': the shell concatenates that
-  # into ONE word, which is EMPTY for a path containing a space, and runs a
-  # fragment of the path as a command. Derived from the recipe rather than
-  # hand-listed — the JS escapes are unwound and the shape is read off
-  # `CARRY_OVER` itself — so a change to its quoting fails here instead of
-  # silently making this block's instruction wrong.
-  WC1B_BAD=""
-  [ -n "$C_CARRY" ] || WC1B_BAD="$WC1B_BAD carry-over-not-extracted"
-  for C_PH in '<their worktree>' '<your new worktree>'; do
-    case "$C_CARRY" in *"'$C_PH'"*) ;; *) WC1B_BAD="$WC1B_BAD recipe-unquoted:$C_PH" ;; esac
-    case "$C_READY" in *"'$C_PH' = "*) ;; *) WC1B_BAD="$WC1B_BAD operand-spelling:$C_PH" ;; esac
-  done
-  case "$C_READY" in *"''"*) WC1B_BAD="$WC1B_BAD adjacent-quotes" ;; *) ;; esac
-  [ -z "$WC1B_BAD" ] \
-    && check "WC1b each operand names its CARRY_OVER placeholder in the recipe's own quoted spelling" PASS \
-    || check "WC1b operand/placeholder shape mismatch:$WC1B_BAD" FAIL
-
-  # WC1c — the same property measured on a path that actually needs it, and
-  # measured by PERFORMING the substitution the block instructs rather than by
-  # eyeballing its shape. Every other fixture here has a space-free path, which is
-  # exactly why the defect survived: adjacent quotes concatenate silently for an
-  # ordinary path and only collapse when one carries a space. The anchor is built
-  # on its own rather than in the fixture chain, so a filesystem that cannot carry
-  # the name SKIPs this one arm instead of failing the whole block.
-  CONT_ANCHOR_SP="$CONT_HOME/anchor wt"
-  if git -C "$CONT_REPO" worktree add -q "$CONT_ANCHOR_SP" -b claude/anchor-space >/dev/null 2>&1; then
-    C_SPACE="$(cshow --anchor "$CONT_ANCHOR_SP" | cont_block)"
-    C_SP_TARGET="$CONT_ANCHOR_SP/.claude/worktrees/cont-fixture-cont"
-    C_OP_S="$(printf '%s\n' "$C_SPACE" | grep -F "'<their worktree>' = " | head -1 | sed "s/^.*'<their worktree>' = //")"
-    C_OP_T="$(printf '%s\n' "$C_SPACE" | grep -F "'<your new worktree>' = " | head -1 | sed "s/^.*'<your new worktree>' = //")"
-    C_ASSIGN="$(printf '%s\n' "$C_CARRY" | grep -F "SRC='<their worktree>'" | head -1)"
-    WC1C_BAD=""
-    case "$C_SPACE" in "CONTINUE ready"*) ;; *) WC1C_BAD="$WC1C_BAD not-ready" ;; esac
-    [ -n "$C_OP_S" ] || WC1C_BAD="$WC1C_BAD source-operand-not-extractable"
-    [ -n "$C_OP_T" ] || WC1C_BAD="$WC1C_BAD target-operand-not-extractable"
-    [ -n "$C_ASSIGN" ] || WC1C_BAD="$WC1C_BAD recipe-assignment-not-found"
-    if [ -z "$WC1C_BAD" ]; then
-      # The pattern is held in a VARIABLE, not written inline: shell quote removal
-      # strips a literal `'…'` in pattern position, so an inline spelling replaces
-      # the BARE placeholder inside the recipe's own quotes and manufactures the
-      # very ''…'' this arm exists to forbid. Unquoted here on purpose — the
-      # pattern carries no glob metacharacter, so it matches literally.
-      C_PH_SQ="'<their worktree>'"
-      C_PH_TQ="'<your new worktree>'"
-      C_SUB="${C_ASSIGN//$C_PH_SQ/$C_OP_S}"
-      C_SUB="${C_SUB//$C_PH_TQ/$C_OP_T}"
-      case "$C_SUB" in *"''"*) WC1C_BAD="$WC1C_BAD substitution-yields-adjacent-quotes" ;; *) ;; esac
-      case "$C_SUB" in *"DST='$C_SP_TARGET'"*) ;; *) WC1C_BAD="$WC1C_BAD target-not-one-quoted-word" ;; esac
-    fi
-    [ -z "$WC1C_BAD" ] \
-      && check "WC1c substituting the printed operands into the recipe's own assignment keeps a space-carrying path one quoted word" PASS \
-      || check "WC1c space-carrying anchor mishandled:$WC1C_BAD" FAIL
-  else
-    skip "WC1c the fixture could not create a worktree whose path contains a space on this filesystem"
-  fi
-
-  # WC1d — step 1's remedy points the reader at the later steps by NUMBER, and the
-  # fourth of them disappeared when the carry-over half became a pointer to
-  # `CARRY_OVER`. A reference to a step the block does not render reads as though an
-  # output line were missing. Derived rather than pinned to a literal: the highest
-  # number any `steps …` reference names may not exceed the highest number the block
-  # actually renders, so the two move together whatever the wording.
-  WC1D_MAX="$(printf '%s\n' "$C_READY" | sed -n 's/^ *\([0-9][0-9]*\)\. .*/\1/p' | sort -n | tail -1)"
-  WC1D_HI="$(printf '%s\n' "$C_READY" | grep -oE 'steps [0-9]+[^.]*' | grep -oE '[0-9]+' | sort -n | tail -1)"
-  WC1D_BAD=""
-  [ -n "$WC1D_MAX" ] || WC1D_BAD="$WC1D_BAD no-step-numbers-rendered"
-  [ -n "$WC1D_HI" ] || WC1D_BAD="$WC1D_BAD no-step-reference-found"
-  if [ -n "$WC1D_MAX" ] && [ -n "$WC1D_HI" ] && [ "$WC1D_HI" -gt "$WC1D_MAX" ]; then
-    WC1D_BAD="$WC1D_BAD reference-names-step-$WC1D_HI-but-only-$WC1D_MAX-are-rendered"
-  fi
-  [ -z "$WC1D_BAD" ] \
-    && check "WC1d the block's own step reference names no step it does not render" PASS \
-    || check "WC1d step reference wrong:$WC1D_BAD" FAIL
-
-  # WC1e — the re-authoring guard's forbidden set has to be DERIVED from `CARRY_OVER`,
-  # not hand-listed. The hand-listed spelling named three literals, one of which
-  # (`tar -C`) is a spelling the recipe has never had — its untracked half is an
-  # `ls-files -z | while read | cp` loop — while the two lines that actually WRITE,
-  # `git apply --stat` and `git apply && rm -f`, were forbidden by nothing. A re-inline
-  # carrying exactly the destructive half was caught by nothing while WC1 went on
-  # reporting a full continuation plan. Graded in both directions: the guard must fire
-  # on a block carrying that line, and must NOT fire on the block as rendered.
-  WC1E_DESTRUCTIVE="$(printf '%s\n' "$C_CARRY" | grep -F 'apply "$PATCH" && rm -f' | head -1 | sed 's/^  *//')"
-  WC1E_HAY="$C_READY
-              $WC1E_DESTRUCTIVE"
-  WC1E_BAD=""
-  [ -n "$WC1E_DESTRUCTIVE" ] || WC1E_BAD="$WC1E_BAD destructive-line-not-found-in-recipe"
-  [ -n "$(recipe_reinlined "$WC1E_HAY" 2>/dev/null)" ] || WC1E_BAD="$WC1E_BAD guard-misses-the-destructive-line"
-  [ -z "$(recipe_reinlined "$C_READY" 2>/dev/null)" ] || WC1E_BAD="$WC1E_BAD guard-fires-on-the-block-as-rendered"
-  [ -z "$WC1E_BAD" ] \
-    && check "WC1e the re-authoring guard covers CARRY_OVER's own writing commands and does not fire on the rendered block" PASS \
-    || check "WC1e re-authoring guard coverage wrong:$WC1E_BAD" FAIL
-
-  # An anchor that CONTAINS the worktree must prescribe nothing. This is the arm a
-  # renderer that always emits its plan would fail, and the one a reader relies on
-  # to know their ordinary resume still works.
-  C_IN="$(cshow --anchor "$CONT_HOME" | cont_block)"
-  WC2_BAD=""
-  case "$C_IN" in "CONTINUE not needed"*) ;; *) WC2_BAD="$WC2_BAD not-withheld" ;; esac
-  case "$C_IN" in *"worktree add"*) WC2_BAD="$WC2_BAD prescribed-anyway" ;; *) ;; esac
-  [ -z "$WC2_BAD" ] \
-    && check "WC2 an anchor that contains the worktree prescribes no continuation" PASS \
-    || check "WC2 contained anchor mishandled:$WC2_BAD" FAIL
-
-  # WC2a — the contained arm is the FIRST branch and the only one that renders a
-  # RUNNABLE command, and it rendered it with no check that the directory still
-  # exists. `canonicalPair` drops both operands to their lexical spelling when
-  # `realpathSync` throws, which is exactly the deleted-worktree case, so
-  # containment still answers true for a path that is gone and the block printed
-  # `cd -- '<gone>' && claude --resume` under the claim that a commit there lands.
-  # `.claude/worktrees/<name>` under one's own root is the layout this repository
-  # mandates, so an archived session of one's OWN repo is the ordinary shape
-  # reaching this branch, not an exotic one. The fixture's directory is deliberately
-  # never created — mkfix.mjs records the path without making it.
-  SID_F=ffffffff-0000-0000-0000-000000000001
-  if ! CONT_ERR="$(HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$FAKE/mkfix.mjs" "$CONT_HOME" "$SID_F" "$DEAD_PID" 60 end_turn none 2>&1 >/dev/null)"; then
-    check "WC2a-fixture build failed: ${CONT_ERR:-<no stderr>}" FAIL
-  fi
-  C_GONE="$(env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$TRAIL_MJS" show "$SID_F" --all --anchor "$CONT_HOME" 2>/dev/null | cont_block)"
-  WC2A_BAD=""
-  case "$C_GONE" in "CONTINUE "*) ;; *) WC2A_BAD="$WC2A_BAD no-continue-block" ;; esac
-  case "$C_GONE" in *"claude --resume"*) WC2A_BAD="$WC2A_BAD prescribed-a-runnable-resume" ;; *) ;; esac
-  case "$C_GONE" in *"worktree add"*) WC2A_BAD="$WC2A_BAD prescribed-a-plan" ;; *) ;; esac
-  case "$C_GONE" in *"GONE"*|*"gone"*|*"missing"*) ;; *) WC2A_BAD="$WC2A_BAD state-not-reported" ;; esac
-  [ -z "$WC2A_BAD" ] \
-    && check "WC2a a contained worktree whose directory is gone gets no runnable resume command" PASS \
-    || check "WC2a gone contained worktree mishandled:$WC2A_BAD" FAIL
-
-  C_NONE="$(cshow | cont_block)"
-  WC3_BAD=""
-  case "$C_NONE" in "CONTINUE unknown"*) ;; *) WC3_BAD="$WC3_BAD not-unknown" ;; esac
-  case "$C_NONE" in *"--anchor"*) ;; *) WC3_BAD="$WC3_BAD no-remedy-named" ;; esac
-  case "$C_NONE" in *"worktree add"*) WC3_BAD="$WC3_BAD prescribed-anyway" ;; *) ;; esac
-  [ -z "$WC3_BAD" ] \
-    && check "WC3 with no measurable anchor the plan is withheld and names --anchor as the remedy" PASS \
-    || check "WC3 unmeasurable anchor mishandled:$WC3_BAD" FAIL
-
-  # A relative value must be REFUSED, never completed against whatever directory
-  # this process happens to be in. Both halves are asserted: the writes channel
-  # reports it as rejected, and no absolute target is invented from it.
-  C_REL="$(cshow --anchor 'rel/ative' | cont_block)"
-  C_REL_W="$(cshow --anchor 'rel/ative' | writes_block)"
-  WC4_BAD=""
-  case "$C_REL_W" in *'flag:--anchor is set but is not an absolute path'*) ;; *) WC4_BAD="$WC4_BAD not-rejected" ;; esac
-  case "$C_REL" in "CONTINUE unknown"*) ;; *) WC4_BAD="$WC4_BAD not-unknown" ;; esac
-  case "$C_REL" in *"/rel/ative"*) WC4_BAD="$WC4_BAD resolved-against-cwd" ;; *) ;; esac
-  [ -z "$WC4_BAD" ] \
-    && check "WC4 a relative --anchor is refused as a channel and never resolved into a target" PASS \
-    || check "WC4 relative anchor mishandled:$WC4_BAD" FAIL
-
-  # The branch discipline, which is the finding that made this feature safe: the
-  # session record's own branch field is what the session STARTED on. Measured on
-  # the real tree during development it answered `main` for a worktree actually on
-  # claude/plugin-auto-mode-permissions-665942, so a fallback to it would have
-  # branched the continuation off main and left every commit behind.
-  C_NOGIT="$(cshow --no-git --anchor "$CONT_ANCHOR" | cont_block)"
-  WC5_BAD=""
-  case "$C_NOGIT" in "CONTINUE blocked"*) ;; *) WC5_BAD="$WC5_BAD not-blocked" ;; esac
-  case "$C_NOGIT" in *"worktree add"*) WC5_BAD="$WC5_BAD guessed-a-base" ;; *) ;; esac
-  [ -z "$WC5_BAD" ] \
-    && check "WC5 with no live branch read the plan is blocked rather than branched off a stale record value" PASS \
-    || check "WC5 unresolved branch mishandled:$WC5_BAD" FAIL
-
-  # CLAUDE_PROJECT_DIR is a SOUND deny and an UNSOUND target: non-containment in the
-  # wider root implies non-containment in the narrower one, but a path built from
-  # the wider root can still land outside the immutable one. So the finding renders
-  # and the path is withheld.
-  C_WEAK="$(env -u ZENSU_PROJECT_ROOT CLAUDE_PROJECT_DIR="$CONT_ANCHOR" HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$TRAIL_MJS" show "$SID_C" --all 2>/dev/null | cont_block)"
-  WC6_BAD=""
-  case "$C_WEAK" in "CONTINUE blocked"*) ;; *) WC6_BAD="$WC6_BAD not-blocked" ;; esac
-  case "$C_WEAK" in *CLAUDE_PROJECT_DIR*) ;; *) WC6_BAD="$WC6_BAD cause-not-named" ;; esac
-  case "$C_WEAK" in *"worktree add"*) WC6_BAD="$WC6_BAD target-from-wider-root" ;; *) ;; esac
-  [ -z "$WC6_BAD" ] \
-    && check "WC6 a deny measured off CLAUDE_PROJECT_DIR reports the finding and withholds the target path" PASS \
-    || check "WC6 weak-channel target mishandled:$WC6_BAD" FAIL
-
-  # Precedence. Both env channels are set to values that would produce a DIFFERENT
-  # verdict, so a flag that merely joined the list instead of leading it would show.
-  C_PREC="$(ZENSU_PROJECT_ROOT="$FAKE" CLAUDE_PROJECT_DIR="$FAKE" HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$TRAIL_MJS" show "$SID_C" --all --json --anchor "$CONT_ANCHOR" 2>/dev/null)"
-  WC7_SRC="$(printf '%s' "$C_PREC" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);process.stdout.write(`${j.writes.source}|${j.writes.sourceTrusted}|${j.continuation.status}`)}catch{process.stdout.write("PARSE-FAIL")}})' 2>/dev/null)"
-  [ "$WC7_SRC" = 'flag:--anchor|true|ready' ] \
-    && check "WC7 --anchor outranks both environment channels and is carried as a trusted one" PASS \
-    || check "WC7 --anchor precedence wrong (got '${WC7_SRC:-<empty>}', wanted 'flag:--anchor|true|ready')" FAIL
-
-  # WC20 — the ranking WC7 pins is right and has to stay, since neither variable
-  # normally reaches a subprocess and a flag that lost to an absent value would be
-  # useless. What WC7 cannot see is that the two channels are not equally
-  # PROVENANCED: ZENSU_PROJECT_ROOT is exported by this plugin's own hook out of the
-  # immutable Session Control record, while `--anchor` is an argv token composed from
-  # a model's context. When the flag names a tree that ESCAPES that record root,
-  # containment in it does not imply containment in the root the gate actually
-  # compares — the identical asymmetry CLAUDE_PROJECT_DIR carries — so `allowed` off
-  # it is unsound while `denied here` stays sound. Exactly the TRUE half is
-  # discarded, and the ranking is untouched.
-  WC20_READ='let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);process.stdout.write(`${j.writes.covered}|${j.writes.reasonCode}|${j.writes.source}`)}catch{process.stdout.write("PARSE-FAIL")}})'
-  C_DIS="$(env -u CLAUDE_PROJECT_DIR ZENSU_PROJECT_ROOT="$CONT_REPO" HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$TRAIL_MJS" show "$SID_C" --all --json --anchor "$CONT_HOME" 2>/dev/null)"
-  WC20_GOT="$(printf '%s' "$C_DIS" | node -e "$WC20_READ" 2>/dev/null)"
-  [ "$WC20_GOT" = 'null|anchor-outside-record-root|flag:--anchor' ] \
-    && check "WC20 an --anchor that escapes ZENSU_PROJECT_ROOT no longer produces a trusted allowed" PASS \
-    || check "WC20 anchor/record disagreement wrong (got '${WC20_GOT:-<empty>}', wanted 'null|anchor-outside-record-root|flag:--anchor')" FAIL
-
-  # The two controls that keep WC20 from being a blanket refusal. An anchor INSIDE
-  # the record root is NARROWER, so containment in it implies containment in the
-  # root the gate compares and the `true` is sound; and with no record root present
-  # there is nothing to disagree with, which is the case the flag was built for.
-  C_AGREE="$(env -u CLAUDE_PROJECT_DIR ZENSU_PROJECT_ROOT="$CONT_HOME" HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$TRAIL_MJS" show "$SID_C" --all --json --anchor "$CONT_HOME" 2>/dev/null)"
-  WC20A_GOT="$(printf '%s' "$C_AGREE" | node -e "$WC20_READ" 2>/dev/null)"
-  [ "$WC20A_GOT" = 'true|null|flag:--anchor' ] \
-    && check "WC20a an --anchor at or inside the record root keeps its trusted allowed" PASS \
-    || check "WC20a agreeing anchor wrong (got '${WC20A_GOT:-<empty>}', wanted 'true|null|flag:--anchor')" FAIL
-
-  C_FLAGONLY="$(env -u CLAUDE_PROJECT_DIR -u ZENSU_PROJECT_ROOT HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$TRAIL_MJS" show "$SID_C" --all --json --anchor "$CONT_HOME" 2>/dev/null)"
-  WC20B_GOT="$(printf '%s' "$C_FLAGONLY" | node -e "$WC20_READ" 2>/dev/null)"
-  [ "$WC20B_GOT" = 'true|null|flag:--anchor' ] \
-    && check "WC20b with no record root present the flag alone still produces a trusted allowed" PASS \
-    || check "WC20b flag-only anchor wrong (got '${WC20B_GOT:-<empty>}', wanted 'true|null|flag:--anchor')" FAIL
-
-  # No git mutation may be aimed at the SOURCE worktree: it lies outside the anchor,
-  # so this same gate would refuse it, and it would touch another session's index.
-  # The assertion is over the SET of subcommands the block addresses to that tree with
-  # the ONE spelling it uses — `git -C '<src>' <verb>` — not over a blacklist, which
-  # could not see a verb nobody thought of. State the bound: a command reaching that
-  # tree by `cd`, by `--git-dir=`, or through any spelling `briefShellArg` does not
-  # single-quote is invisible to this extraction.
-  #
-  # The EMPTY set is the expected answer now that the carry-over half is `CARRY_OVER`'s:
-  # this block names the source worktree only as a substitution operand, never as the
-  # target of a command. An empty set would be vacuous on its own, so the ANCHOR side is
-  # graded in the same breath as a positive control — it must be non-empty, which proves
-  # the extraction still finds the spelling it is written against. Without that control a
-  # broken `grep -F` would report the source side clean for the wrong reason.
-  SRC_VERBS="$(printf '%s\n' "$C_READY" | grep -F "git -C '$CONT_WT' " | sed "s|.*git -C '$CONT_WT' \\([a-z-]*\\).*|\\1|" | sort -u | tr '\n' ' ')"
-  DST_VERBS="$(printf '%s\n' "$C_READY" | grep -F "git -C '$CONT_ANCHOR' " | sed "s|.*git -C '$CONT_ANCHOR' \\([a-z-]*\\).*|\\1|" | sort -u | tr '\n' ' ')"
-  case "$SRC_VERBS:$DST_VERBS" in
-    ":") check "WC8 the extraction found no git command at all — it is broken, not the block" FAIL ;;
-    ":"*) check "WC8 no git command is addressed to the source worktree (anchor side: $DST_VERBS)" PASS ;;
-    "diff ls-files :"*) check "WC8 only read-only git verbs (diff, ls-files) are addressed to the source worktree" PASS ;;
-    *) check "WC8 a git verb is addressed to the source worktree: '$SRC_VERBS'" FAIL ;;
-  esac
-
-  # The whole reason CONTINUE has its own head. `writes_block` is a -A4 window with
-  # no headroom, and this asserts the new block did not move into it.
-  WC9_WINDOW="$(cshow --anchor "$CONT_ANCHOR" | writes_block)"
-  case "$WC9_WINDOW" in
-    "") check "WC9 the WRITES window came back EMPTY, so the negative scan below would report PASS having read nothing" FAIL ;;
-    *CONTINUE*) check "WC9 the continuation block leaked into the WRITES -A4 window and will truncate it" FAIL ;;
-    WRITES*) check "WC9 the continuation block renders outside the WRITES window" PASS ;;
-    *) check "WC9 the WRITES window does not begin with the WRITES head (got '$(printf '%.40s' "$WC9_WINDOW")')" FAIL ;;
-  esac
-
-  # `takeover`'s MARKDOWN is read by a different session than the one measured, so a
-  # rendered target path there is a confident instruction into the wrong tree. The
-  # brief keeps the static caution, exactly as it does for WRITES.
-  C_BRIEF="$(env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$TRAIL_MJS" takeover "$SID_C" --all --no-record --anchor "$CONT_ANCHOR" 2>/dev/null)"
-  WC10_BAD=""
-  case "$C_BRIEF" in *"cont-fixture-cont"*) WC10_BAD="$WC10_BAD target-in-brief" ;; *) ;; esac
-  case "$C_BRIEF" in *"Before editing:"*) ;; *) WC10_BAD="$WC10_BAD static-caution-missing" ;; esac
-  [ -z "$WC10_BAD" ] \
-    && check "WC10 the takeover brief carries the static caution and no measured continuation target" PASS \
-    || check "WC10 takeover brief carries the wrong thing:$WC10_BAD" FAIL
-
-  C_TJ="$(env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$TRAIL_MJS" takeover "$SID_C" --all --json --no-record --anchor "$CONT_ANCHOR" 2>/dev/null \
-    | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);const c=j.continuation||{};process.stdout.write([c.status,c.reasonCode,typeof c.target,typeof c.branch,typeof j.skipped].join("|"))}catch{process.stdout.write("PARSE-FAIL")}})' 2>/dev/null)"
-  [ "$C_TJ" = 'ready|escapes-anchor|string|string|number' ] \
-    && check "WC11 takeover --json carries the measured continuation object beside skipped" PASS \
-    || check "WC11 takeover --json continuation wrong (got '${C_TJ:-<empty>}')" FAIL
-
-  # Every reasonCode the renderer can emit must be a member of the exported closed
-  # set, derived from source on both sides. A hand-listed expectation here could not
-  # detect its own omission; a typo'd code would otherwise reach a --json consumer
-  # branching on a set that never contained it.
-  CONT_BODY="$(awk '/^function continuationPlan\(/{f=1} f{print} f&&/^}/{exit}' "$TRAIL_MJS")"
-  CONT_SET="$(awk '/^const CONTINUATION_REASONS = new Set\(\[/{f=1} f{print} f&&/^\]\);/{exit}' "$TRAIL_MJS" | grep -oE "'[a-z-]+'" | tr -d "'" | sort -u)"
-  CONT_EMITTED="$(printf '%s\n' "$CONT_BODY" | grep -oE "none\('[a-z-]+', '[a-z-]+'|reasonCode: '[a-z-]+'" | grep -oE "'[a-z-]+'\$" | tr -d "'" | sort -u)"
-  CONT_ORPHAN="$(comm -23 <(printf '%s\n' "$CONT_EMITTED") <(printf '%s\n' "$CONT_SET") | tr '\n' ' ')"
-  # The derivation is LITERAL-shaped, and one call site is not: the `unknown` branch
-  # passes `CONTINUATION_REASONS.has(w.reasonCode) ? w.reasonCode : 'unclassified'`, an
-  # expression, so neither alternation matches it. A blind scan of that kind reads as
-  # agreement, so the site is COUNTED rather than assumed: every `none(` call except
-  # the known dynamic one must be derivable, and a second undetected dynamic site
-  # fails here instead of quietly shrinking the set.
-  CONT_NONE_N="$(printf '%s\n' "$CONT_BODY" | grep -c "none('" || true)"
-  CONT_LIT_N="$(printf '%s\n' "$CONT_BODY" | grep -c "none('[a-z-]*', '[a-z-]*'" || true)"
-  CONT_DYNAMIC=$(( ${CONT_NONE_N:-0} - ${CONT_LIT_N:-0} ))
-  if [ -z "$CONT_BODY" ] || [ -z "$CONT_SET" ] || [ -z "$CONT_EMITTED" ]; then
-    check "WC12-pre a derivation came back empty (body=${#CONT_BODY} set=${#CONT_SET} emitted=${#CONT_EMITTED}) — the membership check is inert" FAIL
-  elif [ "$CONT_DYNAMIC" != 1 ]; then
-    check "WC12-dyn expected exactly ONE non-literal none() call (the unknown branch); found $CONT_DYNAMIC of ${CONT_NONE_N:-0} — the reason-code derivation is blind to that many site(s)" FAIL
-  elif [ -n "${CONT_ORPHAN// /}" ]; then
-    check "WC12 continuationPlan emits reason code(s) absent from CONTINUATION_REASONS: $CONT_ORPHAN" FAIL
-  else
-    check "WC12 every reason code continuationPlan emits is a member of the closed set" PASS
-  fi
-
-  # The PRODUCER half of the reason-code coupling, which WC12 does not reach. Sharing
-  # `ANCHOR_REASONS` bound the CONSUMER structurally — `CONTINUATION_REASONS` spreads it
-  # — but `writeAnchor` still spells each code as a bare literal and never reads the
-  # constant, so a renamed code there is caught by nothing in the language. It would
-  # surface as every null cause collapsing to the `unclassified` fallback, which is a
-  # degraded verdict rather than a loud one. The derivation cannot use WC12's
-  # literal-shaped needle: three of the four producer sites are ternaries or a `const`
-  # assignment, so it takes every quoted lowercase literal on a line mentioning
-  # `reasonCode` inside `writeAnchor`'s own body.
-  WA_BODY="$(awk '/^function writeAnchor\(/{f=1} f{print} f&&/^}/{exit}' "$TRAIL_MJS")"
-  WA_SET="$(awk '/^const ANCHOR_REASONS = Object.freeze\(\[/{f=1} f{print} f&&/^\]\);/{exit}' "$TRAIL_MJS" | grep -oE "'[a-z-]+'" | tr -d "'" | sort -u)"
-  WA_EMITTED="$(printf '%s\n' "$WA_BODY" | grep -F 'reasonCode' | grep -oE "'[a-z][a-z-]+'" | tr -d "'" | sort -u)"
-  WA_ORPHAN="$(comm -23 <(printf '%s\n' "$WA_EMITTED") <(printf '%s\n' "$WA_SET") | tr '\n' ' ')"
-  WA_MISSING="$(comm -13 <(printf '%s\n' "$WA_EMITTED") <(printf '%s\n' "$WA_SET") | tr '\n' ' ')"
-  if [ -z "$WA_BODY" ] || [ -z "$WA_SET" ] || [ -z "$WA_EMITTED" ]; then
-    check "WC12b-pre a derivation came back empty (body=${#WA_BODY} set=${#WA_SET} emitted=${#WA_EMITTED}) — the producer coupling is unchecked" FAIL
-  elif [ -n "${WA_ORPHAN// /}" ]; then
-    check "WC12b writeAnchor emits reason code(s) absent from ANCHOR_REASONS: $WA_ORPHAN" FAIL
-  elif [ -n "${WA_MISSING// /}" ]; then
-    # BOTH directions. A code left in the set after its producer was removed makes the
-    # closed set a superset of what can happen, which is how a stale name survives.
-    check "WC12b ANCHOR_REASONS holds code(s) writeAnchor no longer emits: $WA_MISSING" FAIL
-  else
-    check "WC12b writeAnchor's emitted reason codes and ANCHOR_REASONS are the same set, in both directions" PASS
-  fi
-
-  # --- bite arms -----------------------------------------------------------
-  # A mutant tree must ALSO stage bash-source-write-parse.js, which `mutant_path`
-  # deliberately omits because W22's whole subject is that gate being absent. With
-  # it absent here `writeAnchor` answers gate-unavailable, every arm below would
-  # read `CONTINUE unknown`, and both bites would "pass" while testing nothing.
-  cont_mutant() { # <tag> -> path to place the mutated trail.mjs at
-    local d="$FAKE/cmut-$1/skills/session-trail/scripts"
-    mkdir -p "$d" "$FAKE/cmut-$1/hooks/lib"
-    cp "$PLUGIN_DIR/skills/session-trail/scripts/session-lineage-v1.mjs" "$PLUGIN_DIR/skills/session-trail/scripts/linked-sessions-v1.mjs" "$PLUGIN_DIR/skills/session-trail/scripts/autopilot-runs-v1.mjs" "$d/" 2>/dev/null
-    cp "$PLUGIN_DIR/hooks/lib/claude-path-v1.js" "$PLUGIN_DIR/hooks/lib/git-environment-v1.js" "$PLUGIN_DIR/hooks/lib/worktree-keep-v1.js" "$PLUGIN_DIR/hooks/lib/desktop-store-read-v1.js" "$FAKE/cmut-$1/hooks/lib/" 2>/dev/null
-    cp "$PLUGIN_DIR/hooks/lib/bash-source-write-parse.js" "$FAKE/cmut-$1/hooks/lib/" 2>/dev/null
-    printf '%s' "$d/trail.mjs"
-  }
-
-  # A DETACHED source checkout. `rev-parse --abbrev-ref HEAD` answers the literal
-  # string `HEAD` there, which is truthy — so a `!branch` guard alone passed it
-  # through and rendered `worktree add … -b 'claude/HEAD-cont' … 'HEAD'`, where the
-  # start-point resolved against the ANCHOR repository's HEAD rather than the
-  # source's. Silent, because `claude/HEAD-cont` is a valid ref name and `HEAD` always
-  # resolves. Detached worktrees are ordinary: this repository's own `.claude/worktrees/`
-  # holds several.
-  if ! CONT_ERR="$(HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$FAKE/mkfix.mjs" "$CONT_HOME" "$SID_D" "$DEAD_PID" 60 end_turn none 2>&1 >/dev/null)"; then
-    check "WC15-fixture build failed for '$SID_D': ${CONT_ERR:-<no stderr>}" FAIL
-  fi
-  C_DET="$(env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$TRAIL_MJS" show "$SID_D" --all --anchor "$CONT_ANCHOR" 2>/dev/null | cont_block)"
-  WC15_BAD=""
-  case "$C_DET" in "CONTINUE blocked"*) ;; *) WC15_BAD="$WC15_BAD not-blocked" ;; esac
-  case "$C_DET" in *DETACHED*) ;; *) WC15_BAD="$WC15_BAD cause-not-named" ;; esac
-  case "$C_DET" in *"worktree add"*) WC15_BAD="$WC15_BAD rendered-a-plan" ;; *) ;; esac
-  case "$C_DET" in *"claude/HEAD-cont"*) WC15_BAD="$WC15_BAD HEAD-became-a-branch-name" ;; *) ;; esac
-  [ -z "$WC15_BAD" ] \
-    && check "WC15 a DETACHED source checkout is blocked, not branched off the literal HEAD in the anchor's repo" PASS \
-    || check "WC15 detached source mishandled:$WC15_BAD" FAIL
-  # The bite for WC15, distinct from WC13's: that one removes the whole guard, this one
-  # removes only the HEAD half, which is the clause a `!branch` test cannot express.
-  MUT_HEAD="$(cont_mutant head)"
-  sed "s@^  if (!branch || branch === 'HEAD') {\$@  if (!branch) {@" "$TRAIL_MJS" > "$MUT_HEAD"
-  if ! grep -qF "  if (!branch) {" "$MUT_HEAD"; then
-    check "WC15b-pre the HEAD-clause mutation matched nothing — WC15's bite is unproven" FAIL
-  else
-    case "$(env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$MUT_HEAD" show "$SID_D" --all --anchor "$CONT_ANCHOR" 2>/dev/null | cont_block)" in
-      *"claude/HEAD-cont"*) check "WC15b WC15 bites: without the HEAD clause the same fixture renders a plan branching off the literal HEAD" PASS ;;
-      *) check "WC15b removing the HEAD clause did not change the verdict — WC15 does not bite" FAIL ;;
-    esac
-  fi
-
-  # The anchor and the source must be ONE repository: the base ref is measured in the
-  # source and resolved in the anchor's repo, so a same-named branch there would name a
-  # different commit and step 3 would apply a foreign diff on top of it — cleanly, if
-  # the diff only adds files. Containment is lexical and cannot see this.
-  C_XREPO="$(env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$TRAIL_MJS" show "$SID_C" --all --anchor "$CONT_FOREIGN" 2>/dev/null | cont_block)"
-  WC16_BAD=""
-  case "$C_XREPO" in "CONTINUE blocked"*) ;; *) WC16_BAD="$WC16_BAD not-blocked" ;; esac
-  case "$C_XREPO" in *"same repository"*) ;; *) WC16_BAD="$WC16_BAD cause-not-named" ;; esac
-  case "$C_XREPO" in *"worktree add"*) WC16_BAD="$WC16_BAD rendered-a-plan" ;; *) ;; esac
-  [ -z "$WC16_BAD" ] \
-    && check "WC16 an anchor in a DIFFERENT repository is blocked rather than handed the source's branch name" PASS \
-    || check "WC16 cross-repository mishandled:$WC16_BAD" FAIL
-
-  # The discriminating case for the SPELLING, which WC16's fixture cannot see: both its
-  # worktrees are created by one `git -C "$CONT_REPO" worktree add` and therefore record
-  # the identical string. A MAIN CHECKOUT as the anchor is different in kind —
-  # `rev-parse --git-common-dir` answers a relative `.git` there and git's own recorded
-  # ABSOLUTE path in a linked worktree, so on this host the same repository read
-  # `/var/folders/…` from one side and `/private/var/folders/…` from the other. A raw
-  # `!==` therefore withheld a perfectly valid plan; `canonicalPair` is what makes this
-  # arm pass, and deleting it turns this into a `cross-repository` refusal.
-  C_MAINANCHOR="$(env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$TRAIL_MJS" show "$SID_C" --all --anchor "$CONT_REPO" 2>/dev/null | cont_block)"
-  case "$C_MAINANCHOR" in
-    "CONTINUE ready"*) check "WC16b a MAIN CHECKOUT anchor and a linked source worktree are one repository, despite two spellings of its root" PASS ;;
-    *"same repository"*) check "WC16b the two spellings of one repository root were compared raw — a valid plan is withheld as cross-repository" FAIL ;;
-    *) check "WC16b a main-checkout anchor produced neither a plan nor the repo refusal (got '$(printf '%.60s' "$C_MAINANCHOR")')" FAIL ;;
-  esac
-
-  # The anchor is a directory but NOT a repository — a distinct code from `cross-repository`
-  # since the split, because "point --anchor at your project root" is a different remedy from
-  # "these are two repositories". The directory must not CONTAIN the source, or the
-  # `already-contained` branch answers first and this one is never reached.
-  mkdir -p "$CONT_HOME/plaindir"
-  C_NOREPO="$(env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$TRAIL_MJS" show "$SID_C" --all --anchor "$CONT_HOME/plaindir" 2>/dev/null | cont_block)"
-  WC16c_BAD=""
-  case "$C_NOREPO" in "CONTINUE blocked"*) ;; *) WC16c_BAD="$WC16c_BAD not-blocked" ;; esac
-  case "$C_NOREPO" in *"not a git repository"*) ;; *) WC16c_BAD="$WC16c_BAD cause-not-named" ;; esac
-  case "$C_NOREPO" in *"are not the same repository"*) WC16c_BAD="$WC16c_BAD reported-as-cross-repository" ;; *) ;; esac
-  case "$C_NOREPO" in *"worktree add"*) WC16c_BAD="$WC16c_BAD rendered-a-plan" ;; *) ;; esac
-  [ -z "$WC16c_BAD" ] \
-    && check "WC16c an anchor that is a directory but not a repository gets its own refusal, not the cross-repository one" PASS \
-    || check "WC16c non-repository anchor mishandled:$WC16c_BAD" FAIL
-
-  # A source worktree that EXISTS but is not a repository. This branch was UNREACHABLE
-  # when it sat below the branch guard — `gitState` answers null for such a tree, so
-  # `branch` was falsy and `branch-unresolved` fired first — while SKILL.md told a
-  # `--json` consumer to expect the code. Found in self-review, by reading the ladder
-  # rather than by any check; this arm is what keeps it reachable.
-  mkdir -p "$CONT_HOME/work/wt-eeeeeeee"
-  if ! CONT_ERR="$(HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$FAKE/mkfix.mjs" "$CONT_HOME" "$SID_E" "$DEAD_PID" 60 end_turn none 2>&1 >/dev/null)"; then
-    check "WC16d-fixture build failed: ${CONT_ERR:-<no stderr>}" FAIL
-  fi
-  C_SRCNOREPO="$(env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$TRAIL_MJS" show "$SID_E" --all --anchor "$CONT_ANCHOR" 2>/dev/null | cont_block)"
-  WC16d_BAD=""
-  case "$C_SRCNOREPO" in "CONTINUE blocked"*) ;; *) WC16d_BAD="$WC16d_BAD not-blocked" ;; esac
-  case "$C_SRCNOREPO" in *"not inside a git repository"*) ;; *) WC16d_BAD="$WC16d_BAD cause-not-named" ;; esac
-  case "$C_SRCNOREPO" in *"no branch name could"*) WC16d_BAD="$WC16d_BAD reported-as-branch-unresolved" ;; *) ;; esac
-  [ -z "$WC16d_BAD" ] \
-    && check "WC16d a source worktree that is not a repository gets its own refusal rather than the branch one that masked it" PASS \
-    || check "WC16d non-repository source mishandled:$WC16d_BAD" FAIL
-
-  # WC16e / WC16f — the SAME masking defect WC16d exists for, one branch further
-  # down. Nothing between the branch guard and the repository comparison reads
-  # `branch`: `repoRootOf`, `canonicalPair` and both refusals are branch-independent,
-  # and only the slug and the rendered start-point need it. Behind the branch guard
-  # the two anchor-side refusals were therefore unreachable under `--no-git`, where
-  # the branch is never measurable — so a mistyped or foreign `--anchor` was reported
-  # as a git problem and the user needed a second run to see their own typo, which
-  # then produced a DIFFERENT refusal. WC16c and WC16 cover the same two states with
-  # git enabled, so only the `--no-git` spelling discriminates the order.
-  C_NOGIT_NOREPO="$(env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$TRAIL_MJS" show "$SID_C" --all --no-git --anchor "$CONT_HOME/plaindir" 2>/dev/null | cont_block)"
-  WC16e_BAD=""
-  case "$C_NOGIT_NOREPO" in "CONTINUE blocked"*) ;; *) WC16e_BAD="$WC16e_BAD not-blocked" ;; esac
-  case "$C_NOGIT_NOREPO" in *"not a git repository"*) ;; *) WC16e_BAD="$WC16e_BAD cause-not-named" ;; esac
-  case "$C_NOGIT_NOREPO" in *"no branch name could"*) WC16e_BAD="$WC16e_BAD masked-by-branch-guard" ;; *) ;; esac
-  [ -z "$WC16e_BAD" ] \
-    && check "WC16e under --no-git a non-repository anchor is reported as itself, not as a missing branch" PASS \
-    || check "WC16e non-repository anchor masked under --no-git:$WC16e_BAD" FAIL
-
-  C_NOGIT_XREPO="$(env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$TRAIL_MJS" show "$SID_C" --all --no-git --anchor "$CONT_FOREIGN" 2>/dev/null | cont_block)"
-  WC16f_BAD=""
-  case "$C_NOGIT_XREPO" in "CONTINUE blocked"*) ;; *) WC16f_BAD="$WC16f_BAD not-blocked" ;; esac
-  case "$C_NOGIT_XREPO" in *"same repository"*) ;; *) WC16f_BAD="$WC16f_BAD cause-not-named" ;; esac
-  case "$C_NOGIT_XREPO" in *"no branch name could"*) WC16f_BAD="$WC16f_BAD masked-by-branch-guard" ;; *) ;; esac
-  [ -z "$WC16f_BAD" ] \
-    && check "WC16f under --no-git a foreign-repository anchor is reported as itself, not as a missing branch" PASS \
-    || check "WC16f cross-repository masked under --no-git:$WC16f_BAD" FAIL
-
-  # An absolute path that names nothing still wins the channel — `writeAnchor`'s
-  # admission is `path.isAbsolute` with no filesystem check, and `canonicalPair` drops
-  # BOTH sides to their lexical spelling when either realpath throws, so the
-  # disagreement-to-null protection does not fire either.
-  C_ABSENT="$(env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$TRAIL_MJS" show "$SID_C" --all --anchor "$CONT_HOME/no/such/dir" 2>/dev/null | cont_block)"
-  WC17_BAD=""
-  case "$C_ABSENT" in "CONTINUE blocked"*) ;; *) WC17_BAD="$WC17_BAD not-blocked" ;; esac
-  case "$C_ABSENT" in *"not an existing directory"*) ;; *) WC17_BAD="$WC17_BAD cause-not-named" ;; esac
-  case "$C_ABSENT" in *"worktree add"*) WC17_BAD="$WC17_BAD rendered-a-plan" ;; *) ;; esac
-  [ -z "$WC17_BAD" ] \
-    && check "WC17 an anchor that names no directory is blocked rather than given a target underneath it" PASS \
-    || check "WC17 absent anchor mishandled:$WC17_BAD" FAIL
-
-  # The slug is the one new bounding rule in this change, and it reaches a DIRECTORY
-  # name and a NEW BRANCH name. Every other value reaching a rendered line in this file
-  # has a hostile fixture; this gives it one. The branch really is created, so the
-  # characters are ones git itself accepts in a ref.
-  # Every character here was measured as ACCEPTED by `git branch` (2026-08-28): the ref
-  # rules forbid space, `~`, `^`, `:`, `?`, `*`, `[`, `\` and `..`, and forbid nothing
-  # else on this line — so a real branch can carry a single quote, a backtick, `$`, a
-  # pipe and a redirect, all of which reach a rendered shell command.
-  CONT_UGLY="claude/a&b\$c(d);e\`f'g|h>i"
-  if git -C "$CONT_REPO" branch -- "$CONT_UGLY" >/dev/null 2>&1 \
-    && git -C "$CONT_WT" checkout -q "$CONT_UGLY" >/dev/null 2>&1; then
-    C_UGLY="$(env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$TRAIL_MJS" show "$SID_C" --all --anchor "$CONT_ANCHOR" 2>/dev/null | cont_block)"
-    WC18_TARGET="$(printf '%s\n' "$C_UGLY" | grep -oE "worktree add -b '[^']*' -- '[^']*'" | head -1)"
-    WC18_BAD=""
-    case "$C_UGLY" in "CONTINUE ready"*) ;; *) WC18_BAD="$WC18_BAD not-ready" ;; esac
-    # Nothing outside the conservative class may survive into either name.
-    case "$WC18_TARGET" in *'&'*|*'$'*|*'('*|*')'*|*';'*|*'`'*|*"'g"*|*'|'*|*'>'*) WC18_BAD="$WC18_BAD hostile-character-survived" ;; *) ;; esac
-    case "$WC18_TARGET" in *"/.claude/worktrees/"*) ;; *) WC18_BAD="$WC18_BAD target-left-the-layout" ;; esac
-    [ -z "$WC18_BAD" ] \
-      && check "WC18 a hostile branch name is reduced before it reaches a directory name and a new branch name" PASS \
-      || check "WC18 hostile slug mishandled:$WC18_BAD (target=${WC18_TARGET:-<none>})" FAIL
-    # The restore is GATED, because arms below this one pin the source branch by
-    # NAME — WC23's `ready` expectation carries `claude/cont-fixture-cont`, derived
-    # from this worktree still being on `$CONT_BRANCH`. A silently failed checkout
-    # would leave the fixture on the hostile branch and report as a defect in those
-    # arms rather than as the fixture fault it is.
-    #
-    # The failure is reported ONCE, here, and published as a flag rather than left
-    # to cascade: `WC23_PRE` reads it and SKIPS its cases, so a fixture fault costs
-    # one named failure instead of one named failure plus a misdirected payload
-    # report thirteen cases wide.
-    git -C "$CONT_WT" checkout -q "$CONT_BRANCH" >/dev/null 2>&1 \
-      || { WC18_RESTORE_OK=0; check "WC18-restore the source worktree was left on the hostile branch — arms below that pin a branch name are skipped" FAIL; }
-  else
-    check "WC18 the hostile-branch fixture could not be created, so the slug's bounding rule is unexercised" FAIL
-  fi
-
-  # The flag's own foreign-command refusal. `COMMAND_FLAGS` scopes it, but the refusal
-  # only fires because `refuseForeignFlags` pushes it onto `supplied` — delete that one
-  # line and `list --anchor <abs>` is accepted and silently ignored, which is the exact
-  # defect that function exists to remove, with every other suite green.
-  WC19_LIST="$(env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$TRAIL_MJS" list --all --anchor "$CONT_ANCHOR" 2>&1)"
-  WC19_SHOW="$(env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$TRAIL_MJS" show "$SID_C" --all --anchor "$CONT_ANCHOR" 2>&1)"
-  WC19_BAD=""
-  case "$WC19_LIST" in *"not a flag of \`list\`"*) ;; *) WC19_BAD="$WC19_BAD list-accepted-it" ;; esac
-  case "$WC19_SHOW" in *"not a flag of"*) WC19_BAD="$WC19_BAD show-refused-its-own-flag" ;; *) ;; esac
-  [ -z "$WC19_BAD" ] \
-    && check "WC19 --anchor is refused by a command that never reads it, and still accepted by one that does" PASS \
-    || check "WC19 --anchor scoping wrong:$WC19_BAD" FAIL
-
-
-  # The control for the staging itself. Without it a mutant tree that fails to load
-  # the gate makes both bites vacuous in the safe-looking direction.
-  MUT_CTL="$(cont_mutant control)"
-  cp "$TRAIL_MJS" "$MUT_CTL"
-  case "$(env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$MUT_CTL" show "$SID_C" --all --anchor "$CONT_ANCHOR" 2>/dev/null | cont_block)" in
-    "CONTINUE ready"*) check "WC13-control an unmutated copy in the mutant tree still renders ready, so the gate is staged and the bites below are live" PASS ;;
-    *) check "WC13-control the mutant tree does not reproduce the baseline verdict — every bite below is inert" FAIL ;;
-  esac
-
-  MUT_BR="$(cont_mutant branch)"
-  # `@` as the delimiter, not `|`: the guard's own `||` would close a `|`-delimited
-  # sed expression mid-pattern. That mismatch is caught by the WC13-pre arm below
-  # rather than silently producing an unmutated copy — which is exactly why the
-  # postcondition is checked instead of the substitution being trusted.
-  sed 's@^  if (!branch || branch === .HEAD.) {$@  if (false) {@' "$TRAIL_MJS" > "$MUT_BR"
-  if ! grep -qF '  if (false) {' "$MUT_BR"; then
-    check "WC13-pre the branch-guard mutation matched nothing — WC5's bite is unproven" FAIL
-  else
-    case "$(env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$MUT_BR" show "$SID_C" --all --no-git --anchor "$CONT_ANCHOR" 2>/dev/null | cont_block)" in
-      "CONTINUE blocked"*) check "WC13 removing the branch guard did not change the verdict — WC5 does not bite" FAIL ;;
-      *) check "WC13 WC5 bites: with the branch guard removed the same fixture stops reporting blocked" PASS ;;
-    esac
-  fi
-
-  MUT_TR="$(cont_mutant trust)"
-  sed "s|{ label: 'flag:--anchor', value: opts \&\& opts.anchor, trusted: true }|{ label: 'flag:--anchor', value: opts \&\& opts.anchor, trusted: false }|" "$TRAIL_MJS" > "$MUT_TR"
-  if ! grep -qF "label: 'flag:--anchor', value: opts && opts.anchor, trusted: false" "$MUT_TR"; then
-    check "WC14-pre the trust-flag mutation matched nothing — WC1/WC7's bite is unproven" FAIL
-  else
-    case "$(env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$MUT_TR" show "$SID_C" --all --anchor "$CONT_ANCHOR" 2>/dev/null | cont_block)" in
-      "CONTINUE ready"*) check "WC14 marking the flag channel untrusted did not change the verdict — the trust flag does not bite" FAIL ;;
-      *) check "WC14 the trust flag bites: an untrusted flag channel stops producing a target path" PASS ;;
-    esac
-  fi
-
-  # WC12c — the unknown branch's guard recognises a code its PRODUCER could have
-  # emitted, and `writeAnchor` is that producer: a 7-member set. Testing the 16-member
-  # union instead also admits the 9 codes `continuationPlan` decides itself, which can
-  # only ever arrive from a producer that is NOT `writeAnchor` — precisely the case the
-  # `unclassified` fallback exists for. The guard was widest exactly where it had to be
-  # narrowest, and the comment two lines below it reasons over "one of the seven", so
-  # the code and its own comment named different sets. Driven through a mutant that
-  # makes `writeAnchor` return a locally-decided code, which no real input can produce.
-  MUT_RC="$(cont_mutant reasoncode)"
-  sed "s|reasonCode: rejectedChannel ? 'channel-not-absolute' : 'no-channel',|reasonCode: rejectedChannel ? 'channel-not-absolute' : 'escapes-anchor',|" "$TRAIL_MJS" > "$MUT_RC"
-  if ! grep -qF "reasonCode: rejectedChannel ? 'channel-not-absolute' : 'escapes-anchor'," "$MUT_RC"; then
-    check "WC12c-pre the producer-code mutation matched nothing — the guard's set is unchecked" FAIL
-  else
-    WC12C_GOT="$(env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$MUT_RC" show "$SID_C" --all --json 2>/dev/null \
-      | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);process.stdout.write(`${j.writes.reasonCode}|${j.continuation.reasonCode}`)}catch{process.stdout.write("PARSE-FAIL")}})' 2>/dev/null)"
-    [ "$WC12C_GOT" = 'escapes-anchor|unclassified' ] \
-      && check "WC12c a code writeAnchor could not have produced is reported as unclassified, not carried through" PASS \
-      || check "WC12c producer-set guard wrong (got '${WC12C_GOT:-<empty>}', wanted 'escapes-anchor|unclassified')" FAIL
-  fi
-
-  # WC21 — the source operand is anchored on the worktree TOPLEVEL, not on the
-  # recorded path, and this is the fixture that makes the two DIFFER. The recorded
-  # path "may be a SUBDIRECTORY the session started in" in SKILL.md's own words, and
-  # the two halves of the carry-over use different bases: `git diff HEAD` reports
-  # toplevel-relative paths from anywhere, while `ls-files --others` lists paths
-  # relative to the subdirectory AND omits everything above it. Until this arm every
-  # fixture recorded a worktree root, so the value this line exists to compute was
-  # never observed differing from `src` in either direction.
-  SID_G=99999999-0000-0000-0000-000000000001
-  mkdir -p "$CONT_WT/sub"
-  if ! CONT_ERR="$(HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$FAKE/mkfix.mjs" "$CONT_HOME" "$SID_G" "$DEAD_PID" 60 end_turn none "$CONT_WT/sub" 2>&1 >/dev/null)"; then
-    check "WC21-fixture build failed: ${CONT_ERR:-<no stderr>}" FAIL
-  fi
-  C_SUB="$(env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$TRAIL_MJS" show "$SID_G" --all --anchor "$CONT_ANCHOR" 2>/dev/null | cont_block)"
-  WC21_BAD=""
-  case "$C_SUB" in "CONTINUE ready"*) ;; *) WC21_BAD="$WC21_BAD not-ready" ;; esac
-  case "$C_SUB" in *"'<their worktree>' = '$CONT_WT'"*) ;; *) WC21_BAD="$WC21_BAD operand-is-not-the-toplevel" ;; esac
-  case "$C_SUB" in *"'<their worktree>' = '$CONT_WT/sub'"*) WC21_BAD="$WC21_BAD operand-is-the-subdirectory" ;; *) ;; esac
-  [ -z "$WC21_BAD" ] \
-    && check "WC21 a recorded cwd one level below the worktree root still yields the TOPLEVEL as the source operand" PASS \
-    || check "WC21 subdirectory source mishandled:$WC21_BAD" FAIL
-
-  # WC21a — and when that read FAILS the block refuses rather than substituting the
-  # recorded path. The comment above the line measures that substitution as lossy for
-  # the untracked half, so handing it over as a measured-looking operand is worse than
-  # the placeholder a reader would otherwise have filled in themselves. The failure is
-  # not producible from fixture content — the source is a healthy worktree by
-  # construction — so it is driven through a mutant that points the read at a
-  # directory that is not there. Mutating the ARGUMENT does not work and the reason
-  # is worth recording: `git rev-parse --show-toplevel-nope` echoes the unknown
-  # option and exits 0, so the helper returns a truthy string and the read never
-  # fails. The cwd is the operand that actually makes `execFileSync` throw.
-  MUT_TOP="$(cont_mutant toplevel)"
-  sed "s|git(src, \['rev-parse', '--show-toplevel'\])|git(src + '/zensu-no-such-dir', ['rev-parse', '--show-toplevel'])|" "$TRAIL_MJS" > "$MUT_TOP"
-  if ! grep -qF "git(src + '/zensu-no-such-dir', ['rev-parse', '--show-toplevel'])" "$MUT_TOP"; then
-    check "WC21a-pre the toplevel mutation matched nothing — the refusal is unchecked" FAIL
-  else
-    C_TOPFAIL="$(env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$MUT_TOP" show "$SID_C" --all --anchor "$CONT_ANCHOR" 2>/dev/null | cont_block)"
-    WC21A_BAD=""
-    case "$C_TOPFAIL" in "CONTINUE blocked"*) ;; *) WC21A_BAD="$WC21A_BAD not-blocked" ;; esac
-    case "$C_TOPFAIL" in *"'<their worktree>' = "*) WC21A_BAD="$WC21A_BAD rendered-an-operand-anyway" ;; *) ;; esac
-    case "$C_TOPFAIL" in *"worktree add"*) WC21A_BAD="$WC21A_BAD rendered-a-plan" ;; *) ;; esac
-    [ -z "$WC21A_BAD" ] \
-      && check "WC21a an unreadable source toplevel is refused rather than substituted with the recorded path" PASS \
-      || check "WC21a toplevel-read failure mishandled:$WC21A_BAD" FAIL
-  fi
-
-  # WC22 — the unknown branch's own comment requires its line to state "only what
-  # holds in EVERY cause", and its fallback did the opposite: it asserted that no
-  # anchor channel resolved, which is one of the seven and false for at least two of
-  # them (`weak-channel` resolved the anchor and only withdrew its trust;
-  # `ambiguous-spelling` read both sides and found them disagreeing). It is used
-  # exactly where this renderer knows LEAST — an empty `w.reason`, i.e. a caller that
-  # may not have gone through `writeAnchor` at all. Graded as a SHAPE rather than
-  # against a literal: whatever the wording, the parenthetical may not name a channel.
-  MUT_RS="$(cont_mutant reason)"
-  sed "s|: 'no ZENSU_PROJECT_ROOT.*|: '',|" "$TRAIL_MJS" > "$MUT_RS"
-  if grep -qF "no ZENSU_PROJECT_ROOT or CLAUDE_PROJECT_DIR in this process" "$MUT_RS"; then
-    check "WC22-pre the empty-reason mutation matched nothing — the fallback is unchecked" FAIL
-  else
-    C_NOREASON="$(env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR HOME="$CONT_HOME" USERPROFILE="$CONT_HOME" node "$MUT_RS" show "$SID_C" --all 2>/dev/null | cont_block)"
-    WC22_CAUSE="$(printf '%s\n' "$C_NOREASON" | grep -F 'would be denied (' | head -1 | sed 's/.*would be denied (//; s/)\.*$//')"
-    WC22_BAD=""
-    case "$C_NOREASON" in "CONTINUE unknown"*) ;; *) WC22_BAD="$WC22_BAD not-unknown" ;; esac
-    [ -n "$WC22_CAUSE" ] || WC22_BAD="$WC22_BAD cause-not-extractable"
-    case "$WC22_CAUSE" in
-      *ZENSU_PROJECT_ROOT*|*CLAUDE_PROJECT_DIR*|*anchor*|*channel*) WC22_BAD="$WC22_BAD names-a-cause:$WC22_CAUSE" ;;
-      *) ;;
-    esac
-    [ -z "$WC22_BAD" ] \
-      && check "WC22 with no reason to report the unknown line names no cause of its own" PASS \
-      || check "WC22 unknown fallback mishandled:$WC22_BAD" FAIL
-  fi
-
-  # WC23 — the `--json` carrier of the continuation contract, driven across every
-  # state this block can reach without a mutant.
-  #
-  # State the delta precisely, because a first wording of this comment overstated it
-  # and this file treats a stale in-file claim as a defect in its own right. WC11
-  # already pins `status` and `reasonCode` from a real run, and `target`/`branch` by
-  # TYPE — but only for the single `ready` case, and only on the `takeover --json`
-  # carrier. Its fifth token is `typeof j.skipped`, a TOP-LEVEL field and nothing
-  # inside `continuation`; that is worth naming, because a reader counting five
-  # tokens against four described fields infers it measures `lines.length` and
-  # concludes this comment overstates the delta. A reviewer did exactly that.
-  # Asserted by nothing anywhere: `continuation.source`, the exact VALUES of
-  # `target` and `branch`, the presence of `lines`, the KEY SET, and the whole
-  # payload on the `show --json` carrier for the twelve non-`ready` states. WC12
-  # grades the reason-code set by reading SOURCE and executes nothing. So a renderer
-  # that kept every rendered sentence and dropped, renamed or emptied a JSON field
-  # passed the entire block above.
-  #
-  # EXPECT NO COVERAGE DELTA, and do not delete this arm on the strength of one.
-  # Measured with `npm run session-trail:coverage` on both sides of the change that
-  # added it: 94.72 / 80.37 / 97.48 / 94.72, identical on every axis. Every line
-  # WC23 executes was already executed by the text-carrier arms above; what it buys
-  # is ASSERTION over already-executed code, which no line-coverage number can
-  # express. The evidence that it bites is mutation: `none()`'s `source: src || null`
-  # -> `source: null` failed this arm and nothing else in 146 checks, and narrowing
-  # the recognition guard to `w.reasonCode === 'no-channel'` failed 3 of its 13 cases.
-  #
-  # `.map` before `.join`, deliberately: Array.prototype.join renders null as the
-  # EMPTY STRING, so a plain join would make a withheld target indistinguishable from
-  # a dropped field — exactly the confusion this arm exists to remove. `lines` is
-  # reduced to a presence token rather than compared: the text arms already grade its
-  # content, and what is unasserted is that the JSON object carries it at all. The
-  # seventh column is the sorted KEY SET, pinned in BOTH directions for the reason
-  # `T26` pins the endpoint field set in the sibling suite — `target` and `source`
-  # carry absolute worktree paths, so a key added here is a privacy question and an
-  # over-list is as wrong as an under-list.
-  WC23_READ='let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const c=JSON.parse(s).continuation;process.stdout.write([c.status,c.reasonCode,c.target,c.branch,c.source,(Array.isArray(c.lines)&&c.lines.length>0)?"lines-present":"lines-missing",Object.keys(c).sort().join(",")].map(v=>v===null?"null":String(v)).join("|"))}catch{process.stdout.write("PARSE-FAIL")}})'
-  WC23_KEYS='branch,lines,reasonCode,source,status,target'
-  WC23_ERR="$FAKE/wc23-stderr.txt"
-  # ONE builder for both shapes. The environment prefix was hand-copied twice and the
-  # copies had to stay in lockstep by hand; this suite's own `trailrun` grew its
-  # `USERPROFILE` half after the fact, which is the precedent for a third variable
-  # arriving later and reaching only one copy.
-  #
-  # `--all --json` BEFORE the caller's tokens, unlike `cshow`. `parseArgs` is an
-  # order-independent loop and the session id reaches `_` from any position, so the
-  # verdicts are unchanged — but a case written with a trailing `--anchor` and no
-  # operand would otherwise bind the literal `--all` as the anchor, an
-  # absolute-looking value `writeAnchor` would accept, instead of failing loudly.
-  #
-  # `CLAUDE_CONFIG_DIR` and `ZENSU_CCD_STORE` are cleared because `$HOME` is only a
-  # FALLBACK for both, and with either exported `--all` would enumerate the
-  # developer's real store. The suite header already unsets both for the whole run,
-  # so this pair is a second guard that keeps the helper safe on its own; like every
-  # invocation outside trailrun it rests on the `$HOME` fallback rather than naming
-  # the sandbox with `--config-dir`. Bounded and loud rather than silent (`show`
-  # reads, and a leak into a real store would mismatch every want).
-  cont_json_run() { # <env-name|""> <env-value> <sid> [args...]
-    local ename="$1" evalue="$2"; shift 2
-    local -a pre
-    pre=(env -u ZENSU_PROJECT_ROOT -u CLAUDE_PROJECT_DIR -u CLAUDE_CONFIG_DIR -u ZENSU_CCD_STORE)
-    [ -z "$ename" ] || pre=("${pre[@]}" "$ename=$evalue")
-    pre=("${pre[@]}" HOME="$CONT_HOME" USERPROFILE="$CONT_HOME")
-    "${pre[@]}" node "$TRAIL_MJS" show --all --json "$@" 2>"$WC23_ERR"
-  }
-  WC23_BAD=""; WC23_FIRST=""; WC23_N=0; WC23_CODES=""
-  wc23_record() { # <label> <want> <got>
-    WC23_N=$((WC23_N + 1))
-    # Recorded from the WANT, not from what the renderer produced, and the reason is
-    # separation: this list is the arm's DECLARED population, so a run in which
-    # trail.mjs crashes reports a payload failure without ALSO reporting a phantom
-    # coverage hole. It is sound only because no branch reports PASS while WC23_BAD
-    # is non-empty, so a case whose code never appeared also fails its payload check.
-    # That conjunction is load-bearing: an added `elif` that reordered the ladder
-    # below would break it silently.
-    WC23_CODES="$WC23_CODES
-$(printf '%s' "$2" | cut -d'|' -f2)"
-    [ "$3" = "$2" ] && return 0
-    # A crash in trail.mjs otherwise reaches the maintainer as a bare `PARSE-FAIL`:
-    # the producer's stderr became an empty stdin and JSON.parse threw. Carry its
-    # first line on the failure path only.
-    local why=""
-    case "$3" in PARSE-FAIL*) why=" stderr='$(head -1 "$WC23_ERR" 2>/dev/null | cut -c1-160)'" ;; esac
-    # ONE line. `check` echoes its label verbatim, and every consumer of this suite's
-    # output — including the runner that counts PASS/FAIL lines — reads it as one
-    # record per line, so an embedded newline would split a single failure into two.
-    [ -n "$WC23_FIRST" ] || WC23_FIRST="$1 want='$2' got='${3:-<empty>}'$why"
-    WC23_BAD="$WC23_BAD $1"
-  }
-  cont_json_case() { # <label> <want> <sid> [args...]
-    local label="$1" want="$2"; shift 2
-    wc23_record "$label" "$want" "$(cont_json_run "" "" "$@" | node -e "$WC23_READ" 2>/dev/null)"
-  }
-  # Three states need an environment `cont_json_run` deliberately clears. The
-  # assignment travels as a NAME and a VALUE rather than as an expanded prefix
-  # string: this block builds a fixture path containing a space, and an unquoted
-  # prefix would word-split it.
-  cont_json_env_case() { # <label> <want> <env-name> <env-value> <sid> [args...]
-    local label="$1" want="$2" ename="$3" evalue="$4"; shift 4
-    wc23_record "$label" "$want" "$(cont_json_run "$ename" "$evalue" "$@" | node -e "$WC23_READ" 2>/dev/null)"
-  }
-  # Three of the fixtures below are built as a SIDE EFFECT of earlier arms rather
-  # than by the shared fixture block — `$SID_F` by WC2a, `plaindir` by WC16c and
-  # `wt-eeeeeeee` by WC16d. Asserted here rather than assumed: deleting one of those
-  # arms would otherwise make the renderer answer a different, perfectly correct code
-  # and point the reader at `continuationPlan` instead of at the removed `mkdir`.
-  WC23_PRE=""
-  [ -n "${SID_F:-}" ] || WC23_PRE="$WC23_PRE SID_F(WC2a)"
-  [ -d "$CONT_HOME/plaindir" ] || WC23_PRE="$WC23_PRE plaindir(WC16c)"
-  [ -d "$CONT_HOME/work/wt-eeeeeeee" ] || WC23_PRE="$WC23_PRE wt-eeeeeeee(WC16d)"
-  # The MIRROR direction, which an existence-only guard cannot see. Two cases assert
-  # a code the renderer emits BECAUSE a path is absent; if an arm above ever creates
-  # one, the renderer answers a different and perfectly correct code and this arm
-  # points the reader at `continuationPlan` instead of at the `mkdir` that caused it.
-  [ ! -e "$CONT_HOME/work/wt-ffffffff" ] || WC23_PRE="$WC23_PRE wt-ffffffff-must-be-absent"
-  [ ! -e "$CONT_HOME/no/such/dir" ] || WC23_PRE="$WC23_PRE no-such-dir-must-be-absent"
-  # WC18 restores the source worktree to `$CONT_BRANCH`, and the `ready` want below
-  # pins `claude/cont-fixture-cont`, derived from that branch name. A failed restore
-  # is already reported by WC18 itself, so this arm SKIPS rather than stacking a
-  # second, misdirected failure on top of it.
-  [ "${WC18_RESTORE_OK:-1}" = 1 ] || WC23_PRE="$WC23_PRE WC18-restore-failed"
-  if [ -n "$WC23_PRE" ]; then
-    check "WC23-pre a fixture precondition does not hold, so the cases below would measure a different state:$WC23_PRE" FAIL
-  else
-    # The prescribing state carries all three path fields; every withholding one must
-    # carry target and branch as an explicit null rather than a plausible-looking path.
-    cont_json_case ready "ready|escapes-anchor|$CONT_ANCHOR/.claude/worktrees/cont-fixture-cont|claude/cont-fixture-cont|$CONT_WT|lines-present|$WC23_KEYS" "$SID_C" --anchor "$CONT_ANCHOR"
-    cont_json_case contained "not-needed|already-contained|null|null|$CONT_WT|lines-present|$WC23_KEYS" "$SID_C" --anchor "$CONT_HOME"
-    cont_json_case gone-directory "blocked|source-directory-missing|null|null|$CONT_HOME/work/wt-ffffffff|lines-present|$WC23_KEYS" "$SID_F" --anchor "$CONT_HOME"
-    cont_json_case anchor-absent "blocked|anchor-absent|null|null|$CONT_WT|lines-present|$WC23_KEYS" "$SID_C" --anchor "$CONT_HOME/no/such/dir"
-    cont_json_case source-not-a-repo "blocked|source-not-a-repository|null|null|$CONT_HOME/work/wt-eeeeeeee|lines-present|$WC23_KEYS" "$SID_E" --anchor "$CONT_ANCHOR"
-    cont_json_case anchor-not-a-repo "blocked|anchor-not-a-repository|null|null|$CONT_WT|lines-present|$WC23_KEYS" "$SID_C" --anchor "$CONT_HOME/plaindir"
-    cont_json_case cross-repository "blocked|cross-repository|null|null|$CONT_WT|lines-present|$WC23_KEYS" "$SID_C" --anchor "$CONT_FOREIGN"
-    cont_json_case branch-unresolved "blocked|branch-unresolved|null|null|$CONT_WT|lines-present|$WC23_KEYS" "$SID_C" --no-git --anchor "$CONT_ANCHOR"
-    # The four `unknown` codes reachable here. Driving only one of them was the arm's
-    # own blind spot: with `no-channel` alone exercised, narrowing the recognition
-    # guard to `w.reasonCode === 'no-channel'` collapses every other carried code to
-    # `unclassified` and this arm stays green.
-    cont_json_case no-channel "unknown|no-channel|null|null|$CONT_WT|lines-present|$WC23_KEYS" "$SID_C"
-    cont_json_case channel-not-absolute "unknown|channel-not-absolute|null|null|$CONT_WT|lines-present|$WC23_KEYS" "$SID_C" --anchor 'rel/ative'
-    cont_json_env_case weak-channel "unknown|weak-channel|null|null|$CONT_WT|lines-present|$WC23_KEYS" CLAUDE_PROJECT_DIR "$CONT_HOME" "$SID_C"
-    cont_json_env_case anchor-outside-record-root "unknown|anchor-outside-record-root|null|null|$CONT_WT|lines-present|$WC23_KEYS" ZENSU_PROJECT_ROOT "$CONT_REPO" "$SID_C" --anchor "$CONT_HOME"
-    # The weak channel measured against a root that does NOT contain the worktree — a
-    # sound deny, so a target could be built from it and is withheld anyway.
-    cont_json_env_case weak-channel-no-target "blocked|weak-channel-no-target|null|null|$CONT_WT|lines-present|$WC23_KEYS" CLAUDE_PROJECT_DIR "$CONT_ANCHOR" "$SID_C"
-
-    # The POPULATION, derived from the owner rather than counted by hand. WC12's own
-    # comment states the rule this follows: "a hand-listed expectation here could not
-    # detect its own omission". Every member of the documented union must be either
-    # driven above or named in the exclusion list, so a code added to the constant
-    # fails here until someone decides which it is.
-    #
-    # Full-line comments are dropped BEFORE the tokens are extracted, which is what
-    # lets the character class be wide. Narrow it to `[a-z][a-z-]+` and a code
-    # spelled with a digit, an underscore or a capital never enters the population at
-    # all — the vacuity this check exists to avoid — while widening it without the
-    # filter starts matching apostrophes in the prose beside the members.
-    #
-    # LC_ALL=C throughout, because `comm` applies its own byte comparison while
-    # `sort` follows the ambient locale, and the two disagree about `-` against a
-    # letter. No pair among today's codes distinguishes them, so this is latent.
-    wc23_members() { # <awk-program>
-      awk "$1" "$TRAIL_MJS" | grep -v '^[[:space:]]*//' | grep -oE "'[A-Za-z0-9_-]+'" | tr -d "'"
-    }
-    WC23_CONT_CODES="$(wc23_members '/^const CONTINUATION_REASONS = new Set\(\[/{f=1;next} f&&/^\]\);/{exit} f{print}' | LC_ALL=C sort -u)"
-    WC23_ANCH_CODES="$(wc23_members '/^const ANCHOR_REASONS = Object.freeze\(\[/{f=1;next} f&&/^\]\);/{exit} f{print}' | LC_ALL=C sort -u)"
-    WC23_ALL="$(printf '%s\n%s\n' "$WC23_CONT_CODES" "$WC23_ANCH_CODES" | grep -v '^$' | LC_ALL=C sort -u)"
-    # Not reachable from this block, each for a stated reason: three are driven only
-    # through a mutant plugin tree (W22, WC12c, WC21a), one needs a filesystem whose
-    # literal and resolved spellings disagree — which WC0 excludes as a precondition
-    # of this whole block — and two need a session record whose worktree field is
-    # absent or relative, which `mkfix.mjs` cannot produce.
-    WC23_EXCLUDED="$(printf '%s\n' gate-unavailable unclassified source-toplevel-unresolved ambiguous-spelling target-absent target-not-absolute | LC_ALL=C sort -u)"
-    # The three ids are asserted to still BE checks, because the exclusion rests on
-    # them: delete or rename WC12c and `unclassified` stays permanently out of the
-    # population with everything green. Anchored on `check "<id> ` rather than on the
-    # bare id, or this scan would match the comment that names them four lines up.
-    WC23_SELF="$PLUGIN_DIR/tests/structure/test-session-trail-verdict.sh"
-    WC23_MISSING=""
-    if [ -f "$WC23_SELF" ]; then
-      for wc23_id in W22 WC12c WC21a; do
-        grep -q "check \"$wc23_id " "$WC23_SELF" || WC23_MISSING="$WC23_MISSING $wc23_id"
-      done
-    else
-      WC23_MISSING=" (this suite could not locate itself at $WC23_SELF)"
-    fi
-    WC23_DRIVEN="$(printf '%s\n' "$WC23_CODES" | grep -v '^$' | LC_ALL=C sort -u)"
-    WC23_ACCOUNTED="$(printf '%s\n%s\n' "$WC23_DRIVEN" "$WC23_EXCLUDED" | LC_ALL=C sort -u)"
-    WC23_UNCOVERED="$(LC_ALL=C comm -23 <(printf '%s\n' "$WC23_ALL") <(printf '%s\n' "$WC23_ACCOUNTED") | tr '\n' ' ')"
-    # The OTHER direction, which `comm -23` alone cannot see. `comm -23` can only
-    # SHRINK when the population loses members, so a half-broken extraction — one of
-    # the two awk programs no longer matching — leaves every name accounted for and
-    # the arm green over a population missing eight codes. This arm also catches a
-    # renamed code and a typo'd exclusion.
-    WC23_ORPHANED="$(LC_ALL=C comm -13 <(printf '%s\n' "$WC23_ALL") <(printf '%s\n' "$WC23_ACCOUNTED") | tr '\n' ' ')"
-    # An exclusion that later becomes driven is dead weight that can hide a real gap.
-    WC23_BOTH="$(LC_ALL=C comm -12 <(printf '%s\n' "$WC23_DRIVEN") <(printf '%s\n' "$WC23_EXCLUDED") | tr '\n' ' ')"
-    # Distinct-vs-total, which the population check alone cannot see: a copy-pasted
-    # case that duplicates one reason code while displacing another keeps totals intact.
-    WC23_DISTINCT="$(printf '%s\n' "$WC23_DRIVEN" | grep -c .)"
-
-    if [ -n "$WC23_MISSING" ]; then
-      check "WC23-pre an arm the exclusion list rests on is gone, so its codes are silently unchecked:$WC23_MISSING" FAIL
-    elif [ -z "$WC23_CONT_CODES" ] || [ -z "$WC23_ANCH_CODES" ] || [ -z "$WC23_DRIVEN" ]; then
-      check "WC23-pre a derivation came back empty (continuation=$(printf '%s\n' "$WC23_CONT_CODES" | grep -c .) anchor=$(printf '%s\n' "$WC23_ANCH_CODES" | grep -c .) driven=$(printf '%s\n' "$WC23_DRIVEN" | grep -c .)) — the coverage check below is inert" FAIL
-    elif [ "$WC23_DISTINCT" != "$WC23_N" ]; then
-      check "WC23-pre $WC23_N cases assert only $WC23_DISTINCT distinct reason codes — a duplicated case is displacing another" FAIL
-    elif [ -n "${WC23_BOTH// /}" ]; then
-      check "WC23-pre a reason code is both driven and excluded, so its exclusion is dead:$WC23_BOTH" FAIL
-    elif [ -n "${WC23_UNCOVERED// /}" ]; then
-      check "WC23 a documented continuation reason code is neither driven nor excluded:$WC23_UNCOVERED" FAIL
-    elif [ -n "${WC23_ORPHANED// /}" ]; then
-      check "WC23 a driven or excluded code is no longer in the documented population — an extraction or a name moved:$WC23_ORPHANED" FAIL
-    elif [ -z "$WC23_BAD" ]; then
-      check "WC23 all $WC23_N reachable continuation states carry their documented --json payload, and the rest are excluded by name" PASS
-    else
-      # The FIRST failure in full, then the labels of the rest. A dropped field fails
-      # every case at once, and one fixture path is already ~230 characters per side —
-      # printing ten of them buries the one reading a maintainer needs.
-      WC23_HITS="$(printf '%s' "$WC23_BAD" | wc -w | tr -d ' ')"
-      check "WC23 continuation --json payload wrong in $WC23_HITS of $WC23_N cases; first: $WC23_FIRST | also:$WC23_BAD" FAIL
-    fi
-  fi
-fi
-TRAIL_MJS="$HUB_TRAIL_MJS"
 
 V21_SID=3e7a0001-0000-0000-0000-0000000000b1
 V21_AGED_SID=3e7a0002-0000-0000-0000-0000000000b2
@@ -7265,12 +5248,6 @@ else
   WR_HOLD_MARKER=gone
   [ -f "$WR_SRC_WT/.worktree-keep" ] && WR_HOLD_MARKER=kept
   WR_HOLD_ENDED="$(wr_anchor_ended)"
-  TRAIL_MJS="$PLM_TRAIL_MJS"
-  WR_HOLD_FORCED_PLM="$(wr_trail "$WR_TAKER_WT" "$WR_SRC" --force 2>/dev/null)"
-  TRAIL_MJS="$HUB_TRAIL_MJS"
-  WR_HOLD_MARKER_PLM=gone
-  [ -f "$WR_SRC_WT/.worktree-keep" ] && WR_HOLD_MARKER_PLM=kept
-  WR_HOLD_ENDED_PLM="$(wr_anchor_ended)"
   wr_rel "$WR_SRC" "$WR_SRC_WT" "$WR_DEAD" 7200 "$WR_ACCT"
   WR_OUT="$(wr_trail "$WR_TAKER_WT" "$WR_SRC" --json --apply 2>/dev/null)"
   [ "$(wr_json "$WR_OUT" 'o.verdict + ":" + o.ended.length')" = "released:2" ] || WR_BAD="$WR_BAD apply=$(wr_json "$WR_OUT" 'o.verdict + " " + JSON.stringify(o.blockers)')"
@@ -7292,17 +5269,6 @@ else
   [ "$WR_HOLD_MARKER" = "kept" ] || WR_BAD="$WR_BAD dry-runs-removed-the-marker"
   [ "$WR_HOLD_ENDED" = "$WR_HOLD_ENDED_BEFORE" ] || WR_BAD="$WR_BAD dry-runs-ended-anchors=$WR_HOLD_ENDED_BEFORE/$WR_HOLD_ENDED"
   [ -z "$WR_BAD" ] && check "WR9c while the old session is busy and another session's anchor holds its worktree, the dry run answers BLOCKED, its busy blocker asks for the forced run without --apply first and its text names no other session, its --json form lists that session as an ended-session anchor with the action end, and the dry run repeated with --force answers RELEASABLE, names that session, holds its --apply --force hint until that session's work is carried over or left behind, prints no unconditional --apply hint and changes nothing" PASS || check "WR9c busy source beside another session's anchor:$WR_BAD" FAIL
-
-  TRAIL_MJS="$PLM_TRAIL_MJS"
-  WR_BAD=""
-  printf '%s\n' "$WR_HOLD_FORCED_PLM" | grep -q '^RELEASABLE ' || WR_BAD="$WR_BAD forced-text-not-releasable"
-  printf '%s\n' "$WR_HOLD_FORCED_PLM" | grep -qF 'would also end the keep anchor of session f3000000, which is not running' || WR_BAD="$WR_BAD forced-dry-run-names-no-other-session"
-  printf '%s\n' "$WR_HOLD_FORCED_PLM" | grep -qxF "${WR_PAD}${WR_HOLD_LEAD} --force. $WR_HINT_TAIL" || WR_BAD="$WR_BAD forced-dry-run-hint-not-held"
-  printf '%s\n' "$WR_HOLD_FORCED_PLM" | grep -qE '^ +Run release again with --apply' && WR_BAD="$WR_BAD forced-dry-run-hint-unconditional"
-  [ "$WR_HOLD_MARKER_PLM" = "kept" ] || WR_BAD="$WR_BAD dry-run-removed-the-marker"
-  [ "$WR_HOLD_ENDED_PLM" = "$WR_HOLD_ENDED" ] || WR_BAD="$WR_BAD dry-run-ended-anchors=$WR_HOLD_ENDED/$WR_HOLD_ENDED_PLM"
-  [ -z "$WR_BAD" ] && check "WR9d PLM's frozen copy answers the same forced dry run RELEASABLE, names that session, holds its --apply --force hint until that session's work is carried over or left behind, prints no unconditional --apply hint and changes nothing" PASS || check "WR9d PLM forced dry run beside another session's anchor:$WR_BAD" FAIL
-  TRAIL_MJS="$HUB_TRAIL_MJS"
 
   wr_anchor "$WR_SRC" 60 "$WR_HOME/elsewhere" >/dev/null
   WR_OUT="$(wr_trail "$WR_TAKER_WT" "$WR_SRC" --json 2>/dev/null)"
@@ -11473,29 +9439,6 @@ else
   printf '%s\n' "$FK_TXT" | grep -E '^(WORKTREE|CWD|BRANCH|WRITES|CONTINUE) ' | grep -qF 'parent-wt' && FK_BAD="$FK_BAD names-the-parent-worktree"
   [ -z "$FK_BAD" ] && check "FK2 show names the fork's own worktree and branch in its WORKTREE and BRANCH lines and in its resume line, renders no WRITES or CONTINUE line, and never names the parent's" PASS || check "FK2 fork show text:$FK_BAD" FAIL
 
-  TRAIL_MJS="$PLM_TRAIL_MJS"
-  FK_OUT="$(fkrun "$FK_TAKER_WT" show "$FK_FORK" --json --anchor "$FK_FORK_WT" 2>/dev/null)"
-  FK_BAD=""
-  [ "$(wr_json "$FK_OUT" 'o.wt')" = "$FK_FORK_WT" ] || FK_BAD="$FK_BAD wt=$(wr_json "$FK_OUT" 'o.wt')"
-  [ "$(wr_json "$FK_OUT" 'o.cwd')" = "$FK_FORK_WT" ] || FK_BAD="$FK_BAD cwd=$(wr_json "$FK_OUT" 'o.cwd')"
-  [ "$(wr_json "$FK_OUT" 'o.cwdLast')" = "$FK_FORK_WT" ] || FK_BAD="$FK_BAD cwdLast=$(wr_json "$FK_OUT" 'o.cwdLast')"
-  [ "$(wr_json "$FK_OUT" 'o.branch')" = "claude/fork-wt" ] || FK_BAD="$FK_BAD branch=$(wr_json "$FK_OUT" 'o.branch')"
-  [ "$(wr_json "$FK_OUT" 'o.git && o.git.branch')" = "claude/fork-wt" ] || FK_BAD="$FK_BAD git-branch=$(wr_json "$FK_OUT" 'o.git && o.git.branch')"
-  [ "$(wr_json "$FK_OUT" 'o.writes.targetRoot + ":" + o.writes.covered')" = "$FK_FORK_WT:true" ] || FK_BAD="$FK_BAD writes=$(wr_json "$FK_OUT" 'o.writes.targetRoot + ":" + o.writes.covered')"
-  [ "$(wr_json "$FK_OUT" 'o.continuation.status + ":" + o.continuation.source')" = "not-needed:$FK_FORK_WT" ] || FK_BAD="$FK_BAD continuation=$(wr_json "$FK_OUT" 'o.continuation.status + ":" + o.continuation.source')"
-  [ -z "$FK_BAD" ] && check "FK1p PLM's frozen copy: show --json resolves a fork's worktree, cwd and branch from its own records, not from the parent's records that open its transcript or from its desktop record, and its WRITES and CONTINUE verdicts judge that worktree" PASS || check "FK1p fork show --json:$FK_BAD" FAIL
-
-  FK_TXT="$(fkrun "$FK_TAKER_WT" show "$FK_FORK" --anchor "$FK_FORK_WT" 2>/dev/null)"
-  FK_BAD=""
-  printf '%s\n' "$FK_TXT" | grep -qxF "WORKTREE $FK_FORK_WT" || FK_BAD="$FK_BAD worktree-line"
-  printf '%s\n' "$FK_TXT" | grep -qxF "BRANCH   claude/fork-wt" || FK_BAD="$FK_BAD branch-line"
-  printf '%s\n' "$FK_TXT" | grep -qE '^WRITES +allowed' || FK_BAD="$FK_BAD writes-line"
-  printf '%s\n' "$FK_TXT" | grep -qE '^CONTINUE not needed' || FK_BAD="$FK_BAD continue-line"
-  printf '%s\n' "$FK_TXT" | grep -qxF "  cd -- '$FK_FORK_WT' && claude --resume '$FK_FORK'" || FK_BAD="$FK_BAD resume-line"
-  printf '%s\n' "$FK_TXT" | grep -E '^(WORKTREE|CWD|BRANCH|WRITES|CONTINUE) ' | grep -qF 'parent-wt' && FK_BAD="$FK_BAD names-the-parent-worktree"
-  [ -z "$FK_BAD" ] && check "FK2p PLM's frozen copy: show names the fork's own worktree and branch in its WORKTREE, BRANCH, WRITES and CONTINUE lines and in its resume line, and never the parent's" PASS || check "FK2p fork show text:$FK_BAD" FAIL
-  TRAIL_MJS="$HUB_TRAIL_MJS"
-
   FK_OUT="$(fkrun "$FK_TAKER_WT" release "$FK_FORK" --json --force 2>/dev/null)"; FK_RC=$?
   FK_BAD=""
   [ "$FK_RC" = "0" ] || FK_BAD="$FK_BAD rc=$FK_RC"
@@ -11760,95 +9703,88 @@ if ! command -v git >/dev/null 2>&1; then
 elif [ "$MV_OK" != 1 ]; then
   check "MV-fixture the fixture of moved sessions (worktrees, transcripts under the name of another folder than their first record, a registry, desktop records) could not be built: ${MV_PREMISE:-<no premise output>}" FAIL
 else
-  for MV_COPY in "$HUB_TRAIL_MJS" "$PLM_TRAIL_MJS"; do
-    TRAIL_MJS="$MV_COPY"
+  MV_GOT="$(mv_diff "$MV_TABLE" "$(mv_table "$TRAIL_MJS")")"
+  [ -z "$MV_GOT" ] \
+    && check "MV1 every session has one row with the folder its transcript lies under: the one an own record names, a newest record elsewhere, a name longer than 200 characters, a record in the unread middle and a fork's later record included, else the one the live registry or the desktop record names, and the first own record where no path has that name, beside the folder it started in" PASS \
+    || check "MV1 own folders that differ: $MV_GOT" FAIL
 
-    MV_GOT="$(mv_diff "$MV_TABLE" "$(mv_table "$TRAIL_MJS")")"
-    [ -z "$MV_GOT" ] \
-      && check "MV1 every session has one row with the folder its transcript lies under: the one an own record names, a newest record elsewhere, a name longer than 200 characters, a record in the unread middle and a fork's later record included, else the one the live registry or the desktop record names, and the first own record where no path has that name, beside the folder it started in" PASS \
-      || check "MV1 own folders that differ: $MV_GOT" FAIL
+  MV_BAD=""
+  MV_JSON="$(mv_run "$TRAIL_MJS" show "$MV_MOVED" --json 2>/dev/null)"
+  [ "$(wr_json "$MV_JSON" '[o.wt, o.cwd, o.cwdStart, o.branch, o.git && o.git.branch, o.git && o.git.dirtyFiles.join()].join("|")')" = "$MV_OWN|$MV_OWN|$MV_START|claude/own-wt|claude/own-wt|?? own.txt" ] || MV_BAD="$MV_BAD show-json=$(wr_json "$MV_JSON" '[o.wt, o.cwd, o.cwdStart, o.branch, o.git && o.git.branch, o.git && o.git.dirtyFiles.join()].join("|")')"
+  mv_run "$TRAIL_MJS" show "$MV_MOVED" > "$MV_OUT/show.txt" 2>/dev/null
+  grep -qxF "WORKTREE $MV_OWN" "$MV_OUT/show.txt" || MV_BAD="$MV_BAD show-worktree"
+  grep -qxF "STARTED  $MV_START   (the session moved from there to its worktree above)" "$MV_OUT/show.txt" || MV_BAD="$MV_BAD show-started"
+  grep -q '^CWD ' "$MV_OUT/show.txt" && MV_BAD="$MV_BAD show-cwd-line"
+  grep -qxF "BRANCH   claude/own-wt" "$MV_OUT/show.txt" || MV_BAD="$MV_BAD show-branch"
+  grep -qxF "  cd -- '$MV_OWN' && claude --resume '$MV_MOVED'" "$MV_OUT/show.txt" || MV_BAD="$MV_BAD show-resume"
+  MV_JSON="$(mv_run "$TRAIL_MJS" takeover "$MV_MOVED" --no-record --json 2>/dev/null)"
+  [ "$(wr_json "$MV_JSON" '[o.wt, o.branch, o.git && o.git.branch].join("|")')" = "$MV_OWN|claude/own-wt|claude/own-wt" ] || MV_BAD="$MV_BAD takeover-json=$(wr_json "$MV_JSON" '[o.wt, o.branch, o.git && o.git.branch].join("|")')"
+  mv_run "$TRAIL_MJS" takeover "$MV_MOVED" --no-record > "$MV_OUT/takeover.md" 2>/dev/null
+  mv_run "$TRAIL_MJS" handoff "$MV_MOVED" > "$MV_OUT/handoff.md" 2>/dev/null
+  for mv_brief in takeover handoff; do
+    grep -qxF -- "- worktree: \`$MV_OWN\`" "$MV_OUT/$mv_brief.md" || MV_BAD="$MV_BAD $mv_brief-worktree"
+    grep -F -- '- ' "$MV_OUT/$mv_brief.md" | grep -F 'it started in' | grep -qF "\`$MV_START\`" || MV_BAD="$MV_BAD $mv_brief-start-folder"
+  done
+  MV_JSON="$(mv_run "$TRAIL_MJS" release "$MV_MOVED" --json --force 2>/dev/null)"
+  [ "$(wr_json "$MV_JSON" '[o.source.worktree, o.source.recordedWorktree, o.source.layout].join("|")')" = "$MV_OWN|$MV_OWN|linked" ] || MV_BAD="$MV_BAD release=$(wr_json "$MV_JSON" '[o.source.worktree, o.source.recordedWorktree, o.source.layout].join("|")')"
+  [ -z "$MV_BAD" ] \
+    && check "MV2 a session that moved into another worktree is shown, taken over, handed off and released from that worktree, its branch and its changes included, and show and both briefs name the folder it started in" PASS \
+    || check "MV2 moved session:$MV_BAD" FAIL
 
-    MV_BAD=""
-    MV_JSON="$(mv_run "$TRAIL_MJS" show "$MV_MOVED" --json 2>/dev/null)"
-    [ "$(wr_json "$MV_JSON" '[o.wt, o.cwd, o.cwdStart, o.branch, o.git && o.git.branch, o.git && o.git.dirtyFiles.join()].join("|")')" = "$MV_OWN|$MV_OWN|$MV_START|claude/own-wt|claude/own-wt|?? own.txt" ] || MV_BAD="$MV_BAD show-json=$(wr_json "$MV_JSON" '[o.wt, o.cwd, o.cwdStart, o.branch, o.git && o.git.branch, o.git && o.git.dirtyFiles.join()].join("|")')"
-    mv_run "$TRAIL_MJS" show "$MV_MOVED" > "$MV_OUT/show.txt" 2>/dev/null
-    grep -qxF "WORKTREE $MV_OWN" "$MV_OUT/show.txt" || MV_BAD="$MV_BAD show-worktree"
-    grep -qxF "STARTED  $MV_START   (the session moved from there to its worktree above)" "$MV_OUT/show.txt" || MV_BAD="$MV_BAD show-started"
-    grep -q '^CWD ' "$MV_OUT/show.txt" && MV_BAD="$MV_BAD show-cwd-line"
-    grep -qxF "BRANCH   claude/own-wt" "$MV_OUT/show.txt" || MV_BAD="$MV_BAD show-branch"
-    grep -qxF "  cd -- '$MV_OWN' && claude --resume '$MV_MOVED'" "$MV_OUT/show.txt" || MV_BAD="$MV_BAD show-resume"
-    MV_JSON="$(mv_run "$TRAIL_MJS" takeover "$MV_MOVED" --no-record --json 2>/dev/null)"
-    [ "$(wr_json "$MV_JSON" '[o.wt, o.branch, o.git && o.git.branch].join("|")')" = "$MV_OWN|claude/own-wt|claude/own-wt" ] || MV_BAD="$MV_BAD takeover-json=$(wr_json "$MV_JSON" '[o.wt, o.branch, o.git && o.git.branch].join("|")')"
-    mv_run "$TRAIL_MJS" takeover "$MV_MOVED" --no-record > "$MV_OUT/takeover.md" 2>/dev/null
-    mv_run "$TRAIL_MJS" handoff "$MV_MOVED" > "$MV_OUT/handoff.md" 2>/dev/null
-    for mv_brief in takeover handoff; do
-      grep -qxF -- "- worktree: \`$MV_OWN\`" "$MV_OUT/$mv_brief.md" || MV_BAD="$MV_BAD $mv_brief-worktree"
-      grep -F -- '- ' "$MV_OUT/$mv_brief.md" | grep -F 'it started in' | grep -qF "\`$MV_START\`" || MV_BAD="$MV_BAD $mv_brief-start-folder"
-    done
-    MV_JSON="$(mv_run "$TRAIL_MJS" release "$MV_MOVED" --json --force 2>/dev/null)"
-    [ "$(wr_json "$MV_JSON" '[o.source.worktree, o.source.recordedWorktree, o.source.layout].join("|")')" = "$MV_OWN|$MV_OWN|linked" ] || MV_BAD="$MV_BAD release=$(wr_json "$MV_JSON" '[o.source.worktree, o.source.recordedWorktree, o.source.layout].join("|")')"
-    [ -z "$MV_BAD" ] \
-      && check "MV2 a session that moved into another worktree is shown, taken over, handed off and released from that worktree, its branch and its changes included, and show and both briefs name the folder it started in" PASS \
-      || check "MV2 moved session:$MV_BAD" FAIL
+  MV_BAD=""
+  MV_JSON="$(mv_run "$TRAIL_MJS" show "$MV_VISITOR" --json --no-git 2>/dev/null)"
+  [ "$(wr_json "$MV_JSON" '[o.wt, o.cwd, o.cwdLast].join("|")')" = "$MV_VISITED|$MV_VISITED|$MV_WTS/other-wt" ] || MV_BAD="$MV_BAD show-json=$(wr_json "$MV_JSON" '[o.wt, o.cwd, o.cwdLast].join("|")')"
+  mv_run "$TRAIL_MJS" show "$MV_VISITOR" --no-git > "$MV_OUT/visitor.txt" 2>/dev/null
+  grep -qxF "WORKTREE $MV_VISITED" "$MV_OUT/visitor.txt" || MV_BAD="$MV_BAD show-worktree"
+  grep -q '^STARTED ' "$MV_OUT/visitor.txt" && MV_BAD="$MV_BAD show-names-a-start-folder"
+  for mv_brief in takeover handoff; do
+    if [ "$mv_brief" = takeover ]; then mv_run "$TRAIL_MJS" takeover "$MV_VISITOR" --no-record > "$MV_OUT/visitor.md" 2>/dev/null; else mv_run "$TRAIL_MJS" handoff "$MV_VISITOR" > "$MV_OUT/visitor.md" 2>/dev/null; fi
+    grep -qxF -- "- worktree: \`$MV_VISITED\`" "$MV_OUT/visitor.md" || MV_BAD="$MV_BAD $mv_brief-worktree"
+    grep -qF 'it started in' "$MV_OUT/visitor.md" && MV_BAD="$MV_BAD $mv_brief-names-a-start-folder"
+  done
+  MV_JSON="$(mv_run "$TRAIL_MJS" release "$MV_VISITOR" --json --force 2>/dev/null)"
+  [ "$(wr_json "$MV_JSON" 'o.source.worktree')" = "$MV_VISITED" ] || MV_BAD="$MV_BAD release=$(wr_json "$MV_JSON" 'o.source.worktree')"
+  mv_run "$TRAIL_MJS" show "$MV_GONE" --no-git > "$MV_OUT/gone.txt" 2>/dev/null
+  grep -qxF "STARTED  $MV_WTS/gone-wt   !! MISSING   (the session moved from there to its worktree above)" "$MV_OUT/gone.txt" || MV_BAD="$MV_BAD gone-start-folder=$(grep '^STARTED' "$MV_OUT/gone.txt")"
+  mv_run "$TRAIL_MJS" show "$MV_REMAINS" --no-git 2>/dev/null | grep -qxF "STARTED  $MV_WTS/removed-wt   (the session moved from there to its worktree above)" || MV_BAD="$MV_BAD show-of-a-remainder"
+  mv_run "$TRAIL_MJS" handoff "$MV_REMAINS" > "$MV_OUT/remains.md" 2>/dev/null
+  { grep -qxF -- "- worktree: \`$MV_WTS/other-wt\`" "$MV_OUT/remains.md" && ! grep -qF 'it started in' "$MV_OUT/remains.md"; } || MV_BAD="$MV_BAD handoff-of-a-remainder"
+  [ -z "$MV_BAD" ] \
+    && check "MV3 a session that only visited another worktree by cd keeps its own in every verb and gets no start folder, show marks a start folder that is gone, and no brief sends its reader into what a removed worktree left of one" PASS \
+    || check "MV3 visiting session:$MV_BAD" FAIL
 
-    MV_BAD=""
-    MV_JSON="$(mv_run "$TRAIL_MJS" show "$MV_VISITOR" --json --no-git 2>/dev/null)"
-    [ "$(wr_json "$MV_JSON" '[o.wt, o.cwd, o.cwdLast].join("|")')" = "$MV_VISITED|$MV_VISITED|$MV_WTS/other-wt" ] || MV_BAD="$MV_BAD show-json=$(wr_json "$MV_JSON" '[o.wt, o.cwd, o.cwdLast].join("|")')"
-    mv_run "$TRAIL_MJS" show "$MV_VISITOR" --no-git > "$MV_OUT/visitor.txt" 2>/dev/null
-    grep -qxF "WORKTREE $MV_VISITED" "$MV_OUT/visitor.txt" || MV_BAD="$MV_BAD show-worktree"
-    grep -q '^STARTED ' "$MV_OUT/visitor.txt" && MV_BAD="$MV_BAD show-names-a-start-folder"
-    for mv_brief in takeover handoff; do
-      if [ "$mv_brief" = takeover ]; then mv_run "$TRAIL_MJS" takeover "$MV_VISITOR" --no-record > "$MV_OUT/visitor.md" 2>/dev/null; else mv_run "$TRAIL_MJS" handoff "$MV_VISITOR" > "$MV_OUT/visitor.md" 2>/dev/null; fi
-      grep -qxF -- "- worktree: \`$MV_VISITED\`" "$MV_OUT/visitor.md" || MV_BAD="$MV_BAD $mv_brief-worktree"
-      grep -qF 'it started in' "$MV_OUT/visitor.md" && MV_BAD="$MV_BAD $mv_brief-names-a-start-folder"
-    done
-    MV_JSON="$(mv_run "$TRAIL_MJS" release "$MV_VISITOR" --json --force 2>/dev/null)"
-    [ "$(wr_json "$MV_JSON" 'o.source.worktree')" = "$MV_VISITED" ] || MV_BAD="$MV_BAD release=$(wr_json "$MV_JSON" 'o.source.worktree')"
-    mv_run "$TRAIL_MJS" show "$MV_GONE" --no-git > "$MV_OUT/gone.txt" 2>/dev/null
-    grep -qxF "STARTED  $MV_WTS/gone-wt   !! MISSING   (the session moved from there to its worktree above)" "$MV_OUT/gone.txt" || MV_BAD="$MV_BAD gone-start-folder=$(grep '^STARTED' "$MV_OUT/gone.txt")"
-    mv_run "$TRAIL_MJS" show "$MV_REMAINS" --no-git 2>/dev/null | grep -qxF "STARTED  $MV_WTS/removed-wt   (the session moved from there to its worktree above)" || MV_BAD="$MV_BAD show-of-a-remainder"
-    mv_run "$TRAIL_MJS" handoff "$MV_REMAINS" > "$MV_OUT/remains.md" 2>/dev/null
-    { grep -qxF -- "- worktree: \`$MV_WTS/other-wt\`" "$MV_OUT/remains.md" && ! grep -qF 'it started in' "$MV_OUT/remains.md"; } || MV_BAD="$MV_BAD handoff-of-a-remainder"
-    [ -z "$MV_BAD" ] \
-      && check "MV3 a session that only visited another worktree by cd keeps its own in every verb and gets no start folder, show marks a start folder that is gone, and no brief sends its reader into what a removed worktree left of one" PASS \
-      || check "MV3 visiting session:$MV_BAD" FAIL
-
-    MV_BAD=""
-    mv_run "$TRAIL_MJS" list --json > "$MV_OUT/list.json" 2>/dev/null
-    for mv_pair in "$MV_BESIDE:own-wt" "$MV_STAYED:start-wt" "$MV_MAIN:repo"; do
-      mv_sid="${mv_pair%%:*}"
-      mv_at env TL_TRACE_NAME="trace-${mv_pair##*:}.json" node --import "$MV_TRACE_URL" "$TRAIL_MJS" show "$mv_sid" --no-git --all --config-dir "$MV_HOME/.claude" > "$MV_OUT/sib.txt" 2>/dev/null
-      MV_SIB="$(sed -n 's/^SIBLINGS \(.*\)  — same worktree, other sessions$/\1/p' "$MV_OUT/sib.txt" | sed 's/([A-Z]*)//g')"
-      MV_WANT="$(node -e '
+  MV_BAD=""
+  mv_run "$TRAIL_MJS" list --json > "$MV_OUT/list.json" 2>/dev/null
+  for mv_pair in "$MV_BESIDE:own-wt" "$MV_STAYED:start-wt" "$MV_MAIN:repo"; do
+    mv_sid="${mv_pair%%:*}"
+    mv_at env TL_TRACE_NAME="trace-${mv_pair##*:}.json" node --import "$MV_TRACE_URL" "$TRAIL_MJS" show "$mv_sid" --no-git --all --config-dir "$MV_HOME/.claude" > "$MV_OUT/sib.txt" 2>/dev/null
+    MV_SIB="$(sed -n 's/^SIBLINGS \(.*\)  — same worktree, other sessions$/\1/p' "$MV_OUT/sib.txt" | sed 's/([A-Z]*)//g')"
+    MV_WANT="$(node -e '
 const doc = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
 const own = doc.rows.find((row) => row.sessionId === process.argv[2]);
 process.stdout.write(doc.rows.filter((row) => row.wt === own.wt && row !== own).map((row) => row.sessionId.slice(0, 8)).join(" "));
 ' "$MV_OUT/list.json" "$mv_sid")"
-      [ "$MV_SIB" = "$MV_WANT" ] || MV_BAD="$MV_BAD ${mv_pair##*:}[$MV_SIB|$MV_WANT]"
-      MV_READ="$(node -e '
+    [ "$MV_SIB" = "$MV_WANT" ] || MV_BAD="$MV_BAD ${mv_pair##*:}[$MV_SIB|$MV_WANT]"
+    MV_READ="$(node -e '
 const reads = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).reads.filter((entry) => entry.startsWith("whole ")).map((entry) => entry.split(/[\\/]/).pop().slice(0, 2));
 process.stdout.write([...new Set(reads)].sort().join(" "));
 ' "$MV_HOME/trace-${mv_pair##*:}.json" 2>/dev/null)"
-      case "${mv_pair##*:}:$MV_READ" in
-        ("own-wt:a1 a3 a6 a7 a8 a9 aa bh$MV_NET_READ"|'start-wt:a4 aa'|'repo:a5 aa ae') ;;
-        (*) MV_BAD="$MV_BAD ${mv_pair##*:}-reads[$MV_READ]" ;;
-      esac
-    done
-    mv_run "$TRAIL_MJS" show left --no-git > /dev/null 2> "$MV_OUT/left.err"; MV_RC=$?
-    { [ "$MV_RC" = 2 ] && grep -qF 'no session matched "left"' "$MV_OUT/left.err"; } || MV_BAD="$MV_BAD left-behind-file-selects(rc=$MV_RC)"
-    [ -z "$MV_BAD" ] \
-      && check "MV4 the SIBLINGS line lists a moved session beside the ones of its own worktree and not beside those of its start folder, equals the full index, reads no transcript of another worktree in full unless neither its first nor its last record settles where it belongs, and a transcript a session left behind selects nothing" PASS \
-      || check "MV4 siblings:$MV_BAD" FAIL
+    case "${mv_pair##*:}:$MV_READ" in
+      ("own-wt:a1 a3 a6 a7 a8 a9 aa bh$MV_NET_READ"|'start-wt:a4 aa'|'repo:a5 aa ae') ;;
+      (*) MV_BAD="$MV_BAD ${mv_pair##*:}-reads[$MV_READ]" ;;
+    esac
   done
+  mv_run "$TRAIL_MJS" show left --no-git > /dev/null 2> "$MV_OUT/left.err"; MV_RC=$?
+  { [ "$MV_RC" = 2 ] && grep -qF 'no session matched "left"' "$MV_OUT/left.err"; } || MV_BAD="$MV_BAD left-behind-file-selects(rc=$MV_RC)"
+  [ -z "$MV_BAD" ] \
+    && check "MV4 the SIBLINGS line lists a moved session beside the ones of its own worktree and not beside those of its start folder, equals the full index, reads no transcript of another worktree in full unless neither its first nor its last record settles where it belongs, and a transcript a session left behind selects nothing" PASS \
+    || check "MV4 siblings:$MV_BAD" FAIL
   mv_started() { local sid out=""; for sid in "$MV_ABOVE" "$MV_BACK" "$MV_BELOW" "$MV_NETWORK"; do out="$out ${sid:0:2}=$(mv_run "$1" show "$sid" --no-git 2>/dev/null | sed -n 's/^STARTED  \(.*\)   (the session moved.*/\1/p')"; done; printf '%s' "$out"; }
   MV_WANT_STARTED=" ad=$MV_REPO ae=$MV_START af= bi="
-  for MV_COPY in "$HUB_TRAIL_MJS" "$PLM_TRAIL_MJS"; do
-    MV_GOT="$(mv_started "$MV_COPY")"
-    [ "$MV_GOT" = "$MV_WANT_STARTED" ] \
-      && check "MV3b the main checkout above a worktree is another tree in both directions, a folder below the own worktree is not, and one on a network path is not named" PASS \
-      || check "MV3b start folders around the own tree: $MV_GOT" FAIL
-  done
-  TRAIL_MJS="$HUB_TRAIL_MJS"
+  MV_GOT="$(mv_started "$TRAIL_MJS")"
+  [ "$MV_GOT" = "$MV_WANT_STARTED" ] \
+    && check "MV3b the main checkout above a worktree is another tree in both directions, a folder below the own worktree is not, and one on a network path is not named" PASS \
+    || check "MV3b start folders around the own tree: $MV_GOT" FAIL
   pv_mutant mv-around trail.mjs '[["  return insideOrSame(own, tree) && (plain || insideOrSame(tree, own)) ? null : tree;\n", "  return insideOrSame(own, tree) || insideOrSame(tree, own) ? null : tree;\n"]]'
   MV_AROUND="$PV_MUT"
   if [ -n "$MV_AROUND" ]; then
@@ -11886,30 +9822,26 @@ fs.writeFileSync(path.join(dir, `${name}.json`), JSON.stringify({ schemaVersion:
   mv_state "$MV_START" autopilot-relocating-mv_claim "$MV_STAYED"
   mv_back() { wr_json "$(mv_run "$1" release "$MV_BACK" --json --force 2>/dev/null)" 'o.verdict + " " + o.source.layout + " " + [...new Set(o.blockers.map((entry) => entry.code))].join()'; }
   MV_RUNS='[o.autopilotRuns.runs.map((run) => run.runId + "/" + run.inStartFolder).join(), o.autopilotRuns.foreign.length, o.autopilotRuns.claims.length].join(" ")'
-  for MV_COPY in "$HUB_TRAIL_MJS" "$PLM_TRAIL_MJS"; do
-    TRAIL_MJS="$MV_COPY"
-    MV_BAD=""
-    MV_GOT="$(wr_json "$(mv_run "$TRAIL_MJS" show "$MV_MOVED" --json --no-git 2>/dev/null)" "$MV_RUNS")"
-    [ "$MV_GOT" = 'mv_own/true 0 0' ] || MV_BAD="$MV_BAD show-json=$MV_GOT"
-    mv_run "$TRAIL_MJS" show "$MV_MOVED" --no-git 2>/dev/null | grep -q '^AUTOPILOT .*mv_own at TEAM_REVIEW' || MV_BAD="$MV_BAD show-line"
-    mv_run "$TRAIL_MJS" takeover "$MV_MOVED" --no-record > "$MV_OUT/runs.md" 2>/dev/null
-    grep -qxF '### Run `mv_own`' "$MV_OUT/runs.md" || MV_BAD="$MV_BAD brief-run"
-    grep -qF "$MV_START/.zensu/state/autopilot-run-mv_own.json" "$MV_OUT/runs.md" || MV_BAD="$MV_BAD brief-record"
-    grep -qE 'mv_foreign|mv_claim' "$MV_OUT/runs.md" && MV_BAD="$MV_BAD brief-names-a-run-of-others"
-    grep '^- route: ' "$MV_OUT/runs.md" | grep -F "\`$MV_START\`, the folder the old session started in" | grep -qF 'Do not move that folder' || MV_BAD="$MV_BAD brief-route"
-    grep '^- route: ' "$MV_OUT/runs.md" | grep -qF 'git worktree move' && MV_BAD="$MV_BAD brief-moves-the-start-folder"
-    MV_JSON="$(mv_run "$TRAIL_MJS" release "$MV_MOVED" --json --force 2>/dev/null)"
-    MV_GOT="$(wr_json "$MV_JSON" 'o.verdict + " " + o.blockers.map((entry) => entry.code + "/" + entry.inStartFolder).join()')"
-    [ "$MV_GOT" = 'blocked autopilot-run/true' ] || MV_BAD="$MV_BAD release=$MV_GOT"
-    MV_GOT="$(wr_json "$MV_JSON" 'o.blockers.map((entry) => ["the folder the old session started in", "Do not move that folder", "into your project root", "let Claude Desktop delete"].map((words) => entry.text.includes(words)).join()).join(" ")')"
-    [ "$MV_GOT" = 'true,true,false,false' ] || MV_BAD="$MV_BAD release-text=$MV_GOT"
-    MV_GOT="$(mv_back "$TRAIL_MJS")"
-    [ "$MV_GOT" = 'ready main-checkout ' ] || MV_BAD="$MV_BAD back-in-the-main-checkout=$MV_GOT"
-    [ -z "$MV_BAD" ] \
-      && check "MV5 an Autopilot run that a moved session left under the folder it started in is named by show and the brief and blocks its release, both say to leave that folder where it is, and the runs and interrupted moves of other sessions there do neither, for a session that went back to the main checkout around that folder as well" PASS \
-      || check "MV5 runs in the start folder:$MV_BAD" FAIL
-  done
-  TRAIL_MJS="$HUB_TRAIL_MJS"
+  MV_BAD=""
+  MV_GOT="$(wr_json "$(mv_run "$TRAIL_MJS" show "$MV_MOVED" --json --no-git 2>/dev/null)" "$MV_RUNS")"
+  [ "$MV_GOT" = 'mv_own/true 0 0' ] || MV_BAD="$MV_BAD show-json=$MV_GOT"
+  mv_run "$TRAIL_MJS" show "$MV_MOVED" --no-git 2>/dev/null | grep -q '^AUTOPILOT .*mv_own at TEAM_REVIEW' || MV_BAD="$MV_BAD show-line"
+  mv_run "$TRAIL_MJS" takeover "$MV_MOVED" --no-record > "$MV_OUT/runs.md" 2>/dev/null
+  grep -qxF '### Run `mv_own`' "$MV_OUT/runs.md" || MV_BAD="$MV_BAD brief-run"
+  grep -qF "$MV_START/.zensu/state/autopilot-run-mv_own.json" "$MV_OUT/runs.md" || MV_BAD="$MV_BAD brief-record"
+  grep -qE 'mv_foreign|mv_claim' "$MV_OUT/runs.md" && MV_BAD="$MV_BAD brief-names-a-run-of-others"
+  grep '^- route: ' "$MV_OUT/runs.md" | grep -F "\`$MV_START\`, the folder the old session started in" | grep -qF 'Do not move that folder' || MV_BAD="$MV_BAD brief-route"
+  grep '^- route: ' "$MV_OUT/runs.md" | grep -qF 'git worktree move' && MV_BAD="$MV_BAD brief-moves-the-start-folder"
+  MV_JSON="$(mv_run "$TRAIL_MJS" release "$MV_MOVED" --json --force 2>/dev/null)"
+  MV_GOT="$(wr_json "$MV_JSON" 'o.verdict + " " + o.blockers.map((entry) => entry.code + "/" + entry.inStartFolder).join()')"
+  [ "$MV_GOT" = 'blocked autopilot-run/true' ] || MV_BAD="$MV_BAD release=$MV_GOT"
+  MV_GOT="$(wr_json "$MV_JSON" 'o.blockers.map((entry) => ["the folder the old session started in", "Do not move that folder", "into your project root", "let Claude Desktop delete"].map((words) => entry.text.includes(words)).join()).join(" ")')"
+  [ "$MV_GOT" = 'true,true,false,false' ] || MV_BAD="$MV_BAD release-text=$MV_GOT"
+  MV_GOT="$(mv_back "$TRAIL_MJS")"
+  [ "$MV_GOT" = 'ready main-checkout ' ] || MV_BAD="$MV_BAD back-in-the-main-checkout=$MV_GOT"
+  [ -z "$MV_BAD" ] \
+    && check "MV5 an Autopilot run that a moved session left under the folder it started in is named by show and the brief and blocks its release, both say to leave that folder where it is, and the runs and interrupted moves of other sessions there do neither, for a session that went back to the main checkout around that folder as well" PASS \
+    || check "MV5 runs in the start folder:$MV_BAD" FAIL
   pv_mutant mv-unmarked trail.mjs '[["  const found = (runs) => runs.map((run) => ({ ...run, inStartFolder: true }));\n", "  const found = (runs) => runs;\n"]]'
   if [ -n "$PV_MUT" ]; then
     mv_run "$PV_MUT" takeover "$MV_MOVED" --no-record 2>/dev/null | grep '^- route: ' | grep -qF 'git worktree move' \
@@ -11954,14 +9886,10 @@ fs.writeFileSync(path.join(dir, `${name}.json`), JSON.stringify({ schemaVersion:
   mv_state "$MV_START" autopilot-run-mv_foreign "$MV_STAYED" "$MV_DRIVES"
   mv_state "$MV_START" autopilot-relocating-mv_claim "$MV_STAYED" "$MV_DRIVES"
   mv_blockers() { wr_json "$(mv_run "$1" release "$MV_MOVED" --json --force 2>/dev/null)" 'o.verdict + " " + o.blockers.map((entry) => entry.code).join()'; }
-  for MV_COPY in "$HUB_TRAIL_MJS" "$PLM_TRAIL_MJS"; do
-    TRAIL_MJS="$MV_COPY"
-    MV_GOT="$(mv_blockers "$TRAIL_MJS")"
-    [ "$MV_GOT" = 'blocked autopilot-run,autopilot-claim,autopilot-foreign-run' ] \
-      && check "MV5c a run and an interrupted move of another session that are recorded in the start folder and drive the session's own worktree block its release" PASS \
-      || check "MV5c runs of others that drive the own worktree: $MV_GOT" FAIL
-  done
-  TRAIL_MJS="$HUB_TRAIL_MJS"
+  MV_GOT="$(mv_blockers "$TRAIL_MJS")"
+  [ "$MV_GOT" = 'blocked autopilot-run,autopilot-claim,autopilot-foreign-run' ] \
+    && check "MV5c a run and an interrupted move of another session that are recorded in the start folder and drive the session's own worktree block its release" PASS \
+    || check "MV5c runs of others that drive the own worktree: $MV_GOT" FAIL
   pv_mutant mv-own-start-runs trail.mjs '[["  const ofSession = (run) => run.owned || drivesTree(r.wt, run.workspaceRoot);\n", "  const ofSession = (run) => run.owned;\n"]]'
   if [ -n "$PV_MUT" ]; then
     MV_GOT="$(mv_blockers "$PV_MUT")"
@@ -11971,12 +9899,10 @@ fs.writeFileSync(path.join(dir, `${name}.json`), JSON.stringify({ schemaVersion:
 
   mv_state "$MV_START" autopilot-relocating-mv_mine "$MV_MOVED"
   printf '{' > "$MV_START/.zensu/state/autopilot-run-mv_broken.json"
-  for MV_COPY in "$HUB_TRAIL_MJS" "$PLM_TRAIL_MJS"; do
-    MV_GOT="$(mv_blockers "$MV_COPY")"
-    [ "$MV_GOT" = 'blocked autopilot-claim,autopilot-unreadable' ] \
-      && check "MV5d the session's own interrupted move and a record that cannot be read in the start folder block its release" PASS \
-      || check "MV5d own claim and unreadable record in the start folder: $MV_GOT" FAIL
-  done
+  MV_GOT="$(mv_blockers "$TRAIL_MJS")"
+  [ "$MV_GOT" = 'blocked autopilot-claim,autopilot-unreadable' ] \
+    && check "MV5d the session's own interrupted move and a record that cannot be read in the start folder block its release" PASS \
+    || check "MV5d own claim and unreadable record in the start folder: $MV_GOT" FAIL
   mv_dropped() {
     pv_mutant "$1" trail.mjs "$2"
     [ -n "$PV_MUT" ] || return
@@ -12010,12 +9936,10 @@ fs.writeFileSync(path.join(dir, `${name}.json`), JSON.stringify({ schemaVersion:
 
   mv_state "$MV_REPO" autopilot-run-mv_main "$MV_ABOVE" "{\"workspaceRoot\":$(node -p 'JSON.stringify(process.argv[1])' "$MV_VISITED")}"
   mv_above() { wr_json "$(mv_run "$1" release "$MV_ABOVE" --json --force 2>/dev/null)" 'o.verdict + " " + o.blockers.map((entry) => entry.code).join()'; }
-  for MV_COPY in "$HUB_TRAIL_MJS" "$PLM_TRAIL_MJS"; do
-    MV_GOT="$(mv_above "$MV_COPY")"
-    [ "$MV_GOT" = 'blocked autopilot-run' ] \
-      && check "MV5f a run in the main checkout that drives the worktree the session moved into blocks its release" PASS \
-      || check "MV5f run in the main checkout above the own worktree: $MV_GOT" FAIL
-  done
+  MV_GOT="$(mv_above "$TRAIL_MJS")"
+  [ "$MV_GOT" = 'blocked autopilot-run' ] \
+    && check "MV5f a run in the main checkout that drives the worktree the session moved into blocks its release" PASS \
+    || check "MV5f run in the main checkout above the own worktree: $MV_GOT" FAIL
   if [ -n "$MV_AROUND" ]; then
     MV_GOT="$(mv_above "$MV_AROUND")"
     [ "$MV_GOT" = 'ready ' ] && check "MV5f-control a copy that takes the main checkout for the same tree frees the worktree under that run" PASS || check "MV5f-control a copy that takes the main checkout for the same tree: $MV_GOT" FAIL
@@ -12024,14 +9948,12 @@ fs.writeFileSync(path.join(dir, `${name}.json`), JSON.stringify({ schemaVersion:
 
   mv_archive() { mv_run "$1" release "$MV_DESKTOP" --json --force > "$MV_OUT/archive.json" 2>/dev/null; wr_json "$(cat "$MV_OUT/archive.json")" '[o.verdict, o.source.worktree, o.source.desktopWorktree, /^Do not archive or remove the old session/.test(o.message), o.message.includes("names another worktree, " + o.source.desktopWorktree), /can now be archived or removed/.test(o.message)].join("|")'; }
   mv_plain() { wr_json "$(mv_run "$1" release "$2" --json --force 2>/dev/null)" '[o.verdict, o.source.desktopWorktree, /can now be archived or removed/.test(o.message)].join("|")'; }
-  for MV_COPY in "$HUB_TRAIL_MJS" "$PLM_TRAIL_MJS"; do
-    MV_GOT="$(mv_archive "$MV_COPY")"
-    [ "$MV_GOT" = "ready|$MV_VISITED|$MV_WTS/clean-wt|true|true|false" ] \
-      && check "MV7 when the record of Claude Desktop names another standing worktree, the release says so and does not call the session ready to be archived" PASS \
-      || check "MV7 archive of another worktree: $MV_GOT" FAIL
-    MV_GOT="$(mv_plain "$MV_COPY" "$MV_VISITOR") $(mv_plain "$MV_COPY" "$MV_BELOW")"
-    [ "$MV_GOT" = 'ready||true ready||true' ] && check "MV7 a session whose record names its own worktree, or a folder that is no worktree any more, is released as before" PASS || check "MV7 archive of the own worktree: $MV_GOT" FAIL
-  done
+  MV_GOT="$(mv_archive "$TRAIL_MJS")"
+  [ "$MV_GOT" = "ready|$MV_VISITED|$MV_WTS/clean-wt|true|true|false" ] \
+    && check "MV7 when the record of Claude Desktop names another standing worktree, the release says so and does not call the session ready to be archived" PASS \
+    || check "MV7 archive of another worktree: $MV_GOT" FAIL
+  MV_GOT="$(mv_plain "$TRAIL_MJS" "$MV_VISITOR") $(mv_plain "$TRAIL_MJS" "$MV_BELOW")"
+  [ "$MV_GOT" = 'ready||true ready||true' ] && check "MV7 a session whose record names its own worktree, or a folder that is no worktree any more, is released as before" PASS || check "MV7 archive of the own worktree: $MV_GOT" FAIL
   mv_run "$TRAIL_MJS" plan "$MV_DESKTOP" --json > "$MV_OUT/archive-plan.json" 2>/dev/null
   MV_GOT="$(pv_eval "$MV_OUT/archive-plan.json" 'source("archive") + " " + kinds("archive")[0].path.text')"
   PC_BAD=""
@@ -12180,33 +10102,29 @@ process.stdout.write([...new Set(reads)].sort().join(" "));
   mv_kept_line() { local script="$1"; shift; mv_run "$script" release "$MV_MOVED" --force "$@" 2>/dev/null | grep -F 'in the folder it started in' | sed 's/^ *//'; }
   MV_KEEPS="The old session still holds a keep anchor in the folder it started in, $MV_START. This release does not end that one, and it goes on protecting that folder for about 71 h."
   MV_KEY="$(node -p 'require(process.argv[1]).sessionKey(process.argv[2])' "$PLUGIN_DIR/hooks/lib/session-control-core-v1.js" "$MV_MOVED")"
-  for MV_COPY in "$HUB_TRAIL_MJS" "$PLM_TRAIL_MJS"; do
-    TRAIL_MJS="$MV_COPY"
-    MV_BAD=""
-    mv_unkeep
-    mv_anchor "$MV_START" "$MV_STAYED" 60
-    MV_GOT="$(mv_kept "$TRAIL_MJS")$(mv_kept_line "$TRAIL_MJS")"
-    [ "$MV_GOT" = 'ready|0||' ] || MV_BAD="$MV_BAD anchor-of-another=$MV_GOT"
-    mv_anchor "$MV_START" "$MV_MOVED" 3600
-    MV_GOT="$(mv_kept "$TRAIL_MJS")"
-    [ "$MV_GOT" = "ready|0|$MV_START|71" ] || MV_BAD="$MV_BAD ready=$MV_GOT"
-    [ "$(mv_kept_line "$TRAIL_MJS")" = "$MV_KEEPS" ] || MV_BAD="$MV_BAD ready-line"
-    mv_anchor "$MV_OWN" "$MV_MOVED" 60
-    MV_GOT="$(mv_kept "$TRAIL_MJS")"
-    [ "$MV_GOT" = "releasable|1|$MV_START|71" ] || MV_BAD="$MV_BAD releasable=$MV_GOT"
-    [ "$(mv_kept_line "$TRAIL_MJS")" = "$MV_KEEPS" ] || MV_BAD="$MV_BAD releasable-line"
-    [ "$(mv_kept_line "$TRAIL_MJS" --apply)" = "$MV_KEEPS" ] || MV_BAD="$MV_BAD released-line"
-    MV_GOT="$(node -p 'process.argv.slice(2).map((root) => typeof JSON.parse(require("node:fs").readFileSync(root + "/.zensu/state/worktree-anchor-" + process.argv[1] + ".json", "utf8")).endedAt).join()' "$MV_KEY" "$MV_OWN" "$MV_START")"
-    [ "$MV_GOT" = 'number,object' ] || MV_BAD="$MV_BAD ended=$MV_GOT"
-    printf '{' > "$MV_START/.zensu/state/worktree-anchor-$MV_KEY.json"
-    MV_GOT="$(mv_kept "$TRAIL_MJS")"
-    [ "$MV_GOT" = "ready|0|$MV_START|" ] || MV_BAD="$MV_BAD unread=$MV_GOT"
-    [ "$(mv_kept_line "$TRAIL_MJS")" = "Whether the old session still holds a keep anchor in the folder it started in, $MV_START, could not be read." ] || MV_BAD="$MV_BAD unread-line"
-    [ -z "$MV_BAD" ] \
-      && check "MV8 the release of a moved session ends its keep anchor in its own worktree alone, and names one it still holds in the folder it started in with the hours it goes on, one it cannot read as unread and one of another session not at all" PASS \
-      || check "MV8 keep anchor in the start folder:$MV_BAD" FAIL
-  done
-  TRAIL_MJS="$HUB_TRAIL_MJS"
+  MV_BAD=""
+  mv_unkeep
+  mv_anchor "$MV_START" "$MV_STAYED" 60
+  MV_GOT="$(mv_kept "$TRAIL_MJS")$(mv_kept_line "$TRAIL_MJS")"
+  [ "$MV_GOT" = 'ready|0||' ] || MV_BAD="$MV_BAD anchor-of-another=$MV_GOT"
+  mv_anchor "$MV_START" "$MV_MOVED" 3600
+  MV_GOT="$(mv_kept "$TRAIL_MJS")"
+  [ "$MV_GOT" = "ready|0|$MV_START|71" ] || MV_BAD="$MV_BAD ready=$MV_GOT"
+  [ "$(mv_kept_line "$TRAIL_MJS")" = "$MV_KEEPS" ] || MV_BAD="$MV_BAD ready-line"
+  mv_anchor "$MV_OWN" "$MV_MOVED" 60
+  MV_GOT="$(mv_kept "$TRAIL_MJS")"
+  [ "$MV_GOT" = "releasable|1|$MV_START|71" ] || MV_BAD="$MV_BAD releasable=$MV_GOT"
+  [ "$(mv_kept_line "$TRAIL_MJS")" = "$MV_KEEPS" ] || MV_BAD="$MV_BAD releasable-line"
+  [ "$(mv_kept_line "$TRAIL_MJS" --apply)" = "$MV_KEEPS" ] || MV_BAD="$MV_BAD released-line"
+  MV_GOT="$(node -p 'process.argv.slice(2).map((root) => typeof JSON.parse(require("node:fs").readFileSync(root + "/.zensu/state/worktree-anchor-" + process.argv[1] + ".json", "utf8")).endedAt).join()' "$MV_KEY" "$MV_OWN" "$MV_START")"
+  [ "$MV_GOT" = 'number,object' ] || MV_BAD="$MV_BAD ended=$MV_GOT"
+  printf '{' > "$MV_START/.zensu/state/worktree-anchor-$MV_KEY.json"
+  MV_GOT="$(mv_kept "$TRAIL_MJS")"
+  [ "$MV_GOT" = "ready|0|$MV_START|" ] || MV_BAD="$MV_BAD unread=$MV_GOT"
+  [ "$(mv_kept_line "$TRAIL_MJS")" = "Whether the old session still holds a keep anchor in the folder it started in, $MV_START, could not be read." ] || MV_BAD="$MV_BAD unread-line"
+  [ -z "$MV_BAD" ] \
+    && check "MV8 the release of a moved session ends its keep anchor in its own worktree alone, and names one it still holds in the folder it started in with the hours it goes on, one it cannot read as unread and one of another session not at all" PASS \
+    || check "MV8 keep anchor in the start folder:$MV_BAD" FAIL
   mv_unkeep
   mv_anchor "$MV_START" "$MV_STAYED" 60
   pv_mutant mv-any-anchor trail.mjs '[["  const held = key ? listing.live.find((entry) => entry.key === key) : null;\n", "  const [held] = listing.live;\n"]]'
@@ -12237,25 +10155,23 @@ process.stdout.write([...new Set(reads)].sort().join(" "));
   mv_archived() { wr_json "$(mv_run "$1" release "$MV_ARCHIVED" --json --force 2>/dev/null)" '[o.verdict, o.source.archived, o.source.desktopWorktree, / is already archived, but do not remove it yet: /.test(o.message), /kept its worktree on disk/.test(o.message)].join("|")'; }
   mv_lines() { mv_run "$1" release "$MV_DESKTOP" --force "${@:2}" 2>/dev/null | sed 's/^ *//' > "$MV_OUT/other.txt"; }
   mv_has() { grep -cxF -- "$1" "$MV_OUT/other.txt"; }
-  for MV_COPY in "$HUB_TRAIL_MJS" "$PLM_TRAIL_MJS"; do
-    MV_BAD=""
-    mv_anchor "$MV_VISITED" "$MV_DESKTOP" 60
-    mv_lines "$MV_COPY"
-    [ "$(grep -c '^RELEASABLE ' "$MV_OUT/other.txt") $(mv_has "$MV_NOT_YET") $(grep -c 'can be archived or removed' "$MV_OUT/other.txt")" = '1 1 0' ] || MV_BAD="$MV_BAD dry-run=$(tail -2 "$MV_OUT/other.txt" | head -1)"
-    mv_anchor "$MV_VISITED" "$MV_VISITOR" 120
-    mv_lines "$MV_COPY" --apply
-    [ "$(grep -c '^RELEASED ' "$MV_OUT/other.txt") $(grep -c '^ARCHIVE *Do not archive or remove the old session ' "$MV_OUT/other.txt") $(grep -c 'can now be archived' "$MV_OUT/other.txt")" = '1 1 0' ] || MV_BAD="$MV_BAD released=$(grep '^ARCHIVE' "$MV_OUT/other.txt")"
-    [ "$(mv_has "$MV_OWN_DIRTY") $(mv_has "$MV_OWN_AHEAD") $(mv_has "$MV_OWN_IGNORED")" = '1 1 1' ] || MV_BAD="$MV_BAD own-state=$(mv_has "$MV_OWN_DIRTY")/$(mv_has "$MV_OWN_AHEAD")/$(mv_has "$MV_OWN_IGNORED")"
-    MV_GOT="$(grep -c '^also ended the keep anchor of session a2000000' "$MV_OUT/other.txt") $(grep -c 'also worked in this worktree' "$MV_OUT/other.txt")"
-    [ "$MV_GOT" = '1 0' ] || MV_BAD="$MV_BAD other-session=$MV_GOT"
-    MV_GOT="$(mv_inside "$MV_COPY")"
-    [ "$MV_GOT" = "released|$MV_NESTED|$MV_OTHER|true|true|false|true" ] || MV_BAD="$MV_BAD inside=$MV_GOT"
-    MV_GOT="$(mv_archived "$MV_COPY")"
-    [ "$MV_GOT" = "ready|true|$MV_OTHER|true|false" ] || MV_BAD="$MV_BAD archived=$MV_GOT"
-    [ -z "$MV_BAD" ] \
-      && check "MV9 when the record of Claude Desktop names another standing worktree, the dry run promises no archive, the release still says what it measured in the session's own worktree, and only when that one lies inside the other that an archive takes it along and that another session which worked there loses its folder, and a session archived before is not to be removed yet" PASS \
-      || check "MV9 release beside another recorded worktree:$MV_BAD" FAIL
-  done
+  MV_BAD=""
+  mv_anchor "$MV_VISITED" "$MV_DESKTOP" 60
+  mv_lines "$TRAIL_MJS"
+  [ "$(grep -c '^RELEASABLE ' "$MV_OUT/other.txt") $(mv_has "$MV_NOT_YET") $(grep -c 'can be archived or removed' "$MV_OUT/other.txt")" = '1 1 0' ] || MV_BAD="$MV_BAD dry-run=$(tail -2 "$MV_OUT/other.txt" | head -1)"
+  mv_anchor "$MV_VISITED" "$MV_VISITOR" 120
+  mv_lines "$TRAIL_MJS" --apply
+  [ "$(grep -c '^RELEASED ' "$MV_OUT/other.txt") $(grep -c '^ARCHIVE *Do not archive or remove the old session ' "$MV_OUT/other.txt") $(grep -c 'can now be archived' "$MV_OUT/other.txt")" = '1 1 0' ] || MV_BAD="$MV_BAD released=$(grep '^ARCHIVE' "$MV_OUT/other.txt")"
+  [ "$(mv_has "$MV_OWN_DIRTY") $(mv_has "$MV_OWN_AHEAD") $(mv_has "$MV_OWN_IGNORED")" = '1 1 1' ] || MV_BAD="$MV_BAD own-state=$(mv_has "$MV_OWN_DIRTY")/$(mv_has "$MV_OWN_AHEAD")/$(mv_has "$MV_OWN_IGNORED")"
+  MV_GOT="$(grep -c '^also ended the keep anchor of session a2000000' "$MV_OUT/other.txt") $(grep -c 'also worked in this worktree' "$MV_OUT/other.txt")"
+  [ "$MV_GOT" = '1 0' ] || MV_BAD="$MV_BAD other-session=$MV_GOT"
+  MV_GOT="$(mv_inside "$TRAIL_MJS")"
+  [ "$MV_GOT" = "released|$MV_NESTED|$MV_OTHER|true|true|false|true" ] || MV_BAD="$MV_BAD inside=$MV_GOT"
+  MV_GOT="$(mv_archived "$TRAIL_MJS")"
+  [ "$MV_GOT" = "ready|true|$MV_OTHER|true|false" ] || MV_BAD="$MV_BAD archived=$MV_GOT"
+  [ -z "$MV_BAD" ] \
+    && check "MV9 when the record of Claude Desktop names another standing worktree, the dry run promises no archive, the release still says what it measured in the session's own worktree, and only when that one lies inside the other that an archive takes it along and that another session which worked there loses its folder, and a session archived before is not to be removed yet" PASS \
+    || check "MV9 release beside another recorded worktree:$MV_BAD" FAIL
   pv_mutant mv-dry-promise trail.mjs '[["      releasableHint(pad, alsoEnd, opts.force, elsewhere),\n", "      releasableHint(pad, alsoEnd, opts.force, null),\n"]]'
   if [ -n "$PV_MUT" ]; then
     mv_anchor "$MV_VISITED" "$MV_DESKTOP" 60
@@ -12992,7 +10908,7 @@ fs.writeFileSync(path.join(hostDir, `${host}.json`), JSON.stringify({ sessionId:
     wr_json "$(dfself "$1" "$2" takeover "$DF_PARENT2" --all --no-record --no-git --json)" 'o.linkedSessions.sessions.map((s) => s.decision + "/" + s.why).join(",") + ":" + o.linkedSessions.storeFolderRefused + ":" + (o.linkedSessions.storeFolders || []).map((f) => f.dir.split("/").pop().slice(-6) + "=" + f.refused + "=" + f.reads.join("+")).join(",")'
   }
   DF_ALL_FOLDERS="0000d2=false=presets+started,Claude=false=started,0000d1=false=started"
-  for TRAIL_MJS in "$HUB_TRAIL_MJS" "$PLM_TRAIL_MJS"; do
+  for TRAIL_MJS in "$HUB_TRAIL_MJS"; do
     DF_BAD=""
     DF_DIAG="$(dfrun lineage --diagnose --json)"
     DF_GOT="$(wr_json "$DF_DIAG" 'o.stores.map((s) => s.dir).join("|") + "/" + o.store.dir + "/" + ("processProbe" in o) + "/" + o.profilesUnread')"
@@ -13281,7 +11197,7 @@ fs.writeFileSync(path.join(home, "Library", "Application Support", "Claude", "cc
   DFP_ALL="e1=false=presets,default=false=presets,e2=false=presets"
   DFP_HELD="e2/if-named/presets-unread/null|null,e3/start/null/Own Env|local,e4/if-named/presets-unread/null|null"
   DFP_MERGED="e2/start/null/Fallback Env|local,e3/start/null/Own Env|local,e4/start/null/null|null,e5/stays/ssh/null|ssh:false:$DFP_ALL"
-  for TRAIL_MJS in "$HUB_TRAIL_MJS" "$PLM_TRAIL_MJS"; do
+  for TRAIL_MJS in "$HUB_TRAIL_MJS"; do
     DF_BAD=""
     DF_JSON="$(dfprun takeover "$DFP_PARENT" --all --no-record --no-git --json)"
     DF_GOT="$(dfp_linked "$DF_JSON")"
@@ -13414,11 +11330,9 @@ try { o = JSON.parse(process.argv[1]); } catch { process.stdout.write("PARSE_ERR
 const v = Function("o", "return (" + process.argv[2] + ");")(o);
 process.stdout.write(typeof v === "object" ? JSON.stringify(v) : String(v));
 ' "$1" "$2"; }
-ap_keep() { printf '%s\n' "$2" > "$AP_OUT/$1.$AP_SIDE"; }
 
-for AP_SIDE in hub plm; do
+for AP_SIDE in hub; do
   TRAIL_MJS="$HUB_TRAIL_MJS"
-  [ "$AP_SIDE" = plm ] && TRAIL_MJS="$PLM_TRAIL_MJS"
   AP_HOME="$AP_BASE/autopilot-home"
   rm -rf "$AP_HOME"
   AP_REPO="$AP_HOME/repo"
@@ -13466,7 +11380,6 @@ for AP_SIDE in hub plm; do
 
     AP_MD="$(ap_trail "$AP_TAKER_WT" takeover "$AP_SRC" --no-record 2>/dev/null)"
     AP_SEC="$(ap_section "$AP_MD" '## Recent instructions')"
-    ap_keep takeover-section "$AP_SEC"
     AP_BAD=""
     printf '%s\n' "$AP_MD" | grep -qxF '## Recent instructions (verbatim, newest last)' || AP_BAD="$AP_BAD no-recent-instructions"
     for AP_NEED in '**The old session drives a durable Autopilot run that stays with it unless you carry it over.**' '### Run `run_apsrc`' '- stage: `TEAM_REVIEW`, next action `RECONCILE_TEAM_REVIEW`' "- pull request: [#238]($AP_PR_URL)" "**One further unfinished Autopilot run in the old session's tree names another session than the old one as its owner**" 'git worktree move' '`/zensu:autopilot-adopt` with the moved worktree as its working directory' '`/zensu:autopilot-release` cancels one' "To cancel the run instead, run \`/zensu:autopilot-release\` from a session whose project root is \`$AP_SRC_WT\`, other than the old session, and only before that worktree moves" 'is **unreadable**: it does not parse as JSON'; do
@@ -13480,9 +11393,6 @@ for AP_SIDE in hub plm; do
     AP_SHOW="$(ap_trail "$AP_TAKER_WT" show "$AP_SRC" 2>/dev/null)"
     AP_SHOW_JSON="$(ap_trail "$AP_TAKER_WT" show "$AP_SRC" --json 2>/dev/null)"
     AP_TAKE_JSON="$(ap_trail "$AP_TAKER_WT" takeover "$AP_SRC" --no-record --json 2>/dev/null)"
-    ap_keep show-line "$(printf '%s\n' "$AP_SHOW" | grep '^AUTOPILOT ')"
-    ap_keep show-json "$(ap_json "$AP_SHOW_JSON" 'o.autopilotRuns')"
-    ap_keep takeover-json "$(ap_json "$AP_TAKE_JSON" 'o.autopilotRuns')"
     AP_BAD=""
     [ "$(printf '%s\n' "$AP_SHOW" | grep -c '^AUTOPILOT ')" = "1" ] || AP_BAD="$AP_BAD autopilot-lines=$(printf '%s\n' "$AP_SHOW" | grep -c '^AUTOPILOT ')"
     printf '%s\n' "$AP_SHOW" | grep '^AUTOPILOT ' | grep -qF 'the session shown owns the durable Autopilot run run_apsrc at TEAM_REVIEW (PR #238)' || AP_BAD="$AP_BAD show-line"
@@ -13495,7 +11405,6 @@ for AP_SIDE in hub plm; do
 
     AP_HMD="$(ap_trail "$AP_TAKER_WT" handoff "$AP_SRC" 2>/dev/null)"
     AP_HSEC="$(ap_section "$AP_HMD" '## Open threads')"
-    ap_keep handoff-section "$AP_HSEC"
     AP_BAD=""
     printf '%s\n' "$AP_HSEC" | grep -qF '### Run `run_apsrc`' || AP_BAD="$AP_BAD no-run-block"
     printf '%s\n' "$AP_HSEC" | grep -qF 'carry it over after the user has confirmed your plan.' || AP_BAD="$AP_BAD no-when"
@@ -13530,8 +11439,6 @@ for AP_SIDE in hub plm; do
     AP_SSEC="$(ap_section "$AP_SMD" '## Recent instructions')"
     AP_SJSON="$(ap_trail "$AP_TAKER_WT" takeover "$AP_SUB" --no-record --json 2>/dev/null)"
     AP_SREL="$(ap_trail "$AP_TAKER_WT" release "$AP_SUB" --json 2>/dev/null)"
-    ap_keep inside-section "$AP_SSEC"
-    ap_keep inside-blockers "$(ap_json "$AP_SREL" 'o.blockers.filter((b) => b.code.startsWith("autopilot"))')"
     AP_BAD=""
     printf '%s\n' "$AP_SSEC" | grep -qF "its record lives in \`$AP_SUB_WT/sub\`, a directory inside the worktree \`$AP_SUB_WT\` it drives" || AP_BAD="$AP_BAD no-inside-route"
     printf '%s\n' "$AP_SSEC" | grep -qF 'Do not move that worktree' || AP_BAD="$AP_BAD no-stay"
@@ -13665,7 +11572,6 @@ for AP_SIDE in hub plm; do
     fi
 
     AP_REL="$(ap_trail "$AP_TAKER_WT" release "$AP_SRC" --json 2>/dev/null)"
-    ap_keep release-blockers "$(ap_json "$AP_REL" 'o.blockers.filter((b) => b.code.startsWith("autopilot"))')"
     AP_BAD=""
     [ "$(ap_json "$AP_REL" 'o.verdict')" = "blocked" ] || AP_BAD="$AP_BAD verdict=$(ap_json "$AP_REL" 'o.verdict')"
     [ "$(ap_json "$AP_REL" 'o.blockers.map((b) => b.code).filter((c) => c.startsWith("autopilot")).join(",")')" = "autopilot-run,autopilot-unreadable,autopilot-foreign-run" ] || AP_BAD="$AP_BAD codes=$(ap_json "$AP_REL" 'o.blockers.map((b) => b.code).join(",")')"
@@ -13706,7 +11612,6 @@ for AP_SIDE in hub plm; do
       && ap_run "$AP_CLAIM_WT" run_apwo "$AP_CLAIM" '{"workOrder":{"id":"wo_fixture"}}'; then
       AP_CMD="$(ap_trail "$AP_TAKER_WT" takeover "$AP_CLAIM" --no-record 2>/dev/null)"
       AP_CSEC="$(ap_section "$AP_CMD" '## Recent instructions')"
-      ap_keep claim-section "$AP_CSEC"
       for AP_NEED in "**A move of a durable Autopilot run was interrupted in the old session's tree**" '- `run_apclaim` at `TEAM_REVIEW`, next action `RECONCILE_TEAM_REVIEW`: the claim `' '-relocating-run_apclaim.json` waits for `/zensu:autopilot-adopt` from a session whose project root contains `' 'claim-wt`, standing inside `' '### Run `run_apwo`' 'it is a work-order run, whose plan lives in the `.zensu/plans` of that worktree' 'Do not move that worktree.'; do
         printf '%s\n' "$AP_CSEC" | grep -qF -- "$AP_NEED" || AP_BAD="$AP_BAD [missing:$AP_NEED]"
       done
@@ -13718,7 +11623,6 @@ for AP_SIDE in hub plm; do
       [ "$(ap_json "$AP_CJSON" 'o.autopilotRuns.claims.map((r) => r.runId + ":" + r.owned).join(",")')" = "run_apclaim:true" ] || AP_BAD="$AP_BAD claims=$(ap_json "$AP_CJSON" 'o.autopilotRuns.claims')"
       [ "$(ap_json "$AP_CJSON" 'o.autopilotRuns.runs.map((r) => r.runId + ":" + r.workOrder).join(",")')" = "run_apwo:true" ] || AP_BAD="$AP_BAD runs=$(ap_json "$AP_CJSON" 'o.autopilotRuns.runs')"
       AP_REL="$(ap_trail "$AP_TAKER_WT" release "$AP_CLAIM" --json 2>/dev/null)"
-      ap_keep claim-blockers "$(ap_json "$AP_REL" 'o.blockers.filter((b) => b.code.startsWith("autopilot"))')"
       [ "$(ap_json "$AP_REL" 'o.blockers.map((b) => b.code).filter((c) => c.startsWith("autopilot")).join(",")')" = "autopilot-run,autopilot-claim" ] || AP_BAD="$AP_BAD codes=$(ap_json "$AP_REL" 'o.blockers.map((b) => b.code).join(",")')"
       ap_json "$AP_REL" 'o.blockers.map((b) => b.text).join(" ")' | grep -qF 'It is a work-order run, so moving that worktree does not carry it over' || AP_BAD="$AP_BAD work-order-blocker"
       ap_json "$AP_REL" 'o.blockers.map((b) => b.text).join(" ")' | grep -qF 'relocation claim of the durable Autopilot run run_apclaim at stage TEAM_REVIEW' || AP_BAD="$AP_BAD claim-blocker"
@@ -13750,90 +11654,9 @@ for AP_SIDE in hub plm; do
 done
 TRAIL_MJS="$HUB_TRAIL_MJS"
 
-if [ "$AP_OK" = 1 ]; then
-  AP_BAD=""
-  for AP_KEPT in takeover-section show-line show-json takeover-json handoff-section inside-section inside-blockers release-blockers claim-section claim-blockers; do
-    if [ ! -s "$AP_OUT/$AP_KEPT.hub" ] || [ ! -s "$AP_OUT/$AP_KEPT.plm" ]; then
-      AP_BAD="$AP_BAD [missing:$AP_KEPT]"
-    elif ! cmp -s "$AP_OUT/$AP_KEPT.hub" "$AP_OUT/$AP_KEPT.plm"; then
-      AP_BAD="$AP_BAD [differs:$AP_KEPT]"
-    fi
-  done
-  GRADED_COPY=both
-  [ -z "$AP_BAD" ] && check "AP10 the companion and PLM's frozen trail.mjs render the same Autopilot run sections, AUTOPILOT line, autopilotRuns and release blockers for the same fixture" PASS || check "AP10 the two copies disagree:$AP_BAD" FAIL
-  GRADED_COPY=""
-fi
-
-pl_run() {
-  local script="$1"; shift
-  env -u CLAUDE_CONFIG_DIR -u ZENSU_CCD_STORE -u APPDATA -u LOCALAPPDATA -u XDG_CONFIG_HOME CLAUDE_CODE_SESSION_ID="" HOME="$LS_HOME" USERPROFILE="$LS_HOME" node "$script" "$@" --config-dir "$LS_HOME/.claude"
-}
-pl_compare() {
-  node -e '
-    const fs = require("node:fs");
-    const [plmFile, hubFile, root] = process.argv.slice(1);
-    const read = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
-    const PLM_ONLY = new Set(["writes", "continuation"]);
-    const named = (v) => {
-      if (typeof v === "string") return v.split("/session-hub:session-trail").join("/zensu:session-trail").split("session-hub:session-trail").join("zensu:session-trail").split("Zensu Session Hub plugin").join("Zensu plugin");
-      if (Array.isArray(v)) return v.map(named);
-      if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, named(x)]));
-      return v;
-    };
-    const shared = (v) => {
-      if (Array.isArray(v)) return v.map(shared);
-      if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).filter(([k]) => !PLM_ONLY.has(k)).map(([k, x]) => [k, shared(x)]));
-      return v;
-    };
-    const plm = read(plmFile);
-    const hub = read(hubFile);
-    if (!plm || !hub) { process.stdout.write("unreadable"); process.exit(0); }
-    if (!JSON.stringify(plm).includes(root)) { process.stdout.write("no-session"); process.exit(0); }
-    const diffs = [];
-    const walk = (a, b, at) => {
-      if (JSON.stringify(a) === JSON.stringify(b)) return;
-      if (a && b && typeof a === "object" && typeof b === "object" && Array.isArray(a) === Array.isArray(b)) {
-        for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) walk(a[k], b[k], at + "." + k);
-        return;
-      }
-      diffs.push(at);
-    };
-    walk(shared(plm), shared(named(hub)), "$");
-    process.stdout.write(diffs.length ? diffs.slice(0, 12).join(" ") : "equal");
-  ' "$1" "$2" "$3" 2>&1
-}
-PL_DIR="$LS_HOME/pl"
-mkdir -p "$PL_DIR"
-for PL_TRY in 1 2 3; do
-  for pl_side in plm hub; do
-    pl_script="$PLM_TRAIL_MJS"
-    [ "$pl_side" = hub ] && pl_script="$HUB_TRAIL_MJS"
-    (cd "$LS_TAKER" && pl_run "$pl_script" show "$LS_ROOT" --all --json) > "$PL_DIR/show-$pl_side.json" 2>/dev/null
-    (cd "$LS_TAKER" && pl_run "$pl_script" takeover "$LS_ROOT" --all --no-record --json) > "$PL_DIR/takeover-$pl_side.json" 2>/dev/null
-  done
-  PL_SHOW="$(pl_compare "$PL_DIR/show-plm.json" "$PL_DIR/show-hub.json" "$LS_ROOT")"
-  PL_TAKE="$(pl_compare "$PL_DIR/takeover-plm.json" "$PL_DIR/takeover-hub.json" "$LS_ROOT")"
-  if [ "$PL_SHOW" = equal ] && [ "$PL_TAKE" = equal ]; then break; fi
-done
-GRADED_COPY=both
-[ "$PL_SHOW" = equal ] && [ "$PL_TAKE" = equal ] \
-  && check "PL1 PLM's frozen trail.mjs and the companion's answer show --all --json and takeover --all --no-record --json for the LS family identically, apart from the command name and PLM's writes and continuation keys" PASS \
-  || check "PL1 PLM's frozen trail.mjs and the companion's disagree (show: $PL_SHOW; takeover: $PL_TAKE)" FAIL
-node -e '
-  const fs = require("node:fs");
-  const o = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-  const k = Object.keys(o).find((key) => key !== "writes" && key !== "continuation");
-  o[k] = "drift";
-  fs.writeFileSync(process.argv[2], JSON.stringify(o));
-' "$PL_DIR/takeover-hub.json" "$PL_DIR/takeover-drift.json" 2>/dev/null
-case "$(pl_compare "$PL_DIR/takeover-plm.json" "$PL_DIR/takeover-drift.json" "$LS_ROOT")" in
-  (equal|unreadable|no-session) check "PL1-control a changed field in the companion's takeover --json is not detected" FAIL ;;
-  (*) check "PL1-control a changed field in the companion's takeover --json makes the comparison fail" PASS ;;
-esac
-GRADED_COPY=""
 [ "$UNBOUND_LABELS" -eq 0 ] \
   && check "PL-copy every check and skip label of this suite named the trail.mjs copy it graded" PASS \
-  || check "PL-copy $UNBOUND_LABELS check or skip labels ran while TRAIL_MJS named neither copy" FAIL
+  || check "PL-copy $UNBOUND_LABELS check or skip labels ran while TRAIL_MJS named a script other than the companion's trail.mjs" FAIL
 
 unit_check_done "WT-unit-z every unit file the registry gives this suite was graded"
 report

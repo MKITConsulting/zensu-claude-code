@@ -3,6 +3,7 @@ paths:
   - "hooks/lib/zensu-cli-version-v1.js"
   - "tests/structure/zensu-cli-version-v1.test.js"
   - "tests/structure/fixtures/zensu-cli-*-floor-help.json"
+  - "tests/structure/fixtures/zensu-cli-*-later-help.json"
   - "tests/structure/fixtures/record-zensu-cli-floor-help.js"
   - "hooks/lib/ai-work-preflight-v1.js"
   - "hooks/lib/ai-work-capture-v1.js"
@@ -55,7 +56,10 @@ re-records the fixture from the new floor release's binary into the file named a
 writes the version line, the help of every `ai-work` subcommand `REQUIRED` names (the recorder
 reads the exported table) and the help of every command the skills send free text to, to stdout.
 `FT8` requires exactly one `zensu-cli-*-floor-help.json`, the one named after `MIN_VERSION`, so the
-previous floor's fixture must go in the same change. A third lower bound has no case: the capability probe of
+previous floor's fixture must go in the same change. Flags above the floor are no reason to raise
+it while the skill works without them: `/zensu:ghost-scan` probes for the dependency flags of 0.29.0
+and goes on with the candidates, and `FT8` judges those flags against
+`zensu-cli-<version>-later-help.json` (`.claude/rules/skill-argument-placeholders.md`). A third lower bound has no case: the capability probe of
 `hooks/lib/context-auto-load-v1.js` needs `knowledge context-pack --agent`,
 `knowledge get --context-load` and `knowledge context-search --query`, which the 0.22.0 binary
 declares. `FLOOR_REASON` says that in one sentence, and the doctor's old row and the banner's

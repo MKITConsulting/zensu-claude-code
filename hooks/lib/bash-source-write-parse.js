@@ -224,12 +224,10 @@ function stripSlash(p) {
 // session-control-core-v1.js and review-evidence-lease-v1.js each hand-copy,
 // alongside the copy in hooks/lib/state-path-safety-v1.js, the tdd-phase path walk.
 // It sits at MODULE scope and is EXPORTED, so a consumer in this process can
-// call it rather than growing a sixth copy — `skills/session-trail/scripts/
-// trail.mjs` (`writeAnchor`) took the seam first, and `hooks/lib/
-// plugin-data-guard-v1.js` is the SECOND consumer. That one changes the blast
-// radius of this export list: removing `within` or `msysToDrive` no longer only
-// degrades a skill's rendering, it degrades a PreToolUse DENY gate to allow via
-// its `GUARD_UNAVAILABLE` fault direction. The path-walk copy keeps its own body:
+// call it rather than growing a sixth copy — `hooks/lib/plugin-data-guard-v1.js`
+// is its consumer, which sets the blast radius of this export list: removing
+// `within` or `msysToDrive` degrades a PreToolUse DENY gate to allow via its
+// `GUARD_UNAVAILABLE` fault direction. The path-walk copy keeps its own body:
 // it runs in every Stop-path lease and loads only node built-ins, never this parser.
 // The `..` test must be anchored on a separator and on the exact `..`: a bare
 // startsWith("..") also rejects a legitimately nested `..bak`, whose relative

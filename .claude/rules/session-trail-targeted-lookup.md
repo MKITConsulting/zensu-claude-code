@@ -1,22 +1,19 @@
 ---
 paths:
-  - "skills/session-trail/scripts/trail.mjs"
   - "plugins/session-hub/skills/session-trail/scripts/trail.mjs"
   - "hooks/lib/desktop-store-read-v1.js"
   - "plugins/session-hub/hooks/lib/desktop-store-read-v1.js"
-  - "skills/session-trail/references/commands.md"
   - "plugins/session-hub/skills/session-trail/references/commands.md"
-  - "skills/session-trail/scripts/linked-sessions-v1.mjs"
   - "plugins/session-hub/skills/session-trail/scripts/linked-sessions-v1.mjs"
   - "tests/structure/linked-sessions-v1.test.js"
   - "tests/structure/test-session-trail-verdict.sh"
 ---
 
-# Session-Trail Targeted Lookup (`idCandidateRows`, `siblings`, `keepOwners`, `ccdApp` in `skills/session-trail/scripts/trail.mjs`)
+# Session-Trail Targeted Lookup (`idCandidateRows`, `siblings`, `keepOwners`, `ccdApp` in `plugins/session-hub/skills/session-trail/scripts/trail.mjs`)
 
-**Two copies.** `/zensu:session-trail` is PLM's frozen copy of this skill; the
-`session-hub@zensu` companion carries the maintained one as `/session-hub:session-trail`.
-`.claude/rules/session-hub-companion.md` says which copy each check grades.
+**One copy.** `/session-hub:session-trail`, the skill of the `session-hub@zensu` companion, is the
+only copy of this skill. PLM's `/zensu:session-trail` is a stub that names the companion and runs
+nothing (`.claude/rules/session-hub-companion.md`).
 
 **A selector verb summarizes what its answer needs, not the machine.** `--all` drops the
 project-directory filter, so building the full index before the exact-id tier would make every

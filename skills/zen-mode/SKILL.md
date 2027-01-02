@@ -108,12 +108,12 @@ the rules are recorded in English, the answer follows the user.
 
 1. **Result first.** State the outcome in the first sentence. No preamble, no
    announcing what is about to come.
-2. **Close with a session block.** End every answer with a short block, labelled
-   in the user's own language, that tells a returning reader at a glance which
-   session this is and what it has done. It sits above the chain-progress anchor
-   of rule 6, when one is supplied, and above the closing next step of rule 5,
-   or the final step list when rule 9 suspends rule 5, and holds three parts in
-   this order:
+2. **Session block above the next step.** Put a short block, labelled in the
+   user's own language, above the next step that ends every answer (rule 5), or
+   above the final step list when rule 9 suspends rule 5, and above the
+   chain-progress anchor of rule 6 when one is supplied. It tells a returning
+   reader at a glance which session this is and what it has done, and holds three
+   parts in this order:
    - one line naming what the user started this session for;
    - at most five short bullets of what EARLIER turns solved, built or did,
      oldest first, the oldest merged when there are more, each failed or

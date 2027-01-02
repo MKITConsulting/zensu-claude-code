@@ -132,8 +132,8 @@ sequence; where the two disagree, the skill's order wins and this rule still req
 the option the agent would defend as best be present. The block says so itself, so the
 precedence travels with the directive rather than living only here.
 
-A skill can fix the set itself. The plan confirmation of a `/zensu:session-trail` takeover
-names every linked session its brief marks start, and none of its answer options leaves one of
+A skill can fix the set itself. The plan confirmation of a `/session-hub:session-trail`
+takeover, the skill of the `session-hub@zensu` companion, names every linked session its brief marks start, and none of its answer options leaves one of
 them out: an option to leave one out invites the model to drop a session on its own judgment,
 so the skill keeps that choice out of the set, and the user makes it by naming the session in
 the answer. Where a skill's contract fixes the set and reserves an option for the user to name,

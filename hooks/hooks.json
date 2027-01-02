@@ -206,11 +206,6 @@
           },
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/user-prompt-session-hub-receipt.sh\"",
-            "timeout": 10
-          },
-          {
-            "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/user-prompt-session-hub-takeover-notice.sh\"",
             "timeout": 10
           },
@@ -233,8 +228,5 @@
         ]
       }
     ]
-  },
-  "modules": [
-    "./usage-feed.ts"
-  ]
+  }
 }

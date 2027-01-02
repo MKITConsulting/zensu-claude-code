@@ -7,6 +7,73 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.45.0] - 2027-01-02
+
+### Added
+
+- **ghost-scan**: Find feature dependencies and apply only what the user saw (#740)
+- **session-hub**: Record a release beside its confirmed takeover (#728)
+
+### Changed
+
+- **session-hub**: Remove the frozen Session Hub parts from Zensu (#737)
+
+### Fixed
+
+- **gate**: Classify zensu codex trust and read flags as the CLI does (#736)
+- **hooks**: Put the user's own style before zen-mode's sentence rule (#738)
+- **hooks**: Keep zen-mode's next step last and grade answer-only turns (#732)
+- **gate**: Classify the zensu-cli 0.24.0 ai-work report and status commands (#712)
+- **hooks**: Make zen-mode's recap line opt-in and close grader gaps (#731)
+
+### Upgrade notes
+
+- **`/zensu:session-trail` moved to the `session-hub@zensu` companion as
+  `/session-hub:session-trail`**: Zensu no longer lists, shows, takes over, hands off or releases
+  sessions, and its `/zensu:session-trail` is now a stub that names the companion and runs
+  nothing. If you type the command yourself, install the companion once, keep Zensu installed
+  beside it, and type `/session-hub:session-trail` from then on:
+
+  ```bash
+  claude plugin marketplace update zensu
+  claude plugin install session-hub@zensu
+  ```
+
+  The companion reads and writes the same lineage ledger under
+  `<config root>/zensu/session-lineage/`, so earlier handovers stay visible. A script that ran
+  `skills/session-trail/scripts/trail.mjs` from Zensu's installed directory finds it in the
+  companion's installed directory now. The `--anchor` flag and the `CONTINUE` block of a takeover,
+  which continued the work in place under Zensu's source-write gate, are gone with Zensu's copy:
+  the companion's takeover continues in a worktree of the taking session's own, and
+  `/zensu:adopt-session --reanchor` still moves the Session Control root into another worktree of
+  the same repository.
+- **Moving sessions with the Zensu Session Hub needs the companion**: Zensu no longer writes a
+  Session Hub receipt or usage-feed records, and its `skills/session-trail/handover-contract.json`
+  is now the tombstone `{"schemaVersion":2}`, which tells the Session Hub that Zensu offers no
+  takeover. If you move sessions with Zensu installed and without the companion, install the
+  companion with the commands above; until then the Session Hub cannot move your sessions. The
+  companion also writes the usage feed the Session Hub shows. `hooks.sessionHubReceipt` stays a
+  valid key in `~/.zensu/config.json`: the companion reads it, and Zensu ignores it.
+- **`/zensu:ghost-scan` finds the dependencies between features**: beside the features, a scan now
+  reports which feature requires or uses which other one, each with the file and line that shows it
+  and a confidence. You decide about every dependency in the review. Before the apply, the skill shows
+  everything it will create and which features exist already, and after your yes it passes exactly the
+  IDs of that list: when somebody approved or withdrew something meanwhile, nothing is applied and you
+  see the new list. This needs
+  zensu-cli 0.29.0 or later and Zensu backend v0.138.0 (dependencies alone work from v0.136.0 on).
+  With an older one the skill says what is missing and imports the features as before; an apply that
+  cannot be tied to the list you saw then needs its own yes, and a CLI older than 0.29.0 no longer
+  applies a scan it did not send in the same run, because it cannot show the dependencies that scan may
+  hold. Upgrade with
+  `brew update && brew upgrade --cask mkitconsulting/tap/zensu`, or run the installer again.
+- **`/zensu:change` adds, changes and removes single dependencies** (zensu-cli 0.27.0 or later). The
+  CLI write-gate now knows these commands: a direct `zensu dependencies add`, `update` or `remove`,
+  also under the alias `zensu deps`, is denied and names `/zensu:change`, while
+  `zensu dependencies list` and `zensu ghost dependencies` stay reads.
+- **Zensu Session Hub older than 0.3.0**: such a Session Hub reads the tombstone as a contract
+  newer than it knows and asks you to update it. Update the Session Hub to 0.3.0 or newer, which
+  moves sessions through the companion.
+
 ## [0.44.3] - 2026-12-22
 
 ### Fixed
