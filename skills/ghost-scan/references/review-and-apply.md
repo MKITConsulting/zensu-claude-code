@@ -105,6 +105,6 @@ node "{plugin_root}/skills/ghost-scan/scripts/ghost-scan-lists.js" compare --sho
 zensu ghost apply <scan-id> --product <product-id> --enrich-existing --json
 ```
 
-When the comparison prints `CHANGED`, nothing was applied: go back to section 2. After `resource_busy` or a lost answer repeat the whole block, never the apply alone, because the lists must be compared again.
+When the comparison prints `CHANGED`, this call applied nothing: go back to section 2, whose list also says what was applied before. After `resource_busy` or a lost answer repeat the whole block, never the apply alone, because the lists must be compared again.
 
 `zensu ghost dependencies` answers `unsupported` with a server older than v0.136.0, and a CLI older than 0.29.0 does not have it. Then leave its line out here and in section 2, and the two dependency flags out of `zensu ghost batch`; the list says that it names features only. Such a server stores no dependencies, and a scan this run sent without them holds none, so nothing is hidden there. **But with a CLI older than 0.29.0 never apply a scan that this run did not send itself**, such as a resumed one or the newer one after `scan_superseded`. It can hold approved dependencies that this CLI cannot show, and the apply would take them too. The user updates the CLI, or finishes that scan in the Zensu web app.

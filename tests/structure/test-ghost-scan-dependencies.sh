@@ -279,7 +279,7 @@ fi
 
 G10_TEXT="$(section "$REVIEW_MD" '## 5. ' '## ')"
 G10_BAD="$(missing "$G10_TEXT" '`zensu ghost dependencies` answers `unsupported` with a server older than v0.136.0' 'the list says that it names features only' '**But with a CLI older than 0.29.0 never apply a scan that this run did not send itself**' 'It can hold approved dependencies that this CLI cannot show, and the apply would take them too.' 'repeat the whole block, never the apply alone')"
-G10_ORDER="$(in_order "$G10_TEXT" 'An older server answers `unsupported`, and a CLI older than 0.29.0 does not have the two flags' 'it also takes whatever somebody approves until it runs' 'ask whether to apply anyway' 'Only after a yes, compare once more and apply in the same call' 'nothing was applied: go back to section 2')"
+G10_ORDER="$(in_order "$G10_TEXT" 'An older server answers `unsupported`, and a CLI older than 0.29.0 does not have the two flags' 'it also takes whatever somebody approves until it runs' 'ask whether to apply anyway' 'Only after a yes, compare once more and apply in the same call' 'this call applied nothing: go back to section 2, whose list also says what was applied before')"
 [ -z "$G10_ORDER$G10_BAD" ] \
   && check "G10 the apply without the comparison needs its own yes after the user heard what it can take, a CLI that cannot show the dependencies of a scan applies none it did not send itself, and a repeat compares again" PASS \
   || check "G10 fallback (order breaks at: ${G10_ORDER:-nothing}; missing:${G10_BAD:- none})" FAIL
