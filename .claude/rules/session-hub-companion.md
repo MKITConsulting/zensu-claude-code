@@ -41,8 +41,9 @@ on any byte that differs: the root `LICENSE`, `hooks/lib/claude-path-v1.js`,
 copied because an install copies only the subdirectory. A change to one of those PLM files copies
 the file into the companion in the same commit. Everything else is the companion's own and has no
 copy in PLM: `trail.mjs`, `session-lineage-v1.mjs`, `autopilot-runs-v1.mjs`,
-`linked-sessions-v1.mjs`, `session-release-v1.mjs`, `SKILL.md`, the references,
-`handover-contract.json`, the receipt module and the usage feed. The companion carries no
+`linked-sessions-v1.mjs`, `session-release-v1.mjs`, `takeover-plan-v1.mjs` with
+`remaining-work-v1.mjs` (the plan call of `.claude/rules/session-trail-plan-card.md`), `SKILL.md`,
+the references, `handover-contract.json`, the receipt module and the usage feed. The companion carries no
 write-anchor feature, no GATE probe and no Session Control core (H6), computes the keep key itself
 with core's domain-separated hash (H7 compares it with `sessionKey`), and names
 `/session-hub:session-trail` in every file it runs or loads (H6). Its references name a PLM doc by
@@ -59,7 +60,8 @@ that offers no takeover, and an older one asks the user to update the Session Hu
 absent PLM receipt, the tombstone's bytes and the stub, and U11 in
 `test-session-hub-usage-feed.sh` the absent PLM feed. The companion's `handover-contract.json` is
 contract 2 with the prefix `/session-hub:session-trail takeover ` and carries `release`, which
-names the directory and the schema of its release records and leaves the takeover contract at 2
+names the directory and the schema of its release records, and `plan`, which declares the plan call
+a program starts; both leave the takeover contract at 2
 (R12). Its exec-form receipt entry is total on its own: a lineage module that fails to load, a
 throwing home lookup or clock and any other throw end with exit 0, no output and no receipt, which
 three child-process cases in `session-hub-receipt-v1.test.js` prove. The home-lookup and the

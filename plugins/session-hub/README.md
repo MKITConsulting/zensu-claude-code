@@ -123,6 +123,26 @@ of installed plugins off at any time. The feed then writes nothing, the receipt
 hook keeps running, and the Session Hub reads the limits from Claude's usage
 popover as it does without the plugin.
 
+## What a takeover will do
+
+`/session-hub:session-trail plan <session>` says before a takeover what it would
+do: what is left in the old session, what comes along, what starts again, what
+stays behind, and what would keep the old folder protected afterwards. It only
+reads. Claude shows the answer as one question and starts after your yes, and a
+takeover command the Session Hub typed begins with the same call.
+
+A Session Hub that shows this plan before a move can start the call itself, as
+plain `node` and without Claude. The block `plan` of
+`skills/session-trail/handover-contract.json` names its arguments, the version of
+its answer and the size bound, and
+[the reference for programs](skills/session-trail/references/plan-json.md)
+describes how to start it and what it answers. A Session Hub that does not know the block ignores it, and
+Claude asks as before.
+
+The answer quotes words of the old session, such as its last instruction and its
+open steps, and marks each of them as a quote. The call writes no file, records
+nothing and sends nothing anywhere, and nothing in its answer counts as your yes.
+
 ## The Session Hub channel
 
 A session reaches the Session Hub directly: a hook starts the courier, a small

@@ -51,7 +51,9 @@ sessions and which lineage ledger proves a continuation, and its `ownDataFolders
 takeover also finds a source session whose Claude Desktop runs on a data folder of its own
 (`.claude/rules/session-trail-linked-sessions.md`). `release` names the directory and schema of
 the release records (`.claude/rules/session-lineage-ledger.md`). The unit suite checks both
-directories and schemas against the lineage module's exports.
+directories and schemas against the lineage module's exports. `plan` declares the read-only call the
+Hub can start itself (`.claude/rules/session-trail-plan-card.md`), and the takeover-plan unit file
+holds its values to the constants of `takeover-plan-v1.mjs`.
 
 **The grammar is exact.** The raw prompt, or the command-tag spelling with `command-name`
 `/session-hub:session-trail` and `command-args` `takeover <session id> --all --receipt <token>`,
@@ -80,7 +82,8 @@ temp file and `link`, so an existing receipt is never replaced. Pruning checks t
 shape.
 
 **`trail.mjs` accepts `--receipt <token>` on `show`, `handoff` and `takeover` and ignores it**, so
-the model may pass the Hub's arguments on unchanged. R17 drives it, and `L66d` in
+the model may pass the Hub's arguments on unchanged. `plan` accepts it as well, for the same reason: a
+takeover the Hub typed starts with that call. R17 drives it, and `L66d` in
 `test-session-trail-lineage.sh` counts the flag in both `parseArgs` and `refuseForeignFlags`.
 
 ## Version

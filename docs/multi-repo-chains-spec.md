@@ -553,14 +553,14 @@ the list from an inherited or a command environment.
 unchanged, because a multi-root session still has exactly one `cwd` and one transcript. What degrades is fidelity, and one part
 of it degrades dangerously.
 
-`gitState(cwd, full)` (`plugins/session-hub/skills/session-trail/scripts/trail.mjs:2563`) takes a
+`gitState(cwd, full)` (`plugins/session-hub/skills/session-trail/scripts/trail.mjs:2565`) takes a
 single path, and that path is the anchor. In this topology the anchor is clean
 while the changed files sit in the code roots, so a `takeover` brief would report
 no uncommitted changes for a session with a dirty tree in two other repositories.
 That is the same silent-green failure as §2, relocated into the handover path.
 
 The fix costs no schema, and it adds no write of its own. `trail.mjs`'s only write
-channel of its own is the lineage ledger (`plugins/session-hub/skills/session-trail/references/commands.md:46`), and its
+channel of its own is the lineage ledger (`plugins/session-hub/skills/session-trail/references/commands.md:51`), and its
 `release --apply` verb also ends keep anchors through the worktree-keep module — it had
 no write at all when this paragraph was first written, so state what the FIX costs
 rather than what the script lacks. It may read the declared roots through
@@ -570,7 +570,7 @@ grouped by label.
 Two properties stay as they are, deliberately:
 
 - **Resume happens in the anchor, always.** The printed
-  `cd -- <cwd> && claude --resume <id>` (`trail.mjs:4339`) already lands there.
+  `cd -- <cwd> && claude --resume <id>` (`trail.mjs:4388`) already lands there.
   Resuming inside a code root would present a different `CLAUDE_PROJECT_DIR` while
   the recorded `project_root` still EXISTS, and a present-but-different root is
   never relaxed — the orphaned relaxation requires the recorded path to be absent.

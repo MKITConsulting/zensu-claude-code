@@ -57,11 +57,14 @@ skills/session-trail/references/disclosure.md
 skills/session-trail/references/gotchas.md
 skills/session-trail/references/handoff.md
 skills/session-trail/references/limits.md
+skills/session-trail/references/plan-json.md
 skills/session-trail/references/takeover.md
 skills/session-trail/scripts/autopilot-runs-v1.mjs
 skills/session-trail/scripts/linked-sessions-v1.mjs
+skills/session-trail/scripts/remaining-work-v1.mjs
 skills/session-trail/scripts/session-lineage-v1.mjs
 skills/session-trail/scripts/session-release-v1.mjs
+skills/session-trail/scripts/takeover-plan-v1.mjs
 skills/session-trail/scripts/trail.mjs'
 
 if env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR git -C "$PLUGIN_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then

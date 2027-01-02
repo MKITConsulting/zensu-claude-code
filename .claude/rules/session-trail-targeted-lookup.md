@@ -36,7 +36,11 @@ other admitted transcript to find its siblings.
   candidate rows when there are any and over the full index otherwise. Tiers 3 to 7 always run
   over the full index, which `resolve()` builds lazily, so an id selector that settles at tier 1
   or 2 never builds it, while every other selector, the missing-selector order and the
-  `no session matched` text keep their full-index behavior.
+  `no session matched` text keep their full-index behavior. The companion's plan call takes a whole
+  session id for that session alone: it asks the transcript inventory and then `idCandidateRows` before
+  `resolve()` runs, first in the scan window and, when no `--days` was passed, once more without one. It fails
+  when the inventory or both looks lack the id, so an unknown id opens no transcript (`PV14`) and an old session is
+  found (`PV38`).
 - `siblings()` filters the memoized index when one exists. Otherwise it reads the first
   `CWD_PROBE_BYTES` (64 KiB) of each admitted transcript and takes the first `"cwd":"…"` with a
   sticky match at the first literal occurrence, provided the line that holds it ends inside the
@@ -79,7 +83,8 @@ other admitted transcript to find its siblings.
 - `CCD_RECORD_PATHS` has two writers, `ccdIndex` and `ccdApp`, and both write it only through
   `settledRecord`; `desktopRecordOf` calls `ccdApp`, answers `ambiguousRecordReason` with the
   stores `CCD_AMBIGUOUS` holds for an id there, and otherwise reads the path once, for `repositoryVerdicts`, `openTaskChips`,
-  `linkedSessions` and `unreadReports` alike.
+  `linkedSessions` and `unreadReports` alike, and in the companion for the short status of
+  `remainingWorkOf`.
 - `ccdAppEntry` is the one desktop-entry builder, and `ccdIndex` and `ccdApp` both call it.
   `DR3` in the verdict suite derives the stored key set from it and fails when either walk
   builds its entry another way.

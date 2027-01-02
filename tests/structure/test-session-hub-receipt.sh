@@ -117,7 +117,8 @@ EMPTY="$WORK/empty-config"
 mkdir -p "$EMPTY"
 receipt_flag_bad() {
   local trail="$1" bad="" verb out lineage_out shape_out
-  for verb in show handoff takeover; do
+  shift
+  for verb in show handoff takeover "$@"; do
     out="$(node "$trail" "$verb" "$SID" --all --receipt "$TOKEN" --no-git --config-dir "$EMPTY" 2>&1)"
     case "$verb:$out" in
       takeover:*) out="$(ZENSU_SESSION_LINEAGE=off node "$trail" takeover "$SID" --all --no-record --receipt "$TOKEN" --config-dir "$EMPTY" 2>&1)" ;;
@@ -131,7 +132,7 @@ receipt_flag_bad() {
   printf '%s' "$bad"
 }
 
-WANT_HUB_CONTRACT='{"schemaVersion":1,"takeover":{"contract":2,"prefix":"/session-hub:session-trail takeover ","suffix":" --all","receipt":" --receipt "},"receipts":{"directory":"zensu/session-hub/v1/receipts","schemaVersion":1},"linkedSessions":{"contract":1,"lineage":{"directory":"zensu/session-lineage/v1/edges","schemaVersion":1},"ownDataFolders":true},"release":{"contract":1,"records":{"directory":"zensu/session-lineage/v1/releases","schemaVersion":1}}}'
+WANT_HUB_CONTRACT='{"schemaVersion":1,"takeover":{"contract":2,"prefix":"/session-hub:session-trail takeover ","suffix":" --all","receipt":" --receipt "},"receipts":{"directory":"zensu/session-hub/v1/receipts","schemaVersion":1},"linkedSessions":{"contract":1,"lineage":{"directory":"zensu/session-lineage/v1/edges","schemaVersion":1},"ownDataFolders":true},"release":{"contract":1,"records":{"directory":"zensu/session-lineage/v1/releases","schemaVersion":1}},"plan":{"contract":1,"script":"skills/session-trail/scripts/trail.mjs","arguments":["plan","{session}","--all","--json"],"output":{"schemaVersion":1,"maxBytes":262144}}}'
 GOT_HUB_CONTRACT="$(cat "$HUB_CONTRACT" 2>/dev/null)"
 GOT_HUB_BYTES="$(wc -c < "$HUB_CONTRACT" 2>/dev/null | tr -d ' ')"
 if [ "$GOT_HUB_CONTRACT" = "$WANT_HUB_CONTRACT" ] && [ "$GOT_HUB_BYTES" = "$(( ${#WANT_HUB_CONTRACT} + 1 ))" ]; then
@@ -223,9 +224,9 @@ OUT="$(printf '%s' '{"prompt": "--receipt "' | env CLAUDE_CONFIG_DIR="$CFG" HOME
   && check "R16 hooks.sessionHubReceipt false in ~/.zensu/config.json, a foreign plugin root, a subagent payload and a broken payload each write nothing and exit 0" PASS \
   || check "R16 a companion guard wrote or failed:$HUB_GUARD_BAD tree=$(entries "$CFG")" FAIL
 
-HUB_FLAG_BAD="$(receipt_flag_bad "$HUB_TRAIL")"
+HUB_FLAG_BAD="$(receipt_flag_bad "$HUB_TRAIL" plan)"
 [ -z "$HUB_FLAG_BAD" ] \
-  && check "R17 the companion's trail.mjs accepts --receipt on show, handoff and takeover, refuses it elsewhere and refuses a malformed token" PASS \
+  && check "R17 the companion's trail.mjs accepts --receipt on show, handoff, takeover and plan, refuses it elsewhere and refuses a malformed token" PASS \
   || check "R17 the companion's trail.mjs --receipt handling:$HUB_FLAG_BAD" FAIL
 
 unit_check_done "R2z every unit file the registry gives this suite was graded"
