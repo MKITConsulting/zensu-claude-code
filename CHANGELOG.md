@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.45.0] - 2027-01-02
+
+### Added
+
+- **ghost-scan**: Find feature dependencies and apply only what the user saw (#740)
+- **session-hub**: Record a release beside its confirmed takeover (#728)
+
+### Changed
+
+- **session-hub**: Remove the frozen Session Hub parts from Zensu (#737)
+
+### Fixed
+
+- **gate**: Classify zensu codex trust and read flags as the CLI does (#736)
+- **hooks**: Put the user's own style before zen-mode's sentence rule (#738)
+- **hooks**: Keep zen-mode's next step last and grade answer-only turns (#732)
+- **gate**: Classify the zensu-cli 0.24.0 ai-work report and status commands (#712)
+- **hooks**: Make zen-mode's recap line opt-in and close grader gaps (#731)
+
 ### Upgrade notes
 
 - **`/zensu:session-trail` moved to the `session-hub@zensu` companion as
