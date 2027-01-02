@@ -9620,7 +9620,7 @@ const text = fs.readFileSync(big, 'latin1');
 const at = text.indexOf(found);
 const premise = text.length > 8 * mib && at > 256 * 1024 && (text.length - at - cut) % mib === 0;
 if (process.platform !== 'win32') {
-  const deep = plain('n'.repeat(120), 'long');
+  const deep = plain('n'.repeat(200), 'long');
   session('b6', deep, [[start, 100], [deep, 90]]);
   session('bi', own, [['//host/share/start', 270], [own, 107]]);
 }
@@ -9628,7 +9628,7 @@ const left = plain('left');
 session('b7', left, [[left, 100]]);
 session('b7', plain('twin'), [[left, 100], [plain('twin'), 80]]);
 const tie = (tag, from, to) => {
-  write(from, tag, stays(tag, [[from, 100]]), 99);
+  write(from, tag, stays(tag, [[from, 100]]), 98);
   write(to, tag, [...stays(tag, [[from, 100]]), { type: 'system', subtype: 'informational', isSidechain: false, cwd: to, sessionId: id(tag), gitBranch: 'claude/tie', content: 'x', timestamp: iso(60) }], 60);
 };
 tie('b8', plain('tie-a'), plain('tie-b'));
