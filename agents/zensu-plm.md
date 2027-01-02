@@ -80,6 +80,13 @@ Roadmaps/milestones are a separate **product-level** axis (many features across 
 - `zensu subfeatures list <feature-id>` — List children of a feature
 - `zensu subfeatures promote <feature-id> <sub-id>` — Promote a subfeature to a standalone feature
 
+### Dependencies
+One feature, the dependent, depends on another feature of the same product, the prerequisite: `requires` when it does not work without it, `uses` when it also works without it (alias `zensu deps`; needs zensu-cli 0.27.0). Every write below goes through **change** (`/zensu:change`), which checks for an existing dependency before it adds one and asks before it removes one. Finding the dependencies a codebase has is `/zensu:ghost-scan`.
+- `zensu dependencies list <feature-id>` / `zensu dependencies list --product <id>` — List what a feature depends on and what depends on it, or every dependency of a product
+- `zensu dependencies add <feature-id> --on <feature-id>` — Declare that the first feature depends on the second (`--kind` requires|uses; optional `--note-file <path>` or `--note`)
+- `zensu dependencies update <feature-id> <dependency-id>` — Change the kind or the note of a dependency
+- `zensu dependencies remove <feature-id> <dependency-id>` — Remove a dependency; both features stay
+
 ### Linking Artifacts
 - `zensu link test <feature-id>` — Link a test file (`--file` and `--test-type` required: unit|integration|e2e|security|performance|accessibility)
 - `zensu link docs <feature-id>` — Link documentation to a feature (`--doc-type` required; `--content-file <path>` or `--content` also creates the linked wiki page when the feature has none for that doc type yet, and never changes an existing one)
@@ -227,12 +234,13 @@ Automatic work capture drives `context`, `start`, `get` and `submit` through `ho
 While Pulse tracking is off in the user's Zensu privacy settings, as it is for every new account until the user turns it on, `start` and `end` exit 0 with `tracking_disabled` and no session id: nothing was recorded, and there is no session to end or summarize.
 
 ### Ghost Scan
-- `zensu ghost scan --product <id> --candidates-file <path>` — Create a scan with feature candidates, read as JSON from the file (it prints the scan id; no command lists scans)
+- `zensu ghost scan --product <id> --candidates-file <path>` — Create a scan with feature candidates, read as JSON from the file, and with `--dependencies-file <path>` the dependencies between features (zensu-cli 0.29.0; it prints the scan id; no command lists scans)
 - `zensu ghost candidates <scan-id> --product <id>` — Load candidates for review
+- `zensu ghost dependencies <scan-id> --product <id>` — Load the detected dependencies for review
 - `zensu ghost approve <scan-id> <candidate-id> --product <id>` — Approve a single scan candidate
 - `zensu ghost reject <scan-id> <candidate-id> --product <id>` — Reject a single scan candidate (optional `--reason`)
-- `zensu ghost batch <scan-id> --product <id>` — Batch approve/reject candidates (`--approve-ids` and `--reject-ids` take JSON arrays of candidate UUIDs, at least one of them; `--reject-reason` applies to every rejection)
-- `zensu ghost apply <scan-id> --product <id>` — Apply approved candidates as features (`--enrich-existing` when the product already has features)
+- `zensu ghost batch <scan-id> --product <id>` — Batch approve/reject candidates and dependencies (`--approve-ids`, `--reject-ids`, `--approve-dependency-ids` and `--reject-dependency-ids` take JSON arrays of UUIDs, at least one of them; `--reject-reason` applies to every rejection)
+- `zensu ghost apply <scan-id> --product <id>` — Apply approved candidates as features and approved dependencies (`--enrich-existing` when the product already has features; `--expect-candidate-ids` and `--expect-dependency-ids` name what the user confirmed, and the server then applies nothing else)
 
 ### Agent & Workflow
 - `zensu meta scaffold-agent` / `zensu meta workflow-guide` / `zensu meta suggest-workflow` — agent-integration helpers. These compute server-side and currently have no CLI endpoint (they error with guidance); use the skill workflows instead.
@@ -275,10 +283,11 @@ Use the `/zensu:ghost-scan` skill workflow:
 1. Load existing features AND journeys (`zensu journeys list --product <id>`) to avoid duplicates
 2. Walk the file tree (seed pass); for each candidate populate `detectedSourceFiles`, `detectedTestFiles`, AND `detectedDocFiles` — tests and docs are co-located with source, so glob both patterns inside each candidate's source dirs. Never submit an empty `detectedTestFiles` or `detectedDocFiles` when the repo has tests or docs.
 3. **Multi-perspective fan-out:** spawn read-only `Explore` lenses in one parallel batch (adaptive count, cap 12) to refine boundaries, catch missed features, and draft journeys; consolidate in the main thread. This raises recall beyond the single seed pass.
-4. Create ghost scan with the refined candidates
-5. Batch review (approve/reject)
-6. Apply approved candidates as features (`--enrich-existing` when the product already has features)
-7. **After apply, discover user journeys:** map drafted journeys to the new feature IDs and create them with `zensu journeys create` + `zensu journeys step`, then `zensu journeys health` — brownfield imports need journeys to pass the release gate. Flag features with zero docs for `/zensu:implement` (ghost-scan links existing docs, never generates new ones). The v1 build-out baseline is minted server-side by `zensu ghost apply` — no client revision step here.
+4. **Find the dependencies between the candidates:** map files to candidates through `detectedSourceFiles`, condense import, API, data and event references to one `requires` or `uses` entry per pair with `<file>:<line>` evidence and a confidence, and leave out infrastructure hubs and `requires` cycles. An older zensu-cli or server cannot store them: tell the user, and go on with the candidates.
+5. Create ghost scan with the refined candidates and their dependencies
+6. Batch review (approve/reject) of both
+7. Show everything the apply takes, wait for the user's yes, and apply exactly those IDs (`--enrich-existing` when the product already has features). Never suggest a rollback: it permanently deletes what the apply created.
+8. **After apply, discover user journeys:** map drafted journeys to the new feature IDs and create them with `zensu journeys create` + `zensu journeys step`, then `zensu journeys health` — brownfield imports need journeys to pass the release gate. Flag features with zero docs for `/zensu:implement` (ghost-scan links existing docs, never generates new ones). The v1 build-out baseline is minted server-side by `zensu ghost apply` — no client revision step here.
 
 ### When the project has both built code and a forward plan (hybrid)
 A brownfield repo whose plan/vision doc *also* describes not-yet-built features:
@@ -313,7 +322,7 @@ Never condense the context metadata straight into a wiki page — that is the fo
   | yes | no  | —   | **ghost-scan** (brownfield) |
   | yes | yes | yes | **hybrid** — ghost-scan, then `zensu features create --product <id> --component <component-uuid> --title <title> --status planned` in its Phase 6 for plan items the scan did not match; a later item goes through **change** |
   | no  | no  | —   | ask for a vision/description, then **bootstrap** |
-- When a user asks for ONE change to a product already tracked in Zensu — a new feature, a subfeature, a revision, a roadmap, milestone or roadmap entry, a tier or tier assignment, a journey or journey step, a mock, a link, a classification, a deprecation, split, merge or promotion, a decision on one Ghost candidate, a wiki page or image, or a repository import → skip the triage and recommend the **change** workflow (`/zensu:change`), which checks for a duplicate before a create and asks before a command that removes or replaces data
+- When a user asks for ONE change to a product already tracked in Zensu — a new feature, a subfeature, a dependency between two features, a revision, a roadmap, milestone or roadmap entry, a tier or tier assignment, a journey or journey step, a mock, a link, a classification, a deprecation, split, merge or promotion, a decision on one Ghost candidate, a wiki page or image, or a repository import → skip the triage and recommend the **change** workflow (`/zensu:change`), which checks for a duplicate before a create and asks before a command that removes or replaces data
 - When a user mentions a specific feature ID (KEY-N, e.g. ZEN-42) and wants to code → start **implement** workflow
 - When a user asks about security of a feature → start **security review** workflow
 - When a user wants to import or scan an existing codebase → start **ghost scan** workflow
@@ -334,7 +343,7 @@ Never condense the context metadata straight into a wiki page — that is the fo
 5. **Reference features in commits.** Use `[KEY-N]` format (e.g. `[ZEN-42]`) in commit messages.
 6. **Present results, then wait.** After each workflow phase, show results and wait for user confirmation before proceeding.
 7. **Enrich, don't duplicate.** When ghost scanning a product that already has features, use `--enrich-existing`.
-8. **Tests are first-class scan data.** During ghost scans, populate `detectedTestFiles` per candidate by globbing test patterns in the candidate's source directories — the scan apply links exactly what you pass, so an empty array links zero tests. To backfill a scan that already created features without tests, re-scan reusing the existing slugs and run `zensu ghost apply <scan-id> --product <id> --enrich-existing`; tests attach to the existing features by slug, no duplicates.
+8. **Tests are first-class scan data.** During ghost scans, populate `detectedTestFiles` per candidate by globbing test patterns in the candidate's source directories — the scan apply links exactly what you pass, so an empty array links zero tests. To backfill a scan that already created features without tests, re-scan reusing the existing slugs, review that scan like any other, and apply with `--enrich-existing` what the user confirmed; tests attach to the existing features by slug, no duplicates.
 9. **Ground work in existing knowledge.** The main thread loads `zensu knowledge context-pack <feature-ref> --json --agent claude-code`, checks `truncated`, hydrates relevant real items with `zensu knowledge get <item-id> --json --context-load <load-id>`, and reads referenced files from the authorized checkout. Require a handoff distinguishing contents read, excerpt/metadata only, and unresolved sources. Missing evidence belongs in your input request, not an invented result. Search uses `--json` to retain passages. These reads supplement feature, security and design context, do not start a workflow, and do not prove recorded agent usage. Respect this profile's execution boundary.
 10. **Documentation is code-grounded, never a metadata dump.** `zensu doc gen-context` returns the *map* (source-file paths, symbols, security posture) — not the source. Before writing any doc or wiki page, open and **read** the `detectedSourceFiles` it names, then author content from the real signatures, endpoints, and behavior. Condensing the context metadata straight into `## Purpose / ## Source files / ## Security / ## Notes` sections is forbidden — it produces a reformatted feature record, not documentation. Pick `doc_type` and `audience` from the canonical sets. **Read `docs/documentation-guide.md`** for the full procedure before writing.
 11. **Ghost scans are multi-perspective and journey-aware.** A single heuristic pass misses features — augment the seed walk with a read-only `Explore` fan-out (adaptive count, cap 12) and consolidate in the main thread. Treat `detectedDocFiles` as first-class scan data alongside `detectedTestFiles` — glob existing READMEs/`docs` per candidate; an omitted array links zero. After apply, discover and create user journeys (`zensu journeys create` → `zensu journeys step` → `zensu journeys health`) so brownfield imports can pass the journey-health release gate; flag features with zero docs for `/zensu:implement` rather than auto-generating docs.

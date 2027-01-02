@@ -138,12 +138,29 @@ function recordedVersion(fixture) {
   return m ? m[1] : '';
 }
 
-function judge(root, fixture, floor) {
+function recordedFlags(fixture, command) {
+  const recorded = fixture && fixture.commands && typeof fixture.commands === 'object' ? fixture.commands : {};
+  return Object.prototype.hasOwnProperty.call(recorded, command) ? helpFlags(recorded[command]) : null;
+}
+
+function flagName(site) {
+  return site.form === 'file' ? `${site.flag}-file` : site.flag;
+}
+
+function laterCommands(root, fixture) {
+  const missing = (site) => {
+    const flags = recordedFlags(fixture, site.command);
+    return !flags || !flags.has(flagName(site));
+  };
+  return [...new Set(sites(root).filter((s) => !s.foreign && s.command && s.flag && missing(s)).map((s) => s.command))].sort();
+}
+
+function judge(root, fixture, floor, later) {
   const bad = [];
+  const since = new Set();
   if (floor !== undefined && recordedVersion(fixture) !== floor) {
     bad.push(`the floor fixture records ${recordedVersion(fixture) || 'no version'}, the floor is ${floor}`);
   }
-  const recorded = fixture.commands && typeof fixture.commands === 'object' ? fixture.commands : {};
   const list = sites(root);
   for (const s of list) {
     const at = `${s.file}:${s.line}`;
@@ -158,11 +175,20 @@ function judge(root, fixture, floor) {
         : `${at} --${s.flag} follows no zensu command`);
       continue;
     }
-    if (!Object.prototype.hasOwnProperty.call(recorded, s.command)) {
+    const flags = recordedFlags(fixture, s.command);
+    const laterFlags = recordedFlags(later, s.command);
+    if ((!flags || !flags.has(flagName(s))) && laterFlags && laterFlags.has(flagName(s))) {
+      if (s.form === 'inline' && laterFlags.has(`${s.flag}-file`)) {
+        bad.push(`${at} zensu ${s.command} reads --${s.flag}-file in the later release, so pass the file instead of "$(cat "$${s.variable}")"`);
+      } else {
+        since.add(`${s.command} --${flagName(s)}`);
+      }
+      continue;
+    }
+    if (!flags) {
       bad.push(`${at} zensu ${s.command} is not recorded in the floor fixture`);
       continue;
     }
-    const flags = helpFlags(recorded[s.command]);
     if (s.form === 'file') {
       if (!flags.has(`${s.flag}-file`)) bad.push(`${at} zensu ${s.command} has no --${s.flag}-file in the floor release`);
     } else if (s.flag.endsWith('-file')) {
@@ -173,11 +199,11 @@ function judge(root, fixture, floor) {
       bad.push(`${at} zensu ${s.command} reads --${s.flag}-file in the floor release, so pass the file instead of "$(cat "$${s.variable}")"`);
     }
   }
-  return { bad, sites: list };
+  return { bad, sites: list, later: [...since].sort() };
 }
 
 function main(argv) {
-  const [verb, root, fixturePath, floor] = argv;
+  const [verb, root, fixturePath, floor, laterPath] = argv;
   if (verb === 'sites' && root) {
     for (const s of sites(root)) console.log(`${s.file}:${s.line}\t${s.form}\t${s.flag}\t${s.command || '-'}\t${s.foreign ? 'foreign' : 'zensu'}`);
     return 0;
@@ -188,15 +214,16 @@ function main(argv) {
   }
   if (verb === 'judge' && root && fixturePath) {
     const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
-    const result = judge(root, fixture, floor);
+    const result = judge(root, fixture, floor, laterPath ? JSON.parse(fs.readFileSync(laterPath, 'utf8')) : undefined);
     for (const line of result.bad) console.log(`BAD ${line}`);
+    for (const line of result.later) console.log(`LATER ${line}`);
     console.log(`SITES ${result.sites.filter((s) => !s.foreign).length}`);
     return 0;
   }
-  console.error('usage: lib-skill-free-text.js sites <root> | commands <root> | judge <root> <fixture> [<floor>]');
+  console.error('usage: lib-skill-free-text.js sites <root> | commands <root> | judge <root> <fixture> [<floor> [<later fixture>]]');
   return 2;
 }
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
 
-module.exports = { sites, commands, helpFlags, judge, recordedVersion };
+module.exports = { sites, commands, helpFlags, judge, laterCommands, recordedVersion };

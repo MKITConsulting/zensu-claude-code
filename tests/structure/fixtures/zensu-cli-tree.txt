@@ -1,4 +1,4 @@
-version 0.26.0
+version 0.29.0
 leaf ai-work bind
 leaf ai-work context
 leaf ai-work get
@@ -19,6 +19,11 @@ leaf completion bash
 leaf completion fish
 leaf completion powershell
 leaf completion zsh
+alias dependencies deps
+leaf dependencies add
+leaf dependencies list
+leaf dependencies remove
+leaf dependencies update
 leaf design context
 alias doc docs
 leaf doc claude-md
@@ -39,6 +44,7 @@ leaf ghost apply
 leaf ghost approve
 leaf ghost batch
 leaf ghost candidates
+leaf ghost dependencies
 leaf ghost reject
 leaf ghost scan
 leaf help

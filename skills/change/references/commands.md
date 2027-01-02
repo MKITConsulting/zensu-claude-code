@@ -29,6 +29,16 @@ Placeholders in angle brackets are values you resolve in Step 2. A `-file` flag 
 | Add a subfeature | `zensu subfeatures add <feature-id> --title "<title>" --priority <priority> --description-file "$f"` | `add_subfeature` | duplicate check: `zensu subfeatures list <feature-id> --json` |
 | Promote a subfeature to a feature | `zensu subfeatures promote <feature-id> <subfeature-id>` | `promote_subfeature` | confirm: the link to the parent feature is removed, and the subfeature becomes a top-level feature |
 
+## Dependencies
+
+`<feature-id>` is the dependent, the feature that depends, and `<prerequisite-id>` the feature it depends on. `<kind>` is `requires` when the dependent does not work without the prerequisite, and `uses` when it also works without it.
+
+| Change | Command | Tool | Convention |
+|---|---|---|---|
+| Declare a dependency | `zensu dependencies add <feature-id> --on <prerequisite-id> --kind <kind> --note-file "$f"`, `--note-file` only when the user gives a reason | `add_feature_dependency` | duplicate check: `zensu dependencies list <feature-id> --json`, compared by pair as Step 3 says. The note says why the dependency exists and is plain text: Zensu does not render Markdown there, so do not use Markdown syntax. On `dependency_cycle` nothing was added: tell the user the cycle the message names, and never switch the kind without asking |
+| Change a dependency | `zensu dependencies update <feature-id> <dependency-id> --kind <kind> --note-file "$f"`, each flag only when it changes | `update_feature_dependency` | read `zensu dependencies list <feature-id> --json` first for the dependency ID and the values it has; `--note ""` clears the note, which an empty file cannot |
+| Remove a dependency | `zensu dependencies remove <feature-id> <dependency-id>` | `remove_feature_dependency` | confirm: the dependency and its note are deleted, and both features stay; the question names both features, each by its title and its `KEY-N`, and the kind |
+
 ## Roadmaps and milestones
 
 | Change | Command | Tool | Convention |
@@ -84,6 +94,8 @@ Placeholders in angle brackets are values you resolve in Step 2. A `-file` flag 
 |---|---|---|---|
 | Approve one candidate | `zensu ghost approve <scan-id> <candidate-id> --product <product-id>` | `ghost_approve_candidate` | read `zensu ghost candidates <scan-id> --product <product-id>` first; turning approved candidates into features stays with `/zensu:ghost-scan` |
 | Reject one candidate | `zensu ghost reject <scan-id> <candidate-id> --product <product-id> --reason "$(cat "$f")"` | `ghost_reject_candidate` | read the candidate first, the same way |
+
+A dependency that a scan detected has no command for a single decision: `/zensu:ghost-scan` decides the detected dependencies of a scan.
 
 ## Wiki
 

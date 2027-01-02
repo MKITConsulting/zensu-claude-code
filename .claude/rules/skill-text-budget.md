@@ -64,7 +64,8 @@ substitutes `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_PLUGIN_DATA}` in a `SKILL.md` 
 reference is read with `Read` and keeps them literal, and the Bash tool has neither variable
 set, so a command copied from a reference would run against `/hooks/…`. A reference therefore
 names a placeholder the rendered router resolves: `skills/build/` spells `{plugin_root}` and
-`{plugin_data}`, which its Phase 0 step 1 defines; `plugins/session-hub/skills/session-trail/` names the tool
+`{plugin_data}`, which its Phase 0 step 1 defines; `skills/ghost-scan/` spells `{plugin_root}`, which
+its Phase 2c defines; `plugins/session-hub/skills/session-trail/` names the tool
 command of its router; `skills/pr-team-review/` spells `<absolute-plugin-root>` in `rules/`
 and `<absolute-plugin-data>` in `references/`, which its Step 0 defines, and the shell blocks
 of both use the `$ROOT` that Step 0 sets. A suite that runs a command extracted from a
@@ -94,9 +95,12 @@ A path that names no plugin doc, such as a project's `docs/*.md` glob or the doc
 every source absolute), and the router check is a substring test, so a router that mentions
 its placeholder without defining it passes.
 
-**Split skills:** the companion's `plugins/session-hub/skills/session-trail/`, `skills/build/`, `skills/pr-team-review/` and two
-parts of `skills/ghost-scan/`: the confidence heuristic (`references/confidence-score.md`) and
-the Phase 5b cross-component journey pass (`references/cross-component-journeys.md`). Each
+**Split skills:** the companion's `plugins/session-hub/skills/session-trail/`, `skills/build/`, `skills/pr-team-review/` and five
+parts of `skills/ghost-scan/`: the confidence heuristic (`references/confidence-score.md`), the
+lenses of Phase 2b (`references/analysis-lenses.md`), the dependency pass
+(`references/dependency-detection.md`), the review and the confirmed apply
+(`references/review-and-apply.md`) and the Phase 5b cross-component journey pass
+(`references/cross-component-journeys.md`). Each
 split lowers or removes its allowlist entry and re-points the suites that slice the moved
 text. A suite that compares line numbers across a split compares them inside one file, or
 orders the files by the router line that names them, as `P14aa` in
