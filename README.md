@@ -220,15 +220,17 @@ verify, unattended. It stops at a ready PR and never merges. It needs `gh` or
 `glab`, logged in.
 
 **Existing codebase** — `/zensu:ghost-scan` discovers what you already shipped
-and imports it as tracked features. Needs a Zensu account.
+and which feature depends on which, and imports what you confirm as tracked
+features. Needs a Zensu account.
 
 **New product** — `/zensu:bootstrap` reads your vision doc and creates the
 features, journeys, and tiers. Then `/zensu:implement KEY-1` builds the first one.
 Needs a Zensu account.
 
 **One change** — `/zensu:change` makes one change you ask for in a tracked
-product, such as a new feature, a roadmap entry or a deprecation. It checks for
-a duplicate first and asks before anything is removed. Needs a Zensu account.
+product, such as a new feature, a dependency, a roadmap entry or a deprecation.
+It checks for a duplicate first and asks before anything is removed. Needs a
+Zensu account.
 
 ## What's included
 
@@ -246,8 +248,8 @@ make no `zensu` call at all.
 | Skill | What it does | Needs |
 |-------|--------------|-------|
 | `/zensu:bootstrap` | Turn a vision document into tracked features, journeys, security profiles, and tiers | Zensu account |
-| `/zensu:ghost-scan` | Scan an existing repo, discover undocumented features, and import them | Zensu account |
-| `/zensu:change` | One change you ask for in a tracked product: a new feature, a roadmap entry, a tier, a link, a deprecation or a merge, with a duplicate check first and a confirmation before anything is removed or replaced | Zensu account |
+| `/zensu:ghost-scan` | Scan an existing repo, discover undocumented features and the dependencies between them, and import exactly the list you confirm | Zensu account |
+| `/zensu:change` | One change you ask for in a tracked product: a new feature, a dependency, a roadmap entry, a tier, a link, a deprecation or a merge, with a duplicate check first and a confirmation before anything is removed or replaced | Zensu account |
 | `/zensu:docs` | Write code-grounded feature documentation that honestly clears the docs release gate | Zensu account |
 | `/zensu:security-review` | A tracked feature's security review: classification, OWASP analysis, STRIDE threat model, release-gate check | Zensu account |
 | `/zensu:pulse` | Developer journal — privacy-first tracking of your coding sessions | Zensu account |
@@ -442,8 +444,8 @@ through it:
 | Skill | What it sends |
 |-------|---------------|
 | `/zensu:bootstrap` | Product name, slug and type; **the full text of your vision or plan document**; the features, journeys, tiers and security profiles derived from it |
-| `/zensu:ghost-scan` | **The repository URL** and branch; per discovered feature its slug, title, component, confidence, security classification and the paths of its source, test and doc files |
-| `/zensu:change` | The values of the change you ask for: titles, slugs, priorities, periods, tier entries, **free-text descriptions and wiki pages as Markdown**, linked file paths, **an uploaded wiki image or mock file**, and a repository URL when you import one |
+| `/zensu:ghost-scan` | **The repository URL** and branch; per discovered feature its slug, title, component, confidence, security classification and the paths of its source, test and doc files; per detected dependency both features, its kind and confidence, and **a free-text note with the file path and line that shows it** |
+| `/zensu:change` | The values of the change you ask for: titles, slugs, priorities, periods, tier entries, dependencies with their note, **free-text descriptions and wiki pages as Markdown**, linked file paths, **an uploaded wiki image or mock file**, and a repository URL when you import one |
 | `/zensu:implement` | **A knowledge-search query** made of the feature title and key terms; linked test and source file paths; **the documentation it writes, as whole Markdown pages** (step 6); a free-text revision summary; status updates |
 | `/zensu:docs` | **The documentation it writes, as whole Markdown pages** in its default wiki mode; with `--repo-file`, the path of the file it writes into your repository instead |
 | `/zensu:security-review` | Classification attributes, the security tests it links, **a free-text findings summary** and approval conditions |
@@ -522,6 +524,9 @@ free text from a file, so skill calls that send documents, descriptions,
 findings or JSON to Zensu fail.
 `zensu --version` shows the installed release, and the session banner and
 `/zensu:doctor` warn about an older one without blocking anything.
+Dependencies between features need a newer release: `/zensu:change` zensu-cli
+0.27.0, and `/zensu:ghost-scan` zensu-cli 0.29.0 with Zensu backend v0.138.0.
+With an older one the scan still imports features and says what is missing.
 
 ## Documentation
 

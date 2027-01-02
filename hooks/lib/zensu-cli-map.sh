@@ -35,6 +35,10 @@ zensu_cli_to_tool() {
     "subfeatures add")          echo "add_subfeature" ;;
     "subfeatures list")         echo "list_subfeatures" ;;
     "subfeatures promote")      echo "promote_subfeature" ;;
+    "dependencies add")         echo "add_feature_dependency" ;;
+    "dependencies list")        echo "list_feature_dependencies" ;;
+    "dependencies remove")      echo "remove_feature_dependency" ;;
+    "dependencies update")      echo "update_feature_dependency" ;;
     # roadmap
     "roadmap list")             echo "list_roadmaps" ;;
     "roadmap get")              echo "get_roadmap" ;;
@@ -88,6 +92,7 @@ zensu_cli_to_tool() {
     # ghost
     "ghost scan")               echo "ghost_scan" ;;
     "ghost candidates")         echo "ghost_get_candidates" ;;
+    "ghost dependencies")       echo "ghost_get_dependencies" ;;
     "ghost approve")            echo "ghost_approve_candidate" ;;
     "ghost reject")             echo "ghost_reject_candidate" ;;
     "ghost batch")              echo "ghost_batch_review" ;;

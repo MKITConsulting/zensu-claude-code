@@ -117,16 +117,17 @@ the reporting account of every capture command that reaches the backend. There i
 CLI acceptance/revocation command.
 
 The `zensu` CLI is **read-free, write-gated**. Any state-mutating command (creating or
-updating features, security classifications, tiers, journeys and their steps, revisions, mocks,
+updating features, dependencies, security classifications, tiers, journeys and their steps, revisions, mocks,
 work orders, work plans, …) run directly on the main thread is **denied by default** — it must
 run inside a skill that declared its work, so "freelance" writes cannot bypass the dedup,
 user-journey, baseline-revision and security-review conventions the skills enforce. Every mutation
 an agent may run has at least one such skill, and the deny names the skills that route the blocked
 command (`ZENSU_TOOL_ROUTES` in `hooks/lib/zensu-mcp-tools.sh`): `/zensu:change` for one change a
-user asks for, such as a new feature, a roadmap entry, a tier or a deprecation, beside the
+user asks for, such as a new feature, a dependency, a roadmap entry, a tier or a deprecation, beside the
 onboarding, implementation, documentation or security-review skill the command also belongs to, so
 a denied `zensu features create` names `/zensu:change`, `/zensu:bootstrap` and `/zensu:ghost-scan`
-and a denied `zensu roadmap delete` names `/zensu:change` alone. Reads and
+and a denied `zensu roadmap delete` or `zensu dependencies add` names `/zensu:change` alone. Reads, such as
+`zensu dependencies list` (alias `zensu deps`) and `zensu ghost dependencies`, and
 telemetry are allowed in a session that binds, except a PowerShell call the analyzer cannot judge
 (see [Shell Tools](#shell-tools)) and, while the gate cannot load the module that reads a call's
 words or the one that reads its backend, the calls the paragraphs on those modules below name; the gate binds before it classifies, so when the Session Control

@@ -2,8 +2,8 @@
 
 const COMMAND_DEPTH = 3;
 const NOUNS = Object.freeze([
-  'products', 'features', 'subfeatures', 'roadmap', 'tiers', 'security', 'journeys', 'mocks', 'design', 'link',
-  'ci', 'ghost', 'wiki', 'doc', 'knowledge', 'pulse', 'ai-work', 'work', 'plan', 'meta', 'org', 'auth', 'codex',
+  'products', 'features', 'subfeatures', 'dependencies', 'roadmap', 'tiers', 'security', 'journeys', 'mocks', 'design',
+  'link', 'ci', 'ghost', 'wiki', 'doc', 'knowledge', 'pulse', 'ai-work', 'work', 'plan', 'meta', 'org', 'auth', 'codex',
 ]);
 const LEAVES = Object.freeze({ update: '--check' });
 const READ_FLAGS = Object.freeze({
@@ -15,6 +15,7 @@ const NOUN_ALIASES = Object.freeze({
   product: 'products',
   feature: 'features',
   subfeature: 'subfeatures',
+  deps: 'dependencies',
   roadmaps: 'roadmap',
   tier: 'tiers',
   sec: 'security',

@@ -57,13 +57,14 @@ test('the search returns at most three plain words, in input order, for any inpu
 
 test('a noun is canonical or empty, and every alias names a canonical noun', () => {
   assert.deepEqual([...words.NOUNS], [
-    'products', 'features', 'subfeatures', 'roadmap', 'tiers', 'security', 'journeys', 'mocks', 'design', 'link',
-    'ci', 'ghost', 'wiki', 'doc', 'knowledge', 'pulse', 'ai-work', 'work', 'plan', 'meta', 'org', 'auth', 'codex',
+    'products', 'features', 'subfeatures', 'dependencies', 'roadmap', 'tiers', 'security', 'journeys', 'mocks', 'design',
+    'link', 'ci', 'ghost', 'wiki', 'doc', 'knowledge', 'pulse', 'ai-work', 'work', 'plan', 'meta', 'org', 'auth', 'codex',
   ]);
   assert.deepEqual({ ...words.NOUN_ALIASES }, {
     product: 'products',
     feature: 'features',
     subfeature: 'subfeatures',
+    deps: 'dependencies',
     roadmaps: 'roadmap',
     tier: 'tiers',
     sec: 'security',

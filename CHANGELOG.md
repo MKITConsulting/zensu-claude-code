@@ -35,6 +35,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   companion with the commands above; until then the Session Hub cannot move your sessions. The
   companion also writes the usage feed the Session Hub shows. `hooks.sessionHubReceipt` stays a
   valid key in `~/.zensu/config.json`: the companion reads it, and Zensu ignores it.
+- **`/zensu:ghost-scan` finds the dependencies between features**: beside the features, a scan now
+  reports which feature requires or uses which other one, each with the file and line that shows it
+  and a confidence. You decide about every dependency in the review. Before the apply, the skill shows
+  everything it will create, and after your yes it passes exactly the IDs of that list: when somebody
+  approved or withdrew something meanwhile, nothing is applied and you see the new list. This needs
+  zensu-cli 0.29.0 or later and Zensu backend v0.138.0 (dependencies alone work from v0.136.0 on).
+  With an older one the skill says what is missing and imports the features as before; an apply that
+  cannot be tied to the list you saw then needs its own yes, and a CLI older than 0.29.0 no longer
+  applies a scan you resume, because it cannot show the dependencies that scan may hold. Upgrade with
+  `brew update && brew upgrade --cask mkitconsulting/tap/zensu`, or run the installer again.
+- **`/zensu:change` adds, changes and removes single dependencies** (zensu-cli 0.27.0 or later). The
+  CLI write-gate now knows these commands: a direct `zensu dependencies add`, `update` or `remove`,
+  also under the alias `zensu deps`, is denied and names `/zensu:change`, while
+  `zensu dependencies list` and `zensu ghost dependencies` stay reads.
 - **Zensu Session Hub older than 0.3.0**: such a Session Hub reads the tombstone as a contract
   newer than it knows and asks you to update it. Update the Session Hub to 0.3.0 or newer, which
   moves sessions through the companion.

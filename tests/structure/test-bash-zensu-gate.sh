@@ -1130,8 +1130,14 @@ codex|trust --preview||preview_codex_hooks|read
 codex|trust --json||preview_codex_hooks|read
 codex|trust --diff|||none
 codex||||none
+dependencies|add||add_feature_dependency|mutation
+dependencies|list||list_feature_dependencies|read
+dependencies|remove||remove_feature_dependency|mutation
+dependencies|update||update_feature_dependency|mutation
+dependencies||||none
+ghost|dependencies||ghost_get_dependencies|read
 MAP
-[ "$MAP_FAIL" -eq 0 ] && check "B41 every v0.10.0 mocks, design, journeys-step, work and plan verb, the wiki images verbs, the zensu-cli 0.23.0 ci verbs, the auth verbs, update with its --check form, the meta scaffold-agent stub, every ai-work verb, the zensu-cli 0.24.0 report and status included, and the zensu-cli 0.25.0 codex trust with its two read flags map to their tool and class, with the third word for work policy, work repositories|repos, plan followup and wiki images" PASS \
+[ "$MAP_FAIL" -eq 0 ] && check "B41 every v0.10.0 mocks, design, journeys-step, work and plan verb, the wiki images verbs, the zensu-cli 0.23.0 ci verbs, the auth verbs, update with its --check form, the meta scaffold-agent stub, every ai-work verb, the zensu-cli 0.24.0 report and status included, the zensu-cli 0.25.0 codex trust with its two read flags, the zensu-cli 0.27.0 dependencies verbs and the zensu-cli 0.29.0 ghost dependencies map to their tool and class, with the third word for work policy, work repositories|repos, plan followup and wiki images" PASS \
   || check "B41 map and class coverage ($MAP_FAIL)" FAIL
 
 unset ZENSU_SESSION_TOKEN
@@ -1628,6 +1634,54 @@ if printf '%s' "$TRUST_MAIN" | grep -qF "maps to 'trust_codex_hooks'" \
 else
   check "B71v codex trust deny reason (main='$(printf '%s' "$TRUST_MAIN" | cut -c1-200)' sub='$(printf '%s' "$TRUST_SUB" | cut -c1-200)')" FAIL
 fi
+
+run "B72a a freelance dependencies add is denied" "zensu dependencies add f1 --on f2 --kind requires" '' DENY
+run "B72b a freelance dependencies update is denied" "zensu dependencies update f1 d1 --kind uses" '' DENY
+run "B72c the deps alias reaches dependencies remove" "zensu deps remove f1 d1" '' DENY
+run "B72d a value flag between deps and its verb still reaches add" "zensu deps --feature f1 add --on f2" '' DENY
+run "B72e a subagent's dependencies add is denied" "zensu dependencies add f1 --on f2" general-purpose DENY
+run "B72f dependencies list is a read" "zensu dependencies list --product p1 --json" '' ALLOW
+run "B72g the deps alias reaches the read for a subagent" "zensu deps list f1 --json" general-purpose ALLOW
+run "B72h ghost dependencies is a read on the main thread" "zensu ghost dependencies s1 --product p1 --json" '' ALLOW
+run "B72i ghost dependencies is a read for a subagent" "zensu ghost dependencies s1 --product p1 --json" general-purpose ALLOW
+run "B72j a dependencies read does not carry a chained add past the gate" "zensu dependencies list f1 --json && zensu dependencies add f1 --on f2" '' DENY
+psrun "B72k PowerShell deps add is denied" "zensu deps add f1 --on f2" '' DENY
+psrun "B72l PowerShell ghost dependencies passes" "zensu ghost dependencies s1 --product p1 --json" '' ALLOW
+in_window() { payload "$1" '' skill-sess | env CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR" ZENSU_CONFIG="$CFG_ON" bash "$HOOK" 2>/dev/null | classify; }
+DEP_WRITES="zensu dependencies add f1 --on f2 --kind requires
+zensu dependencies update f1 d1 --kind uses
+zensu dependencies remove f1 d1"
+DEP_ROUTE_BAD=""
+while IFS= read -r dep_cmd; do
+  printf '%s' "$(gate_out "$dep_cmd")" | grep -qF 'Run the matching skill — /zensu:change (one requested change) — in the interactive main thread.' || DEP_ROUTE_BAD="$DEP_ROUTE_BAD [$dep_cmd]"
+done <<EOF
+$DEP_WRITES
+EOF
+tdd_workflow_begin skill-sess "$CHANGE_WINDOW" "$(( $(date +%s) + 3600 ))" 2>/dev/null
+DEP_WINDOW_BAD=""
+while IFS= read -r dep_cmd; do
+  [ "$(in_window "$dep_cmd")" = ALLOW ] || DEP_WINDOW_BAD="$DEP_WINDOW_BAD [$dep_cmd]"
+done <<EOF
+$DEP_WRITES
+EOF
+tdd_set_flag skill-sess workflowActive false >/dev/null 2>&1
+[ -z "$DEP_ROUTE_BAD$DEP_WINDOW_BAD" ] \
+  && check "B72m the three dependency writes name /zensu:change outside a window and pass inside the one skills/change/SKILL.md declares" PASS \
+  || check "B72m dependency writes (no /zensu:change route:${DEP_ROUTE_BAD:- none}; denied in the change window:${DEP_WINDOW_BAD:- none})" FAIL
+GHOST_WINDOW="$(grep -oE -- '--workflow-begin --tools "[^"]*"' "$PLUGIN_DIR/skills/ghost-scan/SKILL.md" | sed -E 's/.*"([^"]*)"/\1/')"
+GHOST_APPLY_CMD="$(printf '%s\n' 's="/tmp/shown"; c="$s/candidate-ids.json"; d="$s/dependency-ids.json"' \
+  'zensu ghost apply s1 --product p1 --enrich-existing --json --expect-candidate-ids-file "$c" --expect-dependency-ids-file "$d"')"
+GHOST_OUTSIDE="$(gate_out "$GHOST_APPLY_CMD" | classify)"
+tdd_workflow_begin skill-sess "$GHOST_WINDOW" "$(( $(date +%s) + 3600 ))" 2>/dev/null
+GHOST_BAD=""
+[ "$(in_window "$GHOST_APPLY_CMD")" = ALLOW ] || GHOST_BAD="$GHOST_BAD [confirmed apply]"
+[ "$(in_window 'd="/tmp/run/dependencies.json"; zensu ghost scan --product p1 --candidates-file "$f" --dependencies-file "$d" --json')" = ALLOW ] || GHOST_BAD="$GHOST_BAD [scan with dependencies]"
+[ "$(in_window "zensu ghost batch s1 --product p1 --approve-ids '[]' --reject-ids '[]' --approve-dependency-ids '[]' --reject-dependency-ids '[]' --json")" = ALLOW ] || GHOST_BAD="$GHOST_BAD [four-list batch]"
+[ "$(in_window 'zensu dependencies add f1 --on f2')" = DENY ] || GHOST_BAD="$GHOST_BAD [dependencies add passed]"
+tdd_set_flag skill-sess workflowActive false >/dev/null 2>&1
+[ -n "$GHOST_WINDOW" ] && [ "$GHOST_OUTSIDE" = DENY ] && [ -z "$GHOST_BAD" ] \
+  && check "B72n the scan with dependencies, the four-list batch and the confirmed apply pass inside the window skills/ghost-scan/SKILL.md declares, the apply stays denied outside it, and that window passes no single dependency write" PASS \
+  || check "B72n ghost-scan window (apply outside='$GHOST_OUTSIDE', wrong inside:${GHOST_BAD:- none})" FAIL
 
 WR_BASE="$(mktemp -d -t bashgate-wordreader-XXXXXX)"
 WR_ROOT="$WR_BASE/plugin"
