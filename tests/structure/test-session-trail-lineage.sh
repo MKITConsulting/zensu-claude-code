@@ -497,6 +497,61 @@ case "$TXT" in *"[unconfirmed"*) check "L12k a provisional link is marked, so a 
 OUT="$(trail "$STORE" "$SID_C" "$LIVE_PID" lineage --all --json)"
 case "$OUT" in *'"confidence": "provisional"'*) check "L12m the --json payload carries the tier for a machine consumer" PASS ;; *) check "L12m the --json payload carries the tier" FAIL ;; esac
 
+MOVED_SID="99999999-0000-0000-0000-000000000091"
+VISIT_SID="99999999-0000-0000-0000-000000000092"
+node -e '
+const fs = require("node:fs"), path = require("node:path");
+const [cfg, moved, visited] = process.argv.slice(1);
+const folder = (name) => { const dir = path.join(cfg, "work", name); fs.mkdirSync(dir, { recursive: true }); return dir; };
+const [from, to] = [folder("moved-from"), folder("moved-to")];
+const at = Date.now() - 3600000;
+const turn = (sessionId, cwd, step) => [
+  { type: "user", message: { role: "user", content: "work" }, cwd, sessionId, gitBranch: `feat/${path.basename(cwd)}`, isSidechain: false, timestamp: new Date(at + step).toISOString() },
+  { type: "assistant", message: { role: "assistant", content: [{ type: "text", text: "done" }], stop_reason: "end_turn" }, cwd, sessionId, gitBranch: `feat/${path.basename(cwd)}`, isSidechain: false, timestamp: new Date(at + step + 1).toISOString() },
+];
+for (const [sessionId, own] of [[moved, to], [visited, from]]) {
+  const dir = path.join(cfg, "projects", own.replace(/[^A-Za-z0-9]/g, "-"));
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `${sessionId}.jsonl`);
+  fs.writeFileSync(file, [...turn(sessionId, from, 0), ...turn(sessionId, to, 10)].map((record) => JSON.stringify(record)).join("\n") + "\n");
+  fs.utimesSync(file, (at + 11) / 1000, (at + 11) / 1000);
+}
+' "$CFG" "$MOVED_SID" "$VISIT_SID" || check "L12n-fixture could not be built" FAIL
+L12N_BAD=""
+for l12n_case in "$MOVED_SID:moved-to" "$VISIT_SID:moved-from"; do
+  for l12n_verb in takeover adopt; do
+    reset_ledger
+    trail "$STORE" "$SID_C" "$LIVE_PID" "$l12n_verb" "${l12n_case%%:*}" --all >/dev/null
+    same_path "$CFG/work/${l12n_case##*:}" "$(edge_field from.worktree)" || L12N_BAD="$L12N_BAD $l12n_verb-${l12n_case##*:}=$(edge_field from.worktree)"
+  done
+done
+[ -z "$L12N_BAD" ] \
+  && check "L12n takeover and adopt record as the source worktree the folder the transcript of the old session lies under, for a session that moved there and for one that only visited another folder by cd" PASS \
+  || check "L12n source worktree of a moved or visiting session:$L12N_BAD" FAIL
+L12N_TREE="$(mktemp -d -t zensu-own-folder-XXXXXX)"
+mkdir -p "$L12N_TREE/skills/session-trail" "$L12N_TREE/hooks"
+cp -R "$PLUGIN_DIR/plugins/session-hub/hooks/lib" "$L12N_TREE/hooks/lib"
+for l12n_case in "cwd:$MOVED_SID:moved-from:first" "cwdLast:$VISIT_SID:moved-to:newest"; do
+  IFS=: read -r l12n_field l12n_sid l12n_folder l12n_word <<< "$l12n_case"
+  rm -rf "$L12N_TREE/skills/session-trail/scripts"
+  cp -R "$PLUGIN_DIR/plugins/session-hub/skills/session-trail/scripts" "$L12N_TREE/skills/session-trail/scripts"
+  node -e '
+const fs = require("node:fs");
+const [file, field] = process.argv.slice(1);
+const text = fs.readFileSync(file, "utf8");
+const rule = "  if (fits(s.cwd)) return s.cwd;\n";
+if (text.split(rule).length !== 2) process.exit(1);
+fs.writeFileSync(file, text.replace(rule, () => `  if (s.${field}) return s.${field};\n${rule}`));
+' "$L12N_TREE/skills/session-trail/scripts/trail.mjs" "$l12n_field" || { check "L12n-control a copy that takes the $l12n_word own record could not be built" FAIL; continue; }
+  reset_ledger
+  (TRAIL_MJS="$L12N_TREE/skills/session-trail/scripts/trail.mjs"; trail "$STORE" "$SID_C" "$LIVE_PID" takeover "$l12n_sid" --all) >/dev/null
+  same_path "$CFG/work/$l12n_folder" "$(edge_field from.worktree)" \
+    && check "L12n-control a copy that takes the $l12n_word own record writes the other folder into the edge and fails that check" PASS \
+    || check "L12n-control a copy that takes the $l12n_word own record writes $(edge_field from.worktree)" FAIL
+done
+rm -rf "$L12N_TREE"
+rm -rf "$CFG/projects/"*moved-from "$CFG/projects/"*moved-to "$CFG/work/moved-from" "$CFG/work/moved-to"
+
 # Taking over yourself is not a handover, and a process outside Claude Code cannot
 # name the continuing session at all — both must decline rather than invent one.
 reset_ledger
@@ -2154,12 +2209,13 @@ L61_SRC="$PLUGIN_DIR/plugins/session-hub/skills/session-trail/scripts/trail.mjs"
 # are allowlisted BY NAME. That allowlist is the maintenance cost, and it fails in
 # the right direction: a new consumer added without an entry is reported, not
 # silently passed.
-L61_PAT='\br\.(wt|cwd|worktree|branch|title)\b'
+L61_PAT='\br\.(wt|cwd|cwdStart|cwdLast|worktree|branch|title)\b'
 # Wrappers that bound, and consumers that provably do not render their argument:
 # rel/path.* take it as a prefix base, dirExists/worktreeRoot/gitState/gitDiffText/
-# findPlanDocs/nearestRepoRoot/releaseSubject/planCardStatusPaths take it as a filesystem
-# path, Set/toLowerCase build a match structure, and ===/!==/typeof/.length compare it.
-L61_OK='(oneLine|flatPath|briefPath|briefShellArg|rel\(|path\.|gitState|gitDiffText|findPlanDocs|nearestRepoRoot|releaseSubject\(|firstRepositoryOf\(|planCardStatusPaths\(|new Set\(|===|!==|\.toLowerCase|const r |r\.cwd !== r\.wt)'
+# findPlanDocs/nearestRepoRoot/releaseSubject/planCardStatusPaths/insideOrSame/
+# innermostManagedRoot/worktreeOfCwd/drivesTree take it as a filesystem path, Set/toLowerCase build a
+# match structure, and ===/!==/typeof/.length compare it.
+L61_OK='(oneLine|flatPath|briefPath|briefShellArg|rel\(|path\.|gitState|gitDiffText|findPlanDocs|nearestRepoRoot|releaseSubject\(|firstRepositoryOf\(|planCardStatusPaths\(|insideOrSame\(|innermostManagedRoot\(|worktreeOfCwd\(|drivesTree\(|new Set\(|===|!==|\.toLowerCase|const r |r\.cwd !== r\.wt)'
 # The `cd ${...}` exemption removes the exempted TOKEN, never the line, so a second
 # raw interpolation on one of those four lines stays visible.
 # Comment lines are excluded: they describe the rule rather than render anything,

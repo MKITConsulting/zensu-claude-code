@@ -47,6 +47,7 @@ export const SOURCE_REASONS = Object.freeze({
   'unreadable-answer': 'the release dry run gave an answer this version does not know',
   'own-session': 'the selected session is the one that runs this call, and a session never releases itself',
   'release-unread': 'it comes from the release dry run, which gave no answer',
+  'other-worktree': 'the record of Claude Desktop names another worktree, which this call did not look into',
 });
 
 export const PLAN_ERRORS = Object.freeze({
@@ -116,11 +117,11 @@ const BLOCKERS = Object.freeze({
   'anchor-root-mismatch': ['A keep anchor of another path', 'an older protection still holds it', 'That runs out by itself.'],
   'unattributed-anchor': ['A keep anchor of an unknown session', 'a session that can no longer be found still protects it', 'That runs out by itself.'],
   'rejected-anchor': ['A keep anchor that is not valid', 'a protection there could not be validated', '`/zensu:doctor` names it.'],
-  'autopilot-run': ['An unfinished Autopilot run', 'an unfinished Autopilot run is recorded there', 'The line about that run says what happens with it.'],
-  'autopilot-foreign-run': ['An unfinished Autopilot run of another session', 'an unfinished Autopilot run of another session is recorded there', 'The line about that run says what happens with it.'],
-  'autopilot-claim': ['An interrupted move of an Autopilot run', 'the move of an Autopilot run was interrupted there', 'The line about that run says what happens with it.'],
-  'autopilot-unreadable': ['An unreadable Autopilot record', 'an Autopilot record there could not be read', 'Look at it before the folder is moved or released.'],
-  'autopilot-unattributed': ['An Autopilot run of an unknown owner', 'an Autopilot run there could not be attributed to a session', 'Look at it before the folder is moved or released.'],
+  'autopilot-run': ['An unfinished Autopilot run', 'an unfinished Autopilot run is recorded {there}', 'The line about that run says what happens with it.'],
+  'autopilot-foreign-run': ['An unfinished Autopilot run of another session', 'an unfinished Autopilot run of another session is recorded {there}', 'The line about that run says what happens with it.'],
+  'autopilot-claim': ['An interrupted move of an Autopilot run', 'the move of an Autopilot run was interrupted {there}', 'The line about that run says what happens with it.'],
+  'autopilot-unreadable': ['An unreadable Autopilot record', 'an Autopilot record {there} could not be read', 'Look at it before the folder is moved or released.'],
+  'autopilot-unattributed': ['An Autopilot run of an unknown owner', 'an Autopilot run {there} could not be attributed to a session', 'Look at it before the folder is moved or released.'],
 });
 const UNKNOWN_BLOCKER = Object.freeze(['Another reason keeps the old folder protected', 'the release dry run names a reason this version does not know', 'I name it after the takeover.']);
 const OWN_TEXT_BLOCKERS = Object.freeze(['session-inside']);
@@ -157,7 +158,7 @@ export function sessionText(value, limit, clean = dataLine) {
 }
 
 export function releaseUnread(reason, detail = null) {
-  return { reason, detail, blockers: [], alsoEnds: [], nested: [], layout: null, folder: null, uncommitted: null, unpushed: null, ignored: null };
+  return { reason, detail, blockers: [], alsoEnds: [], nested: [], layout: null, folder: null, elsewhere: null, uncommitted: null, unpushed: null, ignored: null };
 }
 
 export function releaseFindings(text, sessionId) {
@@ -172,11 +173,12 @@ export function releaseFindings(text, sessionId) {
   return {
     reason: null,
     detail: null,
-    blockers: blockers.map(({ code, text: words }) => ({ code, text: words })),
+    blockers: blockers.map(({ code, text: words, inStartFolder }) => ({ code, text: words, inStartFolder: inStartFolder === true })),
     alsoEnds: answer.anchors.filter((anchor) => isObject(anchor) && anchor.owner === 'ended-session' && anchor.action === 'end' && typeof anchor.sessionId === 'string').map((anchor) => anchor.sessionId),
     nested: repositories.filter((entry) => isObject(entry) && entry.kind !== 'submodule' && typeof entry.path === 'string').map((entry) => entry.path),
     layout: source.layout,
     folder: typeof source.worktree === 'string' && source.worktree ? source.worktree : null,
+    elsewhere: typeof source.desktopWorktree === 'string' && source.desktopWorktree ? source.desktopWorktree : null,
     uncommitted: COUNT(worktreeState.dirty),
     unpushed: COUNT(worktreeState.unpushed),
     ignored: Array.isArray(worktreeState.ignored) ? worktreeState.ignored.filter((entry) => typeof entry === 'string') : null,
@@ -191,7 +193,7 @@ export function shownRunId(runId) {
 
 export function autopilotRoute(run, moveOffered) {
   if (run.innerChain) return 'chain-running';
-  if (run.layout !== 'own-tree' || run.workOrder) return 'stays-in-its-folder';
+  if (run.layout !== 'own-tree' || run.workOrder || run.inStartFolder) return 'stays-in-its-folder';
   return moveOffered ? 'moves-with-its-folder' : 'stays-with-the-old-session';
 }
 
@@ -225,15 +227,16 @@ export const POINT_FIELDS = Object.freeze({
   route: Object.freeze({ path: FIXED, moveOffered: FIXED }),
   folder: Object.freeze({ path: FIXED }),
   'last-folder': Object.freeze({ path: FIXED, branch: FIXED, uncommitted: MOVES }),
+  'start-folder': Object.freeze({ path: FIXED, branch: FIXED, uncommitted: MOVES }),
   repository: Object.freeze({ verdict: FIXED }),
   branch: Object.freeze({ name: FIXED, exists: FIXED, checkedOut: FIXED, other: FIXED, commit: MOVES, onlyOnBranch: MOVES, ahead: MOVES, behind: MOVES }),
   uncommitted: Object.freeze({ comesAlong: FIXED, count: MOVES, changes: MOVES, changesOmitted: MOVES }),
   chip: Object.freeze({ decision: FIXED, reason: FIXED }),
   linked: Object.freeze({ decision: FIXED, name: FIXED, type: FIXED, reason: FIXED, openBelow: MOVES, environment: FIXED }),
   report: Object.freeze({ at: FIXED }),
-  autopilot: Object.freeze({ role: FIXED, runId: FIXED, stage: MOVES, route: FIXED, pullRequest: FIXED }),
+  autopilot: Object.freeze({ role: FIXED, runId: FIXED, stage: MOVES, route: FIXED, pullRequest: FIXED, folder: FIXED }),
   record: Object.freeze({ written: FIXED, reason: FIXED }),
-  blocker: Object.freeze({ code: FIXED, paths: FIXED, detail: MOVES }),
+  blocker: Object.freeze({ code: FIXED, paths: FIXED, inStartFolder: FIXED, detail: MOVES }),
   'also-ends': Object.freeze({ sessionId: FIXED }),
   archive: Object.freeze({ layout: FIXED, deletesFolder: FIXED, path: FIXED, uncommitted: MOVES, unpushed: MOVES, ignored: MOVES, ignoredPaths: MOVES }),
 });
@@ -370,14 +373,16 @@ export function takeoverPlan(measured, caps = CAPS[0]) {
   const verdict = route.sameFolder || (route.sameRepository === true ? null : route.sameRepository === false ? 'other' : 'unmeasured');
   if (verdict) point(`repository:${verdict}`, 'repository', tool(REPOSITORY_TITLES[verdict]), { verdict });
 
-  const { lastFolder } = measured;
-  if (lastFolder) {
-    point(`last-folder:${digestOf(lastFolder.path, lastFolder.branch)}`, 'last-folder', tool('It last worked in another folder'), {
-      path: line(lastFolder.path),
-      branch: lastFolder.branch === null ? null : line(lastFolder.branch),
-      uncommitted: COUNT(lastFolder.uncommitted),
+  const otherFolder = (kind, title, folder) => {
+    if (!folder) return;
+    point(`${kind}:${digestOf(folder.path, folder.branch)}`, kind, tool(title), {
+      path: line(folder.path),
+      branch: folder.branch === null ? null : line(folder.branch),
+      uncommitted: COUNT(folder.uncommitted),
     });
-  }
+  };
+  otherFolder('last-folder', 'It last worked in another folder', measured.lastFolder);
+  otherFolder('start-folder', 'It started in another folder', measured.startFolder);
 
   const branched = branch.name !== null || ['detached', 'other'].includes(branch.checkedOut);
   if (branched) {
@@ -452,8 +457,8 @@ export function takeoverPlan(measured, caps = CAPS[0]) {
   const runsOmitted = listed(runs, ({ run, role }) => {
     const way = role === 'own' ? autopilotRoute(run, route.moveOffered) : null;
     const pullRequest = run.pr ? run.pr.number : null;
-    point(['autopilot', role, run.runId, way, pullRequest === null ? null : `pr-${pullRequest}`].filter(Boolean).join(':'), 'autopilot', tool('Autopilot run'), {
-      role, runId: run.runId, stage: run.stage, route: way, pullRequest,
+    point(['autopilot', role, run.runId, way, pullRequest === null ? null : `pr-${pullRequest}`, run.inStartFolder ? 'start-folder' : null].filter(Boolean).join(':'), 'autopilot', tool('Autopilot run'), {
+      role, runId: run.runId, stage: run.stage, route: way, pullRequest, folder: run.inStartFolder ? line(run.folder) : null,
     });
   });
   const autopilotReason = !autopilot.measured ? 'not-attributed' : unreadRuns ? 'records-unread' : route.folderGone && !runs.length ? 'folder-gone' : null;
@@ -471,9 +476,10 @@ export function takeoverPlan(measured, caps = CAPS[0]) {
       const [title] = BLOCKERS[blocker.code] || UNKNOWN_BLOCKER;
       const nested = blocker.code === 'nested-repositories' ? [...release.nested].sort() : null;
       const own = !known || OWN_TEXT_BLOCKERS.includes(blocker.code) ? digestOf(blocker.code, blocker.text) : nested ? digestOf(...nested) : null;
-      point(['blocker', known ? blocker.code : 'unknown', own].filter(Boolean).join(':'), 'blocker', tool(title), {
+      point(['blocker', known ? blocker.code : 'unknown', blocker.inStartFolder ? 'start-folder' : null, own].filter(Boolean).join(':'), 'blocker', tool(title), {
         code: known ? blocker.code : null,
         paths: nested ? paths(nested) : [],
+        inStartFolder: blocker.inStartFolder === true,
         detail: line(blocker.text),
       });
     });
@@ -482,18 +488,22 @@ export function takeoverPlan(measured, caps = CAPS[0]) {
       point(`also-ends:${known ? sessionId : digestOf(sessionId)}`, 'also-ends', tool('Another session worked in the old folder'), { sessionId: known ? sessionId : null });
     });
     source('release', release.blockers.length || release.alsoEnds.length ? 'read' : 'empty', { omitted: blockersOmitted + endsOmitted });
-    const deletesFolder = release.layout === 'linked';
-    const folder = release.folder || route.folder;
-    const unknown = deletesFolder && [release.uncommitted, release.unpushed, release.ignored].includes(null);
-    source('archive', unknown ? 'unreadable' : 'read', { reason: unknown ? reasonOf(measured.gitAsked ? 'no-answer' : 'not-asked') : null });
-    point(`archive:${release.layout}:${digestOf(folder)}`, 'archive', tool('Archive of the old session'), {
-      layout: release.layout,
+    const { elsewhere } = release;
+    const layout = elsewhere ? 'linked' : release.layout;
+    const deletesFolder = layout === 'linked';
+    const folder = elsewhere || release.folder || route.folder;
+    const counts = elsewhere ? { uncommitted: null, unpushed: null, ignored: null } : release;
+    const unknown = deletesFolder && [counts.uncommitted, counts.unpushed, counts.ignored].includes(null);
+    const cause = elsewhere ? 'other-worktree' : measured.gitAsked ? 'no-answer' : 'not-asked';
+    source('archive', unknown ? 'unreadable' : 'read', { reason: unknown ? reasonOf(cause) : null });
+    point(`archive:${layout}:${digestOf(folder)}`, 'archive', tool('Archive of the old session'), {
+      layout,
       deletesFolder,
       path: line(folder),
-      uncommitted: COUNT(release.uncommitted),
-      unpushed: COUNT(release.unpushed),
-      ignored: release.ignored ? release.ignored.length : null,
-      ignoredPaths: paths(release.ignored || []),
+      uncommitted: COUNT(counts.uncommitted),
+      unpushed: COUNT(counts.unpushed),
+      ignored: counts.ignored ? counts.ignored.length : null,
+      ignoredPaths: paths(counts.ignored || []),
     });
   }
 
@@ -624,13 +634,15 @@ export function planQuestion(plan, measured, quote) {
   }
   if (uncommitted && uncommitted.comesAlong) lines.push(`${changes} ${plural(uncommitted.count, 'comes', 'come')} along as a copy, new files included.`);
   if (hasNoCommit(measured.branch) && !sameFolder) lines.push(`Its branch ${kept} has no commit yet, so I start from the base branch and copy its files over by hand.`);
-  const last = one('last-folder');
-  if (last) {
-    const count = last.uncommitted;
+  const folderState = ({ path: folder, branch: checked, uncommitted: count }) => {
     const holds = count === null ? '' : count === 0 ? 'nothing uncommitted' : `${count} uncommitted ${plural(count, 'change', 'changes')}`;
-    const state = [last.branch ? `the branch ${quote(last.branch.text, LIMITS.name)} checked out` : '', holds].filter(Boolean).join(' and ');
-    lines.push(`Its last step ran in another folder, ${quote(last.path.text, LIMITS.folder)}${state ? `, which has ${state}` : ''}. I look there for its own work before I start.`);
-  }
+    const state = [checked ? `the branch ${quote(checked.text, LIMITS.name)} checked out` : '', holds].filter(Boolean).join(' and ');
+    return `${quote(folder.text, LIMITS.folder)}${state ? `, which has ${state}` : ''}.`;
+  };
+  const last = one('last-folder');
+  if (last) lines.push(`Its last step ran in another folder, ${folderState(last)} I look there for its own work before I start.`);
+  const start = one('start-folder');
+  if (start) lines.push(`It started in another folder, ${folderState(start)}${start.uncommitted === null ? ' Whether it holds uncommitted changes could not be told.' : ''} I look there for work it left behind before I start.`);
 
   const chips = of('chip');
   const decidedChips = (decision) => chips.filter((chip) => chip.decision === decision);
@@ -660,11 +672,13 @@ export function planQuestion(plan, measured, quote) {
     const pr = run.pullRequest ? ` with pull request #${run.pullRequest}` : '';
     const what = `Autopilot run \`${shownRunId(run.runId)}\`${pr} at \`${run.stage}\``;
     const settle = run.pullRequest && run.role === 'own' ? ' If that pull request is merged, the run ends by itself first.' : '';
-    if (run.role === 'interrupted-move') lines.push(`${what}: its move was interrupted, so I finish that move before its folder is moved or released.`);
+    if (run.role === 'interrupted-move') lines.push(run.folder
+      ? `${what}: its move was interrupted in the folder the old session started in, ${quote(run.folder.text, LIMITS.folder)}, so I finish that move before the old folder is moved or released.`
+      : `${what}: its move was interrupted, so I finish that move before its folder is moved or released.`);
     else if (run.role === 'other-owner') lines.push(`${what} belongs to another session. I do not carry it over. Which session should drive it? If you say nothing about it, it stays as it is.`);
     else if (run.route === 'chain-running') lines.push(`${what} is still building in the old session.${settle} Should the old session finish that, or should I cancel the run? If you say nothing about it, I leave it to the old session.`);
     else if (run.route === 'moves-with-its-folder') lines.push(`${what} comes along only if you choose to move the old folder. Then I ask you once more before I adopt it, by default an hour after the last turn of the old session at the earliest.${settle} Otherwise it stays with the old session.`);
-    else if (run.route === 'stays-in-its-folder') lines.push(`${what} stays in its folder and goes on only from a session that works there.${settle}`);
+    else if (run.route === 'stays-in-its-folder') lines.push(`${what} stays in ${run.folder ? `the folder the old session started in, ${quote(run.folder.text, LIMITS.folder)},` : 'its folder'} and goes on only from a session that works there.${settle}`);
     else lines.push(`${what} stays with the old session.${settle}`);
   }
   const moreRuns = Math.max(0, runs.length - LIMITS.list) + source('autopilot').omitted;
@@ -675,7 +689,8 @@ export function planQuestion(plan, measured, quote) {
   for (const blocker of blockers) {
     const [, why, remedy] = BLOCKERS[blocker.code] || UNKNOWN_BLOCKER;
     const where = blocker.paths.length ? ` (${blocker.paths.slice(0, 5).map((entry) => quote(entry.text, LIMITS.path)).join(', ')}${blocker.paths.length > 5 ? ' and more' : ''})` : '';
-    reasons.add(`${route.moveOffered ? 'Unless I move it here, the' : 'The'} old folder stays protected for now, because ${why}${where}. ${remedy}`);
+    const [lead, there] = blocker.inStartFolder ? ['The', 'in the folder the old session started in'] : [route.moveOffered ? 'Unless I move it here, the' : 'The', 'there'];
+    reasons.add(`${lead} old folder stays protected for now, because ${why.replace('{there}', there)}${where}. ${remedy}`);
   }
   lines.push(...reasons);
   const ends = measured.release.alsoEnds.length;
@@ -684,7 +699,8 @@ export function planQuestion(plan, measured, quote) {
     lines.push(`${ends} other ${plural(ends, 'session', 'sessions')} worked in the old folder and no longer ${plural(ends, 'runs', 'run')}: ${shown.map((entry) => (entry.sessionId ? `\`${entry.sessionId.slice(0, 8)}\`` : 'one without a usable id')).join(', ')}${more(ends, shown.length)}. I release the folder only once that work is carried over, or if you say now that it can stay behind.`);
   }
 
-  const unread = plan.sources.filter((entry) => entry.state === 'unreadable' && !(entry.id === 'archive' && source('release').state === 'unreadable'));
+  const elsewhere = source('archive').reason !== null && source('archive').reason.code === 'other-worktree';
+  const unread = plan.sources.filter((entry) => entry.state === 'unreadable' && !(entry.id === 'archive' && (elsewhere || source('release').state === 'unreadable')));
   const missing = new Map();
   for (const entry of unread) missing.set(entry.reason.text, [...(missing.get(entry.reason.text) || []), SOURCE_NAMES[entry.id]]);
   if (missing.size) lines.push(`Could not be read: ${[...missing].map(([reason, parts]) => `${parts.join(', ')} (${reason})`).join('; ')}.`);
@@ -694,9 +710,10 @@ export function planQuestion(plan, measured, quote) {
   else lines.push(`The takeover leaves no record, because ${record.reason.text}.`);
 
   const archive = one('archive');
+  if (elsewhere) lines.push(`The record of Claude Desktop names another worktree for the old session, ${quote(archive.path.text, LIMITS.folder)}, and archiving the session deletes that one. I look into it before I say that you can archive.`);
   const ignored = archive && archive.ignored ? ` with ${archive.ignored} ignored ${plural(archive.ignored, 'path', 'paths')} in it` : '';
   let after = '';
-  if (source('release').state === 'empty' && archive && !last && (!archive.deletesFolder || own)) {
+  if (source('release').state === 'empty' && archive && !elsewhere && !last && !start && (!archive.deletesFolder || own)) {
     const waits = linked.some((entry) => entry.decision !== 'stays');
     if (activity.archived) after = archive.deletesFolder ? ` The old session is archived already, and removing it deletes its folder${ignored}.` : '';
     else after = ` ${waits ? 'Once its linked sessions are continued as well,' : 'Afterwards'} you can archive the old session${archive.deletesFolder ? `, which deletes its folder${ignored}` : ''}.`;

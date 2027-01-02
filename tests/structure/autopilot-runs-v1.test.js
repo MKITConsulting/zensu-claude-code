@@ -507,6 +507,71 @@ test('a relocation claim is read as an interrupted move whoever owns it, and rel
   assert.deepEqual(mod.autopilotRunLines(none), []);
 });
 
+const markStart = (state) => ({
+  ...state,
+  ...Object.fromEntries(['runs', 'claims', 'foreign', 'unreadable'].map((key) => [key, state[key].map((entry) => ({ ...entry, inStartFolder: true }))])),
+  truncatedInStartFolder: state.truncated,
+});
+const everyRecord = (folder) => {
+  writeRun(folder, 'run_own', { evidence: null });
+  writeRun(folder, 'run_theirs', { ownerSessionId: OTHER, evidence: null });
+  writeRun(folder, 'run_broken', '{');
+  fs.renameSync(writeRun(folder, 'run_claim', { evidence: null }), path.join(stateDir(folder), 'autopilot-relocating-run_claim.json'));
+  return mod.readAutopilotRuns([folder], KEY);
+};
+
+test('a record in the folder a moved session started in is told to stay there, and no text places it in the tree the release frees', () => {
+  const folder = folderOf();
+  const state = markStart(everyRecord(folder));
+  assert.deepEqual([state.runs.length, state.claims.length, state.foreign.length, state.unreadable.length], [1, 1, 1, 1]);
+  const lines = mod.autopilotRunLines(state, { pathText: (p) => p });
+  const route = lines.find((line) => line.startsWith('- route: '));
+  assert.ok(route.includes(`its record lives in \`${folder}\`, the folder the old session started in and moved away from later`), route);
+  assert.ok(route.includes('Do not move that folder') && route.includes(`Continue the run from a session whose project root is \`${folder}\` by running \`/zensu:autopilot-adopt\` there.`), route);
+  assert.ok(route.includes(`run \`/zensu:autopilot-release\` from a session whose project root is \`${folder}\`, other than the old session.`), route);
+  const text = lines.join('\n');
+  assert.doesNotMatch(text, /git worktree move|the old session's tree|that tree/);
+  assert.match(text, /A move of a durable Autopilot run was interrupted in the folder the old session started in\*\*.* move or release the old session's own worktree only after it has finished\./);
+  assert.match(text, /One Autopilot run record in the folder the old session started in could not be read\*\*.* move or release the old session's own worktree only after the user has looked at it\./);
+  assert.match(text, /One further unfinished Autopilot run in the folder the old session started in drives the old session's own worktree and names another session than the old one as its owner\*\*/);
+  assert.equal(mod.autopilotShowLine(state), 'AUTOPILOT the session shown owns the durable Autopilot run run_own at TEAM_REVIEW, recorded in the folder it started in; an interrupted move left the relocation claim of the Autopilot run run_claim at TEAM_REVIEW in the folder it started in as what may be the only copy, which release refuses to leave behind; 1 Autopilot run record(s) in the folder it started in could not be read; 1 unfinished Autopilot run(s) of another session sit in the folder it started in and drive its worktree, which release refuses to leave behind; takeover or handoff names the route that carries each over');
+  const blockers = mod.autopilotReleaseBlockers(state, (p) => p);
+  assert.deepEqual(blockers.map((entry) => [entry.code, entry.inStartFolder]), [['autopilot-run', true], ['autopilot-claim', true], ['autopilot-unreadable', true], ['autopilot-foreign-run', true]]);
+  assert.ok(blockers[0].text.includes(`Its record lives in ${folder}, the folder the old session started in and moved away from later, and the run stays tied to the old session until it is adopted or cancelled. Do not move that folder: continue the run with /zensu:autopilot-adopt from a session whose project root is ${folder}`), blockers[0].text);
+  for (const { text: said } of blockers) assert.doesNotMatch(said, /The old session's tree|the old session's tree|freeing that tree|let Claude Desktop delete|into your project root/);
+  assert.match(blockers[3].text, /freeing that worktree would take its tree from under the run/);
+});
+
+test('a run in the start folder keeps the route of its chain, its layout and its work order, and says where its record lives', () => {
+  const folder = folderOf();
+  writeRun(folder, 'run_a_chain', { stage: 'TDD_RUNNING' });
+  writeRun(folder, 'run_b_nested', { workspaceRoot: path.join(folder, 'elsewhere') });
+  writeRun(folder, 'run_c_order', { workOrder: { id: 'wo_1' } });
+  const texts = mod.autopilotReleaseBlockers(markStart(mod.readAutopilotRuns([folder], KEY)), (p) => p).map((entry) => entry.text);
+  assert.equal(texts.length, 3);
+  assert.match(texts[0], /Its inner build chain is still running/);
+  assert.match(texts[1], /Continue it with \/zensu:autopilot-adopt/);
+  assert.match(texts[2], /It is a work-order run/);
+  for (const text of texts) assert.ok(text.includes(`Its record lives in ${folder}, the folder the old session started in`) && !/let Claude Desktop delete|before that worktree moves/.test(text), text);
+});
+
+test('records in both folders are told apart, each with its own count', () => {
+  const [here, start] = [folderOf(), folderOf()];
+  const [own, left] = [everyRecord(here), markStart(everyRecord(start))];
+  const state = { ...own, ...Object.fromEntries(['runs', 'claims', 'foreign', 'unreadable'].map((key) => [key, [...own[key], ...left[key]]])), truncated: 3, truncatedInStartFolder: 1 };
+  const text = mod.autopilotRunLines(state, { pathText: (p) => p }).join('\n');
+  for (const place of ["the old session's tree", 'the folder the old session started in']) assert.ok(text.includes(`was interrupted in ${place}**`), place);
+  assert.match(text, /3 Autopilot run records in the old session's tree could not be read/);
+  assert.match(text, /2 Autopilot run records in the folder the old session started in could not be read/);
+  assert.match(text, /- 2 further run record\(s\) were not read/);
+  assert.match(text, /- 1 further run record\(s\) were not read/);
+  const unread = mod.autopilotReleaseBlockers(state, (p) => p).filter((entry) => entry.code === 'autopilot-unreadable');
+  assert.deepEqual(unread.map((entry) => [entry.inStartFolder === true, entry.text.split(' could not')[0]]), [[false, "3 Autopilot run record(s) in the old session's tree"], [true, '2 Autopilot run record(s) in the folder the old session started in']]);
+  const lost = { ...own, measured: false, reason: 'no key', unattributedInStartFolder: true };
+  assert.match(mod.autopilotRunLines(lost).join('\n'), /The folder the old session started in holds Autopilot run records, .* before the old session's own worktree is moved or released/);
+  assert.deepEqual(mod.autopilotReleaseBlockers(lost).map((entry) => [entry.code, entry.inStartFolder]), [['autopilot-unattributed', true]]);
+});
+
 test('an own-tree work-order run keeps its worktree in the brief and in the release blocker', () => {
   const folder = folderOf();
   writeRun(folder, 'run_wo', { workOrder: { id: 'wo_1' } });

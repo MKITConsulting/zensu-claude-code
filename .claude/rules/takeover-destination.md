@@ -123,7 +123,9 @@ four things hold together:
   then reads `Hold the release until the work of each session whose keep anchor it would also
   end is carried over or the user leaves it behind, and only then run release again with
   --apply`, with ` --force` when the dry run took it, while a dry run that names no other
-  session keeps the plain `Run release again with --apply` hint. Its `--json` payload carries
+  session keeps the plain `Run release again with --apply` hint. Both end with what the next run
+  then says, which is not to archive yet when Claude Desktop's record names another standing
+  worktree (`.claude/rules/session-trail-fork-anchor.md`). Its `--json` payload carries
   no hint, because `message` is `null` for a `releasable` verdict. A `BLOCKED`
   text answer prints none of those lines, and an old session that is `BUSY` or unmeasured
   blocks every dry run without `--force` (`WR8`), the plan pass included. So `--apply`
@@ -151,14 +153,16 @@ and command references and the script's release step, and holds the quoted dry-r
 to the owner expression, the `anchors.push` statement and the payload key of `cmdRelease`,
 both busy-source blocker texts to their `first without --apply` wording, and the releasable
 dry run's hint to the call that hands `releasableHint` the lines it printed and to every line
-of that function: its `--apply` operand, its `alsoEnd.length > 0` condition, its hold hint as
-the true branch and its plain hint as the false branch; each
+of that function: its `--apply` operand, the two sentences it ends with and what picks between
+them, its `alsoEnd.length > 0` condition, its hold hint as the true branch and its plain hint
+as the false branch; each
 `T41-control` mutant removes or rewords one pinned site in the takeover, handoff or command
 reference or in the script, three of them plant the retired wording beside the current one,
 in the takeover reference, the handoff reference and the script, and those three, the step-0
 and flow-5 `--json` mutants, the three mutants of the `--json` sites in the script, the
-blocker-text mutant and the five hint mutants, which reword the hold hint, drop its condition,
-reword the plain hint, hand the function no printed lines and drop `--force` from its operand,
+blocker-text mutant and the seven hint mutants, which reword the hold hint, drop its condition,
+reword the plain hint, reword either closing sentence, hand the function no printed lines and
+drop `--force` from its operand,
 must fail as their own arm and as nothing else; `WR9c` in
 `tests/structure/test-session-trail-verdict.sh` runs the companion's `release` against a busy
 old session beside another session's anchor: the dry run answers `BLOCKED`, its blocker asks
